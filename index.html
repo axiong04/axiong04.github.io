@@ -33,6 +33,7 @@
         .hero-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
         .hero-label { font-size: 13px; opacity: 0.85; font-weight: 500; margin-bottom: 4px; }
         .hero-status { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; }
+        .hero-timer { font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.6); margin-left: 9px; letter-spacing: 0; }
 
         .slide-track {
             position: relative;
@@ -158,6 +159,68 @@
             padding: 0 18px; font-size: 14px; font-weight: 700; cursor: pointer;
             font-family: inherit; flex-shrink: 0;
         }
+
+        /* bell badge in header */
+        .bell .nav-ic { position: relative; display: inline-flex; }
+
+        /* notifications dropdown */
+        .notif-scrim {
+            position: absolute; inset: 0; background: rgba(20,18,40,0.32);
+            border-radius: 46px; opacity: 0; pointer-events: none;
+            transition: opacity 0.25s; z-index: 50;
+        }
+        .notif-scrim.open { opacity: 1; pointer-events: auto; }
+        .notif-card {
+            position: absolute; top: 62px; right: 16px; left: 16px;
+            background: var(--app-bg); border-radius: 22px; padding: 14px;
+            box-shadow: 0 22px 50px rgba(0,0,0,0.22); z-index: 51;
+            transform-origin: top right;
+            transform: translateY(-12px) scale(0.96); opacity: 0; pointer-events: none;
+            transition: transform 0.26s cubic-bezier(0.32,0.72,0,1), opacity 0.26s;
+        }
+        .notif-card.open { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
+        .notif-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 4px 11px; }
+        .notif-head .t { font-size: 13px; font-weight: 800; color: var(--text-gray); letter-spacing: 0.4px; }
+        .notif-head .clear { font-size: 12px; font-weight: 700; color: var(--accent); cursor: pointer; }
+        .notif-item {
+            display: flex; align-items: center; gap: 12px;
+            background: #fff; border-radius: 16px; padding: 12px 13px; margin-bottom: 9px;
+            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+        }
+        .notif-emoji { width: 40px; height: 40px; border-radius: 50%; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; }
+        .notif-info { flex: 1; min-width: 0; }
+        .notif-tx { font-size: 13.5px; color: var(--text-dark); line-height: 1.3; }
+        .notif-tx b { font-weight: 700; }
+        .notif-time { font-size: 11.5px; color: var(--text-gray); margin-top: 2px; }
+        .notif-btn { background: var(--accent); color: #fff; border: none; border-radius: 11px; padding: 8px 15px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; transition: transform 0.15s; }
+        .notif-btn:active { transform: scale(0.93); }
+        .notif-empty { text-align: center; color: var(--text-gray); font-size: 13px; padding: 18px; }
+
+        /* segmented control */
+        .feed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 24px 4px 12px; }
+        .segmented { display: inline-flex; background: #e6e8f5; border-radius: 13px; padding: 3px; gap: 3px; }
+        .seg-btn {
+            border: none; background: transparent; font-family: inherit;
+            font-size: 13.5px; font-weight: 700; color: var(--text-gray);
+            padding: 7px 18px; border-radius: 10px; cursor: pointer;
+            transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+        }
+        .seg-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
+
+        /* recent activity rows */
+        .act-row {
+            display: flex; align-items: center; gap: 13px;
+            background: var(--card-white); border-radius: 18px; padding: 13px 15px; margin-bottom: 10px;
+            box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+        }
+        .act-emoji { width: 42px; height: 42px; border-radius: 50%; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+        .act-info { flex: 1; min-width: 0; }
+        .act-text { font-size: 14px; color: var(--text-dark); line-height: 1.35; }
+        .act-text b { font-weight: 700; }
+        .act-time { font-size: 12px; color: var(--text-gray); margin-top: 2px; }
+
+        .feed-list { animation: fadeUp 0.28s ease both; }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     </style>
 </head>
 <body>
@@ -176,8 +239,11 @@
 
         <div class="header">
             <div class="app-name">Pling<span class="bang">!</span></div>
-            <div class="gear">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <div class="gear bell" id="bellBtn" onclick="openNotif()">
+                <span class="nav-ic">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                    <span class="nav-badge" id="bellBadge">3</span>
+                </span>
             </div>
         </div>
 
@@ -187,7 +253,7 @@
                 <div class="hero-top">
                     <div>
                         <div class="hero-label">Your status</div>
-                        <div class="hero-status" id="heroStatus">Busy</div>
+                        <div class="hero-status"><span id="heroStatus">Busy</span><span class="hero-timer" id="heroTimer"></span></div>
                     </div>
                 </div>
 
@@ -218,15 +284,18 @@
                 </div>
             </div>
 
-            <div class="sort-row anim" style="animation-delay:0.12s">
-                <div class="section-label">YOUR FRIENDS</div>
+            <div class="feed-head anim" style="animation-delay:0.12s">
+                <div class="segmented" id="seg">
+                    <button class="seg-btn active" data-seg="friends" onclick="setSeg('friends')">Friends</button>
+                    <button class="seg-btn" data-seg="recent" onclick="setSeg('recent')">Recent</button>
+                </div>
                 <div class="sort-chip" id="sortChip" onclick="cycleSort()">
                     <svg class="sort-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 20l-3-3M7 4l3 3M17 20V4M17 4l3 3M17 20l-3-3"/></svg>
                     <span id="sortChipLabel">Availability</span>
                 </div>
             </div>
 
-            <div id="friendList">
+            <div id="friendList" class="feed-list">
                 <div class="friend anim" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
                     <div class="f-dot free"></div>
                     <div class="f-info"><div class="f-name">Helen Yan</div><div class="f-loc">Thompson Library</div></div>
@@ -258,10 +327,64 @@
                 </div>
             </div>
 
+            <div id="recentList" class="feed-list" style="display:none">
+                <div class="act-row">
+                    <div class="act-emoji">🟢</div>
+                    <div class="act-info"><div class="act-text"><b>Ansh Gupta</b> is free now</div><div class="act-time">1 hr ago</div></div>
+                </div>
+                <div class="act-row">
+                    <div class="act-emoji">☕</div>
+                    <div class="act-info"><div class="act-text"><b>Shashank Chanomulu</b> wants to grab coffee</div><div class="act-time">8 min ago</div></div>
+                </div>
+                <div class="act-row">
+                    <div class="act-emoji">🏀</div>
+                    <div class="act-info"><div class="act-text"><b>Nik Lako</b> started a pickup game at RPAC</div><div class="act-time">15 min ago</div></div>
+                </div>
+                <div class="act-row">
+                    <div class="act-emoji">👤</div>
+                    <div class="act-info"><div class="act-text"><b>Colin Ma</b> joined Pling from your contacts</div><div class="act-time">Yesterday</div></div>
+                </div>
+                <div class="act-row">
+                    <div class="act-emoji">📚</div>
+                    <div class="act-info"><div class="act-text"><b>Jeffery Epstein</b> nudged you for the study block</div><div class="act-time">Yesterday</div></div>
+                </div>
+                <div class="act-row">
+                    <div class="act-emoji">⏰</div>
+                    <div class="act-info"><div class="act-text"><b>Helen Yan</b>'s free time ended</div><div class="act-time">Yesterday</div></div>
+                </div>
+            </div>
+
             <div class="bottom-pad"></div>
         </div>
 
         <div class="nav" id="nav"></div>
+
+        <!-- Notifications dropdown -->
+        <div class="notif-scrim" id="notifScrim" onclick="closeNotif()"></div>
+        <div class="notif-card" id="notifCard">
+            <div class="notif-head">
+                <span class="t">NEW PLINGS</span>
+                <span class="clear" onclick="clearNotifs()">Mark all read</span>
+            </div>
+            <div id="notifList">
+                <div class="notif-item">
+                    <div class="notif-emoji">👋</div>
+                    <div class="notif-info"><div class="notif-tx"><b>Helen Yan</b> plinged you — free for 30 min</div><div class="notif-time">2 min ago</div></div>
+                    <button class="notif-btn">Reply</button>
+                </div>
+                <div class="notif-item">
+                    <div class="notif-emoji">☕</div>
+                    <div class="notif-info"><div class="notif-tx"><b>Shashank Chanomulu</b> wants to grab coffee</div><div class="notif-time">8 min ago</div></div>
+                    <button class="notif-btn">Join</button>
+                </div>
+                <div class="notif-item">
+                    <div class="notif-emoji">🏀</div>
+                    <div class="notif-info"><div class="notif-tx"><b>Nik Lako</b> started a pickup game at RPAC</div><div class="notif-time">15 min ago</div></div>
+                    <button class="notif-btn">Join</button>
+                </div>
+            </div>
+            <div class="notif-empty" id="notifEmpty" style="display:none">All caught up 🎉</div>
+        </div>
 
         <!-- Duration picker sheet -->
         <div class="sheet-scrim" id="durScrim" onclick="closeDur()"></div>
@@ -312,11 +435,50 @@
             hero.classList.add('available');
             statusText.textContent = 'Available';
             setKnob(maxX(), true);
+            startTimer();
         } else {
             hero.classList.remove('available');
             statusText.textContent = 'Busy';
             setKnob(0, true);
+            stopTimer();
         }
+    }
+
+    /* ---- availability countdown ---- */
+    let durTimer = null, durLeft = 0;
+    const heroTimer = document.getElementById('heroTimer');
+
+    function durSeconds() {
+        const t = document.getElementById('durText').textContent;
+        const h = t.match(/(\d+)\s*hr/);
+        const m = t.match(/(\d+)\s*min/);
+        if (!h && !m) return null;               // e.g. "until I turn it off"
+        return (h ? +h[1] * 3600 : 0) + (m ? +m[1] * 60 : 0);
+    }
+    function fmtCountdown(s) {
+        const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+        const p = n => String(n).padStart(2, '0');
+        return hh > 0 ? hh + ':' + p(mm) + ':' + p(ss) : mm + ':' + p(ss);
+    }
+    function stopTimer() {
+        if (durTimer) { clearInterval(durTimer); durTimer = null; }
+        heroTimer.textContent = '';
+    }
+    function startTimer() {
+        stopTimer();
+        const secs = durSeconds();
+        if (secs == null) { heroTimer.textContent = ''; return; }   // open-ended: no countdown
+        durLeft = secs;
+        heroTimer.textContent = fmtCountdown(durLeft);
+        durTimer = setInterval(() => {
+            durLeft--;
+            if (durLeft <= 0) {
+                stopTimer();
+                if (document.getElementById('autoSwitch').classList.contains('on')) settle(false);
+                return;
+            }
+            heroTimer.textContent = fmtCountdown(durLeft);
+        }, 1000);
     }
 
     function pointerDown(e) {
@@ -378,6 +540,7 @@
         setDurSel(event.currentTarget);
         // open-ended means no auto-off
         document.getElementById('autoSwitch').classList.toggle('on', !openEnded);
+        if (available) startTimer();
         closeDur();
     }
     function pickCustomDur() {
@@ -386,7 +549,42 @@
         document.getElementById('durText').textContent = 'Free for ' + v;
         setDurSel(null);
         document.getElementById('durCustom').value = '';
+        if (available) startTimer();
         closeDur();
+    }
+
+    /* ---- segmented feed: Friends / Recent ---- */
+    function setSeg(seg) {
+        document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
+        const fl = document.getElementById('friendList');
+        const rl = document.getElementById('recentList');
+        const chip = document.getElementById('sortChip');
+        const showFriends = seg === 'friends';
+        fl.style.display = showFriends ? '' : 'none';
+        rl.style.display = showFriends ? 'none' : '';
+        chip.style.visibility = showFriends ? 'visible' : 'hidden';
+        reanim(showFriends ? fl : rl);
+    }
+    function reanim(el) {
+        el.classList.remove('feed-list');
+        void el.offsetWidth;   // force reflow to replay the animation
+        el.classList.add('feed-list');
+    }
+
+    /* ---- notifications dropdown ---- */
+    function openNotif() {
+        document.getElementById('notifScrim').classList.add('open');
+        document.getElementById('notifCard').classList.add('open');
+    }
+    function closeNotif() {
+        document.getElementById('notifScrim').classList.remove('open');
+        document.getElementById('notifCard').classList.remove('open');
+    }
+    function clearNotifs() {
+        document.getElementById('notifList').innerHTML = '';
+        document.getElementById('notifEmpty').style.display = '';
+        const badge = document.getElementById('bellBadge');
+        if (badge) badge.style.display = 'none';
     }
 </script>
 <script src="nav.js"></script>

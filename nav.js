@@ -6,7 +6,7 @@
         plans:    '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
         home:     '<path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/>',
         schedule: '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 18v-4h4"/><path d="M12 8v4l3 2"/>',
-        plings:   '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+        groups:   '<rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/>',
     };
     /* order = left → right. Home is centered. */
     const ITEMS = [
@@ -14,7 +14,7 @@
         { key: 'plans',    href: 'plans.html',    label: 'Plans' },
         { key: 'home',     href: 'index.html',    label: 'Home' },
         { key: 'schedule', href: 'schedule.html', label: 'Schedule' },
-        { key: 'plings',   href: 'plings.html',   label: 'Plings', badge: 3 },
+        { key: 'groups',   href: 'groups.html',   label: 'Groups' },
     ];
 
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();

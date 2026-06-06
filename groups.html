@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pling — Groups</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* ---- dashboard ---- */
+        .create-group-btn {
+            width: 100%;
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            color: #fff; border: none; border-radius: 18px; padding: 16px;
+            font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit;
+            box-shadow: 0 10px 24px rgba(106,111,232,0.35); transition: transform 0.15s;
+        }
+        .create-group-btn:active { transform: scale(0.98); }
+
+        .group-card {
+            background: var(--card-white); border-radius: 20px; padding: 16px;
+            margin-bottom: 10px; box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+            cursor: pointer; transition: transform 0.15s;
+        }
+        .group-card:active { transform: scale(0.99); }
+        .gc-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .gc-icon { width: 46px; height: 46px; border-radius: 14px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 23px; flex-shrink: 0; }
+        .gc-name { font-size: 16.5px; font-weight: 700; color: var(--text-dark); }
+        .gc-meta { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .gc-active { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--free); background: rgba(52,199,89,0.12); padding: 4px 9px; border-radius: 9px; flex-shrink: 0; }
+        .gc-active .blip { width: 6px; height: 6px; border-radius: 50%; background: var(--free); }
+        .gc-bottom { display: flex; align-items: center; justify-content: space-between; }
+        .gc-faces { display: flex; align-items: center; }
+        .gc-faces .avatar { width: 30px; height: 30px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
+        .gc-faces .avatar:first-child { margin-left: 0; }
+        .gc-faces .more { width: 30px; height: 30px; border-radius: 50%; background: #eceef6; color: var(--text-gray); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-left: -8px; border: 2px solid #fff; }
+        .gc-chev { color: var(--text-gray); font-size: 20px; }
+
+        /* ---- workspace (slides over) ---- */
+        .ws {
+            position: absolute; inset: 0; background: var(--app-bg); border-radius: 46px;
+            display: flex; flex-direction: column; z-index: 30;
+            transform: translateX(100%); transition: transform 0.34s cubic-bezier(0.32,0.72,0,1);
+        }
+        .ws.open { transform: translateX(0); }
+        .ws-header { display: flex; align-items: center; gap: 12px; padding: 14px 22px 10px; flex-shrink: 0; }
+        .ws-back { width: 40px; height: 40px; border-radius: 13px; background: var(--card-white); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(91,97,232,0.08); cursor: pointer; flex-shrink: 0; transition: transform 0.15s; }
+        .ws-back:active { transform: scale(0.92); }
+        .ws-title { font-size: 22px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.4px; }
+        .ws-sub { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .ws-content { flex: 1; overflow-y: auto; padding: 6px 22px 0; }
+        .ws-content::-webkit-scrollbar { display: none; }
+
+        /* roster */
+        .gm-row { display: flex; align-items: center; gap: 13px; background: var(--card-white); border-radius: 16px; padding: 11px 14px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(91,97,232,0.05); }
+        .gm-info { flex: 1; min-width: 0; }
+        .gm-name { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .gm-sub { font-size: 12px; color: var(--text-gray); margin-top: 1px; }
+        .gm-sub.free { color: var(--free); font-weight: 600; }
+
+        /* availability heatmap */
+        .hm-card { background: var(--card-white); border-radius: 18px; padding: 15px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); }
+        .hm-best { font-size: 13px; font-weight: 700; color: var(--free); margin-bottom: 12px; }
+        .hm-grid { display: grid; grid-template-columns: 32px repeat(4,1fr); gap: 5px; align-items: center; }
+        .hm-head { font-size: 9px; font-weight: 700; color: var(--text-gray); text-align: center; letter-spacing: 0.3px; }
+        .hm-day { font-size: 11px; font-weight: 700; color: var(--text-dark); }
+        .hm-cell { height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; }
+        .hm-cell.hm-0 { background: #e7e9f3; }
+        .hm-cell.hm-low { background: rgba(52,199,89,0.28); }
+        .hm-cell.hm-mid { background: rgba(52,199,89,0.55); }
+        .hm-cell.hm-all { background: var(--free); box-shadow: 0 0 0 2px rgba(52,199,89,0.25); }
+        .hm-legend { display: flex; gap: 14px; justify-content: center; margin-top: 12px; }
+        .hm-leg { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-gray); }
+        .hm-leg .sw { width: 12px; height: 12px; border-radius: 4px; }
+
+        /* events */
+        .propose-btn {
+            width: 100%; background: rgba(255,255,255,0.55); border: 1.5px dashed var(--offline);
+            color: var(--accent); border-radius: 16px; padding: 14px;
+            font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit;
+            margin-bottom: 12px; transition: transform 0.15s;
+        }
+        .propose-btn:active { transform: scale(0.98); }
+        .ev-card { background: var(--card-white); border-radius: 20px; padding: 16px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); }
+        .ev-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .ev-icon { width: 44px; height: 44px; border-radius: 14px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+        .ev-title { font-size: 16px; font-weight: 700; color: var(--text-dark); }
+        .ev-meta { font-size: 12.5px; color: var(--text-gray); margin-top: 2px; }
+        .ev-roster { font-size: 12.5px; font-weight: 600; color: var(--text-gray); margin: 2px 2px 11px; }
+        .ev-roster b { color: var(--free); }
+        .rsvp { display: flex; gap: 8px; }
+        .rsvp-btn { flex: 1; border: 1.5px solid #eceef3; background: #fff; border-radius: 12px; padding: 10px 4px; font-size: 13.5px; font-weight: 700; color: var(--text-gray); cursor: pointer; font-family: inherit; transition: all 0.15s; }
+        .rsvp-btn:active { transform: scale(0.95); }
+        .rsvp-btn.going.sel { background: var(--free); border-color: var(--free); color: #fff; }
+        .rsvp-btn.maybe.sel { background: var(--busy); border-color: var(--busy); color: #5b4b00; }
+        .rsvp-btn.cant.sel  { background: #ff5a5a; border-color: #ff5a5a; color: #fff; }
+
+        /* create-group sheet: friend picker */
+        .cg-input { width: 100%; border: none; outline: none; background: #fff; border-radius: 14px; padding: 14px 16px; font-size: 15px; font-family: inherit; color: var(--text-dark); box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        .cg-frow { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 16px; padding: 10px 13px; margin-bottom: 8px; box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        .cg-frow .avatar { width: 36px; height: 36px; font-size: 12.5px; }
+        .cg-frow .nm { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .cg-add { background: var(--accent); color: #fff; border: none; border-radius: 11px; padding: 8px 15px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; transition: background 0.2s, color 0.2s; }
+        .cg-add.added { background: #e9ecf5; color: var(--free); }
+        .sheet-label { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 18px 2px 9px; }
+        .sheet-cta { width: 100%; margin-top: 22px; background: linear-gradient(140deg, var(--grad-start), var(--grad-end)); color: #fff; border: none; border-radius: 18px; padding: 16px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 10px 24px rgba(106,111,232,0.35); }
+        .pe-emojis { display: flex; gap: 8px; flex-wrap: wrap; }
+        .pe-emoji { width: 46px; height: 46px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 1.5px solid transparent; box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        .pe-emoji.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+
+        <div class="status-bar">
+            <span>15:28</span>
+            <div class="icons">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#1d1f2b"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#1d1f2b"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#1d1f2b"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1d1f2b"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="#1d1f2b"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#1d1f2b" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#1d1f2b"/></svg>
+            </div>
+        </div>
+
+        <!-- ===== DASHBOARD ===== -->
+        <div class="header">
+            <div class="page-title">Groups</div>
+        </div>
+        <div class="content">
+            <button class="create-group-btn anim" style="animation-delay:0.05s" onclick="openCreate()">+ Create a Group</button>
+            <div class="section-label anim" style="animation-delay:0.10s">YOUR GROUPS</div>
+            <div id="groupList"></div>
+            <div class="bottom-pad"></div>
+        </div>
+
+        <!-- ===== WORKSPACE ===== -->
+        <div class="ws" id="wsView">
+            <div class="status-bar">
+                <span>15:28</span>
+                <div class="icons">
+                    <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#1d1f2b"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#1d1f2b"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#1d1f2b"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1d1f2b"/></svg>
+                    <svg width="16" height="12" viewBox="0 0 16 12" fill="#1d1f2b"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                    <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#1d1f2b" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#1d1f2b"/></svg>
+                </div>
+            </div>
+            <div class="ws-header">
+                <div class="ws-back" onclick="closeWorkspace()">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                </div>
+                <div>
+                    <div class="ws-title" id="wsTitle">Group</div>
+                    <div class="ws-sub" id="wsSub"></div>
+                </div>
+            </div>
+            <div class="ws-content">
+                <div class="section-label" style="margin-top:8px">MEMBERS</div>
+                <div id="wsRoster"></div>
+                <div class="section-label">BEST TIMES TO MEET</div>
+                <div class="hm-card">
+                    <div class="hm-best" id="wsBest"></div>
+                    <div id="wsHeat"></div>
+                    <div class="hm-legend">
+                        <div class="hm-leg"><span class="sw" style="background:#e7e9f3"></span>None</div>
+                        <div class="hm-leg"><span class="sw" style="background:rgba(52,199,89,0.55)"></span>Some</div>
+                        <div class="hm-leg"><span class="sw" style="background:var(--free)"></span>★ Everyone</div>
+                    </div>
+                </div>
+                <div class="section-label">EVENTS</div>
+                <button class="propose-btn" onclick="openPropose()">+ Propose an Event</button>
+                <div id="wsEvents"></div>
+                <div class="bottom-pad"></div>
+            </div>
+        </div>
+
+        <div class="nav" id="nav"></div>
+
+        <!-- Create group sheet -->
+        <div class="sheet-scrim" id="cgScrim" onclick="closeCreate()"></div>
+        <div class="sheet" id="cgSheet">
+            <div class="sheet-handle"></div>
+            <div style="font-size:22px;font-weight:800;color:var(--text-dark);text-align:center;letter-spacing:-0.4px">Create a group</div>
+            <div class="sheet-label">GROUP NAME</div>
+            <input class="cg-input" id="cgName" placeholder="e.g. The Gym Crew" maxlength="28" />
+            <div class="sheet-label">ADD FRIENDS</div>
+            <input class="cg-input" id="cgSearch" style="margin-bottom:10px" placeholder="🔍  Search by name or number" oninput="filterCg()" />
+            <div id="cgFriends"></div>
+            <button class="sheet-cta" onclick="createGroup()">Create group</button>
+        </div>
+
+        <!-- Propose event sheet -->
+        <div class="sheet-scrim" id="peScrim" onclick="closePropose()"></div>
+        <div class="sheet" id="peSheet">
+            <div class="sheet-handle"></div>
+            <div style="font-size:22px;font-weight:800;color:var(--text-dark);text-align:center;letter-spacing:-0.4px">Propose an event</div>
+            <div class="sheet-label">ACTIVITY</div>
+            <input class="cg-input" id="peName" placeholder="e.g. Saturday pickup" maxlength="28" />
+            <div class="pe-emojis" style="margin-top:9px">
+                <div class="pe-emoji sel" onclick="pickPe(this,'🏀')">🏀</div>
+                <div class="pe-emoji" onclick="pickPe(this,'☕')">☕</div>
+                <div class="pe-emoji" onclick="pickPe(this,'🍜')">🍜</div>
+                <div class="pe-emoji" onclick="pickPe(this,'📚')">📚</div>
+                <div class="pe-emoji" onclick="pickPe(this,'🎮')">🎮</div>
+                <div class="pe-emoji" onclick="pickPe(this,'🎬')">🎬</div>
+            </div>
+            <div class="sheet-label">LOCATION</div>
+            <input class="cg-input" id="peLoc" placeholder="Where?" maxlength="32" />
+            <div class="sheet-label">WHEN</div>
+            <input class="cg-input" id="peTime" placeholder="e.g. Saturday 4 PM" maxlength="28" />
+            <button class="sheet-cta" onclick="createEvent()">Propose to group</button>
+        </div>
+
+        <div class="home-bar"></div>
+    </div>
+</div>
+
+<script>
+    /* ---- friend directory (for group creation) ---- */
+    const DIR = [
+        { i: 'HY', n: 'Helen Yan' }, { i: 'NL', n: 'Nik Lako' }, { i: 'AG', n: 'Ansh Gupta' },
+        { i: 'SC', n: 'Shashank Chanomulu' }, { i: 'JE', n: 'Jeffery Epstein' }, { i: 'TW', n: 'Tara Whitfield' },
+    ];
+
+    /* ---- groups ---- */
+    let nextEventId = 100;
+    const GROUPS = {
+        gym: {
+            name: 'The Gym Crew', emoji: '🏋️',
+            members: [
+                { i: 'NL', n: 'Nik Lako', s: 'free', st: 'free · RPAC Gym' },
+                { i: 'AG', n: 'Ansh Gupta', s: 'busy', st: 'in class · until 3:30' },
+                { i: 'SC', n: 'Shashank Chanomulu', s: 'free', st: 'free for 15 min' },
+            ],
+            best: '✨ Best: weekday evenings & Sat afternoon',
+            heat: [[0,0,2,1],[0,1,3,0],[0,0,1,2],[0,0,3,3],[0,0,3,1],[1,2,3,0],[0,0,3,0]],
+            events: [
+                { id: 1, emoji: '🏀', title: 'Pickup at RPAC', loc: 'RPAC Gym', time: 'Today · 4:00 PM',
+                  going: ['NL'], maybe: ['SC'], cant: [], me: null },
+            ],
+        },
+        study: {
+            name: 'Study Squad', emoji: '📚',
+            members: [
+                { i: 'HY', n: 'Helen Yan', s: 'free', st: 'free · Thompson Library' },
+                { i: 'SC', n: 'Shashank Chanomulu', s: 'free', st: 'free for 15 min' },
+                { i: 'JE', n: 'Jeffery Epstein', s: 'busy', st: 'studying · Hagerty' },
+                { i: 'AG', n: 'Ansh Gupta', s: 'busy', st: 'in class' },
+            ],
+            best: '✨ Best: Tue & Thu afternoons',
+            heat: [[0,1,0,0],[1,4,1,0],[0,1,0,0],[1,4,2,0],[0,2,1,0],[0,0,1,0],[0,3,2,0]],
+            events: [],
+        },
+        roomies: {
+            name: 'Roommates', emoji: '🏠',
+            members: [
+                { i: 'TW', n: 'Tara Whitfield', s: 'offline', st: 'offline' },
+                { i: 'AG', n: 'Ansh Gupta', s: 'busy', st: 'in class' },
+            ],
+            best: '✨ Best: weeknights',
+            heat: [[0,0,2,2],[0,0,1,2],[0,0,2,1],[0,0,2,2],[0,0,1,1],[1,1,2,2],[1,1,2,1]],
+            events: [
+                { id: 2, emoji: '🍜', title: 'Grocery + dinner', loc: 'Kroger', time: 'Sun · 6:00 PM',
+                  going: ['TW'], maybe: [], cant: ['AG'], me: null },
+            ],
+        },
+    };
+
+    /* ---- dashboard render ---- */
+    function avatarsHtml(list, max) {
+        const shown = list.slice(0, max);
+        let h = shown.map(i => `<div class="avatar">${i}</div>`).join('');
+        if (list.length > max) h += `<div class="more">+${list.length - max}</div>`;
+        return h;
+    }
+    function renderGroups() {
+        const wrap = document.getElementById('groupList');
+        wrap.innerHTML = Object.keys(GROUPS).map((id, idx) => {
+            const g = GROUPS[id];
+            const active = g.events.some(e => /today/i.test(e.time));
+            const faces = avatarsHtml(g.members.map(m => m.i), 4);
+            return `
+            <div class="group-card anim" style="animation-delay:${0.12 + idx * 0.04}s" onclick="openWorkspace('${id}')">
+                <div class="gc-top">
+                    <div class="gc-icon">${g.emoji}</div>
+                    <div style="flex:1">
+                        <div class="gc-name">${g.name}</div>
+                        <div class="gc-meta">${g.members.length} members</div>
+                    </div>
+                    ${active ? '<div class="gc-active"><span class="blip"></span>Active now</div>' : ''}
+                </div>
+                <div class="gc-bottom">
+                    <div class="gc-faces">${faces}</div>
+                    <span class="gc-chev">›</span>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    /* ---- workspace ---- */
+    let curGroup = null;
+    function openWorkspace(id) {
+        curGroup = id;
+        renderWorkspace();
+        document.getElementById('wsView').classList.add('open');
+    }
+    function closeWorkspace() {
+        document.getElementById('wsView').classList.remove('open');
+    }
+    function renderWorkspace() {
+        const g = GROUPS[curGroup];
+        document.getElementById('wsTitle').textContent = g.name;
+        const freeNow = g.members.filter(m => m.s === 'free').length;
+        document.getElementById('wsSub').textContent = g.members.length + ' members · ' + freeNow + ' free now';
+
+        document.getElementById('wsRoster').innerHTML = g.members.map(m => `
+            <div class="gm-row">
+                <div class="avatar">${m.i}</div>
+                <div class="gm-info"><div class="gm-name">${m.n}</div><div class="gm-sub ${m.s === 'free' ? 'free' : ''}">${m.st}</div></div>
+                <div class="f-dot ${m.s}"></div>
+            </div>`).join('');
+
+        document.getElementById('wsBest').textContent = g.best;
+        document.getElementById('wsHeat').innerHTML = renderHeat(g.heat, g.members.length);
+        renderEvents();
+    }
+
+    function renderHeat(heat, total) {
+        const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+        const cols = ['Morn','Aft','Eve','Night'];
+        let h = '<div class="hm-grid"><div></div>' + cols.map(c => `<div class="hm-head">${c.toUpperCase()}</div>`).join('');
+        for (let r = 0; r < 7; r++) {
+            h += `<div class="hm-day">${days[r]}</div>`;
+            for (let c = 0; c < 4; c++) {
+                const v = heat[r][c];
+                const cls = v === 0 ? 'hm-0' : (v >= total ? 'hm-all' : (v / total >= 0.5 ? 'hm-mid' : 'hm-low'));
+                h += `<div class="hm-cell ${cls}">${v >= total ? '★' : ''}</div>`;
+            }
+        }
+        return h + '</div>';
+    }
+
+    function renderEvents() {
+        const g = GROUPS[curGroup];
+        const wrap = document.getElementById('wsEvents');
+        if (!g.events.length) { wrap.innerHTML = '<div class="empty-plans" style="text-align:center;color:var(--text-gray);font-size:13px;padding:6px 0">No events yet — propose one</div>'; return; }
+        wrap.innerHTML = g.events.map(e => {
+            const going = e.going.length + (e.me === 'going' ? 1 : 0);
+            const maybe = e.maybe.length + (e.me === 'maybe' ? 1 : 0);
+            const cant = e.cant.length + (e.me === 'cant' ? 1 : 0);
+            const sel = c => e.me === c ? ' sel' : '';
+            return `
+            <div class="ev-card">
+                <div class="ev-top">
+                    <div class="ev-icon">${e.emoji}</div>
+                    <div style="flex:1">
+                        <div class="ev-title">${e.title}</div>
+                        <div class="ev-meta">📍 ${e.loc} · 🕑 ${e.time}</div>
+                    </div>
+                </div>
+                <div class="ev-roster"><b>${going} going</b> · ${maybe} maybe · ${cant} can't</div>
+                <div class="rsvp">
+                    <button class="rsvp-btn going${sel('going')}" onclick="rsvp(${e.id},'going')">Going</button>
+                    <button class="rsvp-btn maybe${sel('maybe')}" onclick="rsvp(${e.id},'maybe')">Maybe</button>
+                    <button class="rsvp-btn cant${sel('cant')}" onclick="rsvp(${e.id},'cant')">Can't</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function rsvp(eventId, choice) {
+        const g = GROUPS[curGroup];
+        const e = g.events.find(x => x.id === eventId);
+        if (!e) return;
+        e.me = (e.me === choice) ? null : choice;   // toggle off if re-tapping same
+        renderEvents();
+    }
+
+    /* ---- create group sheet ---- */
+    function openCreate() {
+        document.getElementById('cgName').value = '';
+        document.getElementById('cgSearch').value = '';
+        renderCgFriends();
+        document.getElementById('cgScrim').classList.add('open');
+        document.getElementById('cgSheet').classList.add('open');
+        document.getElementById('cgSheet').scrollTop = 0;
+    }
+    function closeCreate() {
+        document.getElementById('cgScrim').classList.remove('open');
+        document.getElementById('cgSheet').classList.remove('open');
+    }
+    function renderCgFriends() {
+        document.getElementById('cgFriends').innerHTML = DIR.map(f => `
+            <div class="cg-frow" data-i="${f.i}" data-name="${f.n}">
+                <div class="avatar">${f.i}</div>
+                <div class="nm">${f.n}</div>
+                <button class="cg-add" onclick="toggleCg(this)">Add</button>
+            </div>`).join('');
+    }
+    function toggleCg(btn) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? 'Added ✓' : 'Add';
+    }
+    function filterCg() {
+        const q = document.getElementById('cgSearch').value.trim().toLowerCase();
+        document.querySelectorAll('#cgFriends .cg-frow').forEach(r => {
+            r.style.display = r.dataset.name.toLowerCase().includes(q) ? '' : 'none';
+        });
+    }
+    function createGroup() {
+        const name = document.getElementById('cgName').value.trim() || 'New Group';
+        const picked = [...document.querySelectorAll('#cgFriends .cg-frow')]
+            .filter(r => r.querySelector('.cg-add').classList.contains('added'))
+            .map(r => ({ i: r.dataset.i, n: r.dataset.name }));
+        const id = 'g' + (nextEventId++);
+        GROUPS[id] = {
+            name, emoji: '✨',
+            members: picked.map(p => ({ i: p.i, n: p.n, s: 'offline', st: 'no status yet' })),
+            best: '✨ Sync calendars to see best times',
+            heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]),
+            events: [],
+        };
+        renderGroups();
+        closeCreate();
+    }
+
+    /* ---- propose event sheet ---- */
+    let peEmoji = '🏀';
+    function openPropose() {
+        document.getElementById('peName').value = '';
+        document.getElementById('peLoc').value = '';
+        document.getElementById('peTime').value = '';
+        document.getElementById('peScrim').classList.add('open');
+        document.getElementById('peSheet').classList.add('open');
+        document.getElementById('peSheet').scrollTop = 0;
+    }
+    function closePropose() {
+        document.getElementById('peScrim').classList.remove('open');
+        document.getElementById('peSheet').classList.remove('open');
+    }
+    function pickPe(el, e) {
+        document.querySelectorAll('.pe-emoji').forEach(x => x.classList.remove('sel'));
+        el.classList.add('sel');
+        peEmoji = e;
+    }
+    function createEvent() {
+        const g = GROUPS[curGroup];
+        g.events.unshift({
+            id: nextEventId++, emoji: peEmoji,
+            title: document.getElementById('peName').value.trim() || 'New event',
+            loc: document.getElementById('peLoc').value.trim() || 'TBD',
+            time: document.getElementById('peTime').value.trim() || 'TBD',
+            going: [], maybe: [], cant: [], me: 'going',   // you propose → you're going
+        });
+        renderEvents();
+        closePropose();
+    }
+
+    renderGroups();
+</script>
+<script src="nav.js"></script>
+</body>
+</html>
