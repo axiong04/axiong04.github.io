@@ -21,19 +21,33 @@
             background: linear-gradient(140deg, #43c96f, #2faf5c);
             box-shadow: 0 16px 36px rgba(52, 199, 89, 0.4);
         }
-        .hero::after {
-            content: '';
-            position: absolute;
-            top: -40px; right: -30px;
-            width: 160px; height: 160px;
-            background: rgba(255,255,255,0.08);
-            border-radius: 50%;
+
+        /* background bubbles — glide to a new layout with the slide, soft blur in transit */
+        .hero-bubble {
+            position: absolute; border-radius: 50%;
+            background: rgba(255,255,255,0.12);
+            pointer-events: none; z-index: 0; will-change: transform, filter;
+            transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), background 0.5s ease;
         }
+        /* base (Busy) layout — balanced spread */
+        .b1 { width: 168px; height: 168px; top: -54px; right: -46px; }
+        .b2 { width: 104px; height: 104px; bottom: -44px; left: -24px; }
+        .b3 { width: 60px;  height: 60px;  top: 32px;  left: 120px; }
+        .b2 { transition-delay: 0.05s; }
+        .b3 { transition-delay: 0.1s; }
+        /* Available layout — drifts right, regroups, both states look intentional */
+        .hero.available .b1 { transform: translate(30px, 20px) scale(1.05); }
+        .hero.available .b2 { transform: translate(60px, -14px) scale(1.08); }
+        .hero.available .b3 { transform: translate(46px, 16px) scale(0.92); }
+        /* soft motion blur only while moving */
+        .hero-bubble.moving { animation: bubBlur 0.8s ease; }
+        @keyframes bubBlur { 0%,100% { filter: blur(0); } 50% { filter: blur(4px); } }
+        /* keep content above the bubbles */
+        .hero-top, .slide-track, .duration { position: relative; z-index: 1; }
 
         .hero-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
         .hero-label { font-size: 13px; opacity: 0.85; font-weight: 500; margin-bottom: 4px; }
         .hero-status { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; }
-        .hero-timer { font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.6); margin-left: 9px; letter-spacing: 0; }
 
         .slide-track {
             position: relative;
@@ -103,38 +117,6 @@
         }
         .duration-pill .chev { opacity: 0.7; font-size: 12px; }
 
-        .auto-card {
-            flex: 1;
-            background: rgba(255,255,255,0.16);
-            border-radius: 14px;
-            padding: 13px 14px;
-            display: flex; align-items: center; justify-content: space-between;
-            cursor: pointer;
-            gap: 10px;
-            white-space: nowrap;
-        }
-        .auto-label { font-size: 14px; font-weight: 600; }
-        .switch {
-            width: 42px; height: 24px;
-            background: rgba(255,255,255,0.28);
-            border-radius: 12px;
-            position: relative;
-            flex-shrink: 0;
-            transition: background 0.3s;
-        }
-        .switch.on { background: #fff; }
-        .switch::after {
-            content: '';
-            position: absolute;
-            top: 2.5px; left: 2.5px;
-            width: 19px; height: 19px;
-            border-radius: 50%;
-            background: #fff;
-            transition: transform 0.3s cubic-bezier(0.4,1.3,0.5,1), background 0.3s;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.25);
-        }
-        .switch.on::after { transform: translateX(18px); background: var(--free); }
-        .hero.available .switch.on::after { background: var(--accent); }
 
         /* duration picker sheet */
         .dur-title { font-size: 20px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 16px; letter-spacing: -0.3px; }
@@ -202,7 +184,7 @@
         </div>
 
         <div class="header">
-            <div class="app-name">Pling!<span class="bang">!</span></div>
+            <div class="app-name">Pling<span class="bang">!</span></div>
             <div class="header-right" id="headerRight">
                 <div class="gear" onclick="alert('Settings — coming soon')">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -213,10 +195,13 @@
         <div class="content">
 
             <div class="hero anim" id="hero" style="animation-delay:0.05s">
+                <span class="hero-bubble b1"></span>
+                <span class="hero-bubble b2"></span>
+                <span class="hero-bubble b3"></span>
                 <div class="hero-top">
                     <div>
                         <div class="hero-label">Your status</div>
-                        <div class="hero-status"><span id="heroStatus">Busy</span><span class="hero-timer" id="heroTimer"></span></div>
+                        <div class="hero-status"><span id="heroStatus">Busy</span></div>
                     </div>
                 </div>
 
@@ -239,10 +224,6 @@
                     <div class="duration-pill" onclick="event.stopPropagation(); openDur()">
                         <span id="durText">Free for 45 min</span>
                         <span class="chev">▾</span>
-                    </div>
-                    <div class="auto-card" id="autoCard">
-                        <span class="auto-label">Auto-off</span>
-                        <div class="switch on" id="autoSwitch"></div>
                     </div>
                 </div>
             </div>
@@ -365,9 +346,21 @@
         fill.style.width = (KNOB + x) + 'px';
     }
 
+    /* bubbles glide to the Available/Busy layout via the .available class;
+       JS only fires the soft blur pulse during the move */
+    const bubbles = [...document.querySelectorAll('.hero-bubble')];
+    function pulseBubbles() {
+        bubbles.forEach(b => {
+            b.classList.remove('moving');
+            void b.offsetWidth;             // reflow so it can replay
+            b.classList.add('moving');
+        });
+    }
+
     function settle(toAvailable) {
         available = toAvailable;
         knob.classList.remove('dragging');
+        pulseBubbles();
         if (toAvailable) {
             hero.classList.add('available');
             statusText.textContent = 'Available';
@@ -378,18 +371,25 @@
             statusText.textContent = 'Busy';
             setKnob(0, true);
             stopTimer();
+            durTextEl.textContent = durLabel;   // back to the planned label
         }
     }
 
-    /* ---- availability countdown ---- */
+    /* ---- duration + countdown ----
+       The duration pill is BOTH the control and the live timer.
+       Busy: shows the planned label ("Free for 45 min").
+       Available + timed: shows the live countdown ("Free · 29:58 left").
+       Available + open: shows "Available · no timer". Auto-off is implicit —
+       countdown hitting 0 flips you to Busy. */
     let durTimer = null, durLeft = 0;
-    const heroTimer = document.getElementById('heroTimer');
+    let durTotal = 2700;                 // planned seconds (null = open-ended)
+    let durLabel = 'Free for 45 min';   // label shown while Busy
+    const durTextEl = document.getElementById('durText');
 
-    function durSeconds() {
-        const t = document.getElementById('durText').textContent;
-        const h = t.match(/(\d+)\s*hr/);
-        const m = t.match(/(\d+)\s*min/);
-        if (!h && !m) return null;               // e.g. "until I turn it off"
+    function parseDurSecs(str) {
+        const h = str.match(/(\d+)\s*hr/);
+        const m = str.match(/(\d+)\s*min/);
+        if (!h && !m) return null;
         return (h ? +h[1] * 3600 : 0) + (m ? +m[1] * 60 : 0);
     }
     function fmtCountdown(s) {
@@ -397,24 +397,23 @@
         const p = n => String(n).padStart(2, '0');
         return hh > 0 ? hh + ':' + p(mm) + ':' + p(ss) : mm + ':' + p(ss);
     }
+    function setDuration(label, secs) {
+        durLabel = label;
+        durTotal = secs;
+        if (available) startTimer(); else durTextEl.textContent = durLabel;
+    }
     function stopTimer() {
         if (durTimer) { clearInterval(durTimer); durTimer = null; }
-        heroTimer.textContent = '';
     }
     function startTimer() {
         stopTimer();
-        const secs = durSeconds();
-        if (secs == null) { heroTimer.textContent = ''; return; }   // open-ended: no countdown
-        durLeft = secs;
-        heroTimer.textContent = fmtCountdown(durLeft);
+        if (durTotal == null) { durTextEl.textContent = 'Available · no timer'; return; }
+        durLeft = durTotal;
+        durTextEl.textContent = 'Free · ' + fmtCountdown(durLeft) + ' left';
         durTimer = setInterval(() => {
             durLeft--;
-            if (durLeft <= 0) {
-                stopTimer();
-                if (document.getElementById('autoSwitch').classList.contains('on')) settle(false);
-                return;
-            }
-            heroTimer.textContent = fmtCountdown(durLeft);
+            if (durLeft <= 0) { stopTimer(); settle(false); return; }   // implicit auto-off
+            durTextEl.textContent = 'Free · ' + fmtCountdown(durLeft) + ' left';
         }, 1000);
     }
 
@@ -453,11 +452,6 @@
         settle(!available);
     });
 
-    document.getElementById('autoCard').addEventListener('click', (e) => {
-        e.stopPropagation();
-        document.getElementById('autoSwitch').classList.toggle('on');
-    });
-
     /* ---- duration picker ---- */
     function openDur() {
         document.getElementById('durScrim').classList.add('open');
@@ -473,20 +467,17 @@
         if (el) el.classList.add('sel');
     }
     function pickDur(val, openEnded) {
-        document.getElementById('durText').textContent = openEnded ? 'Free ' + val : 'Free for ' + val;
         setDurSel(event.currentTarget);
-        // open-ended means no auto-off
-        document.getElementById('autoSwitch').classList.toggle('on', !openEnded);
-        if (available) startTimer();
+        if (openEnded) setDuration('Until I turn it off', null);
+        else setDuration('Free for ' + val, parseDurSecs(val));
         closeDur();
     }
     function pickCustomDur() {
         const v = document.getElementById('durCustom').value.trim();
         if (!v) return;
-        document.getElementById('durText').textContent = 'Free for ' + v;
         setDurSel(null);
+        setDuration('Free for ' + v, parseDurSecs(v));   // unparseable (e.g. "all night") -> open-ended
         document.getElementById('durCustom').value = '';
-        if (available) startTimer();
         closeDur();
     }
 

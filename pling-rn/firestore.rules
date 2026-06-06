@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Users: anyone signed in can read presence (refine to friends-only later);
+    // only you can write your own doc.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if isUser(uid);
+
+      match /friends/{friendUid} {
+        allow read, write: if isUser(uid);
+      }
+    }
+
+    // Hangouts: PRIVATE. Only members can read. Host or members can update
+    // (RSVP / add member); only host can delete.
+    match /hangouts/{id} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && request.auth.uid == request.resource.data.hostId;
+      allow update: if signedIn() && request.auth.uid in resource.data.members;
+      allow delete: if signedIn() && request.auth.uid == resource.data.hostId;
+    }
+
+    // Groups: members only.
+    match /groups/{id} {
+      allow read, update: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn();
+      match /events/{eid} {
+        allow read, write: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/groups/$(id)).data.members;
+      }
+    }
+
+    // Plings: only the recipient can read/update (mark read).
+    match /plings/{id} {
+      allow read, update: if signedIn() && request.auth.uid == resource.data.toUid;
+      allow create: if signedIn();
+    }
+  }
+}

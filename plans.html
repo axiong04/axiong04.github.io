@@ -272,6 +272,44 @@
         .jn-person .nm { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
         .jn-person .tag { font-size: 10.5px; font-weight: 700; color: var(--accent); background: rgba(91,97,232,0.1); padding: 3px 9px; border-radius: 7px; flex-shrink: 0; }
         .jn-person .tag.host { color: var(--free); background: rgba(52,199,89,0.14); }
+        /* invite / RSVP cards (Now feed) */
+        .plan-card.dim { opacity: 0.58; }
+        .plan-sub { font-size: 12.5px; color: var(--text-gray); margin-top: 2px; }
+        .status-pill { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 7px; flex-shrink: 0; }
+        .status-pill.going { color: var(--free); background: rgba(34,197,94,0.14); }
+        .status-pill.maybe { color: #c98a00; background: rgba(255,204,51,0.2); }
+        .status-pill.cant  { color: #e23b3b; background: rgba(255,90,90,0.14); }
+        .status-pill.host  { color: var(--accent); background: rgba(91,97,232,0.12); }
+        .pl-rsvp { display: flex; gap: 8px; margin-top: 12px; }
+        .pl-rsvp-btn { flex: 1; border: 1.5px solid #e3e5ee; background: #fff; border-radius: 11px; padding: 9px 4px; font-size: 13px; font-weight: 700; color: var(--text-gray); cursor: pointer; font-family: inherit; transition: all 0.15s; }
+        .pl-rsvp-btn:active { transform: scale(0.95); }
+        .pl-rsvp-btn.going.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .pl-rsvp-btn.maybe.sel { background: var(--busy); border-color: var(--busy); color: #5b4b00; }
+        .pl-rsvp-btn.cant.sel  { background: #ff5a5a; border-color: #ff5a5a; color: #fff; }
+        .add-friend-btn { background: none; border: none; color: var(--accent); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 9px 2px 2px; }
+        .now-empty { text-align: center; color: var(--text-gray); font-size: 13px; padding: 18px; }
+
+        /* hangout detail sheet */
+        .hd-action { width: 100%; margin-top: 10px; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; background: #f0f1f6; color: var(--text-dark); transition: transform 0.15s; }
+        .hd-action:active { transform: scale(0.98); }
+        .hd-action.add { background: rgba(91,97,232,0.1); color: var(--accent); }
+        .hd-action.danger { background: #fff; color: #ff3b30; box-shadow: 0 3px 12px rgba(255,59,48,0.1); }
+        .hd-member { display: flex; align-items: center; gap: 11px; background: #fff; border-radius: 14px; padding: 10px 13px; margin-bottom: 7px; box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        .hd-member .avatar { width: 34px; height: 34px; font-size: 12px; }
+        .hd-member .nm { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text-dark); }
+        .hd-member .tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 7px; flex-shrink: 0; color: var(--free); background: rgba(34,197,94,0.14); }
+        .hd-member .tag.host { color: var(--accent); background: rgba(91,97,232,0.12); }
+
+        /* toast */
+        .toast {
+            position: absolute; left: 50%; bottom: 108px;
+            transform: translateX(-50%) translateY(20px);
+            background: var(--text-dark); color: #fff; font-size: 13px; font-weight: 600;
+            padding: 11px 18px; border-radius: 14px; max-width: 80%; text-align: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+            z-index: 60; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     </style>
 </head>
 <body>
@@ -314,92 +352,15 @@
                 </div>
             </div>
 
-            <div class="section-label anim" style="animation-delay:0.10s">START SOMETHING</div>
-            <button class="start-btn anim" style="animation-delay:0.12s" onclick="openHangout()">+ Start a hangout</button>
+            <button class="start-btn anim" style="animation-delay:0.10s; margin-top:18px" onclick="openHangout()">+ Start a hangout</button>
 
-            <div class="join-card anim" style="margin-top:10px; animation-delay:0.14s">
-                <input id="joinInput" maxlength="4" placeholder="Enter a hangout code" />
+            <div class="join-card anim" style="margin-top:10px; animation-delay:0.12s">
+                <input id="joinInput" maxlength="4" placeholder="Got a code? Join a hangout" />
                 <button class="join-go" onclick="joinByCode()">Join</button>
             </div>
 
-            <div class="section-label anim" style="animation-delay:0.135s">YOUR PLANS</div>
-            <div id="yourPlans">
-                <div class="plan-card tappable anim" style="animation-delay:0.15s"
-                     data-emoji="📚" data-title="Study session" data-host="You" data-place="Thompson Library" data-time="hosting" data-code="M4T8" data-when="Today · 2:00 PM" data-duration="2 hr" data-people="You,Helen Yan,Shashank Chanomulu"
-                     onclick="openJoin(this)">
-                    <div class="plan-top">
-                        <div class="plan-icon">📚</div>
-                        <div style="flex:1">
-                            <div class="plan-title-row"><span class="plan-title">Study session</span><span class="plan-badge host">Hosting</span></div>
-                            <div class="plan-meta">Thompson Library · <span class="plan-code-mini">M4T8</span></div>
-                        </div>
-                    </div>
-                    <div class="plan-row">
-                        <div class="joiners"><div class="avatar">HY</div><div class="avatar">SC</div></div>
-                        <button class="manage-btn" onclick="event.stopPropagation()">Manage</button>
-                    </div>
-                </div>
-            </div>
-            <div class="empty-plans anim" id="noPlans" style="display:none; animation-delay:0.15s">No plans yet — join one below or start your own</div>
-
-            <div class="section-label anim" style="animation-delay:0.16s">HAPPENING NOW</div>
-
-            <div class="plan-card tappable anim" style="animation-delay:0.18s"
-                 data-emoji="☕" data-title="Coffee run" data-host="Helen Yan" data-place="Berry Café" data-time="started 5 min ago" data-code="K7Q2" data-when="Today · 3:25 PM" data-duration="1 hr" data-people="Helen Yan,Shashank Chanomulu"
-                 onclick="openJoin(this)">
-                <div class="plan-top">
-                    <div class="plan-icon">☕</div>
-                    <div style="flex:1">
-                        <div class="plan-title">Coffee run</div>
-                        <div class="plan-meta">Helen started · Berry Café · 5 min ago</div>
-                    </div>
-                </div>
-                <div class="plan-row">
-                    <div class="joiners">
-                        <div class="avatar">HY</div>
-                        <div class="avatar">SC</div>
-                    </div>
-                    <button class="join-btn" onclick="event.stopPropagation(); openJoin(this)">Join</button>
-                </div>
-            </div>
-
-            <div class="plan-card tappable anim" style="animation-delay:0.22s"
-                 data-emoji="🏀" data-title="Pickup at RPAC" data-host="Nik Lako" data-place="RPAC Gym" data-time="just now" data-code="R4MX" data-when="Today · 3:30 PM" data-duration="2 hr" data-people="Nik Lako"
-                 onclick="openJoin(this)">
-                <div class="plan-top">
-                    <div class="plan-icon">🏀</div>
-                    <div style="flex:1">
-                        <div class="plan-title">Pickup at RPAC</div>
-                        <div class="plan-meta">Nik started · RPAC Gym · just now</div>
-                    </div>
-                </div>
-                <div class="plan-row">
-                    <div class="joiners">
-                        <div class="avatar">NL</div>
-                    </div>
-                    <button class="join-btn" onclick="event.stopPropagation(); openJoin(this)">Join</button>
-                </div>
-            </div>
-
-            <div class="section-label anim" style="animation-delay:0.26s">SUGGESTED</div>
-
-            <div class="plan-card anim" style="animation-delay:0.28s">
-                <div class="plan-top">
-                    <div class="plan-icon">🍜</div>
-                    <div style="flex:1">
-                        <div class="plan-title">Grab dinner later</div>
-                        <div class="plan-meta">4 friends usually free around 6pm</div>
-                    </div>
-                </div>
-                <div class="plan-row">
-                    <div class="joiners">
-                        <div class="avatar">AG</div>
-                        <div class="avatar">JE</div>
-                        <div class="avatar">TW</div>
-                    </div>
-                    <button class="join-btn ghost">Suggest</button>
-                </div>
-            </div>
+            <!-- invites + happening-now rendered here (private, invite-only) -->
+            <div id="nowFeed"></div>
 
             </div><!-- /nowView -->
 
@@ -547,6 +508,35 @@
             <button class="hu-create" id="jnConfirm" onclick="confirmJoin()">Join hangout</button>
             <button class="hu-done-btn" onclick="closeJoin()">Cancel</button>
         </div>
+
+        <!-- Hangout detail sheet -->
+        <div class="sheet-scrim" id="hdScrim" onclick="closeHd()"></div>
+        <div class="sheet" id="hdSheet">
+            <div class="sheet-handle"></div>
+            <div class="hu-done-icon" id="hdIcon" style="background:rgba(91,97,232,0.12); color:var(--accent)">☕</div>
+            <div class="hu-title" id="hdTitle">Hangout</div>
+            <div class="hu-sub" id="hdSub"></div>
+
+            <div class="hu-label">DETAILS</div>
+            <div class="info-card"><span class="ic">🕑</span><span class="tx" id="hdWhen"></span></div>
+            <div class="info-card"><span class="ic">⏳</span><span class="tx" id="hdDur"></span></div>
+            <div class="info-card"><span class="ic">📍</span><span class="tx" id="hdPlace"></span></div>
+
+            <div class="hu-label" id="hdMembersLabel">MEMBERS</div>
+            <div id="hdMembers"></div>
+
+            <div id="hdRsvpWrap">
+                <div class="hu-label">YOUR RSVP</div>
+                <div class="pl-rsvp" id="hdRsvp"></div>
+            </div>
+
+            <button class="hd-action add" onclick="addFriendCur()">+ Add a friend</button>
+            <button class="hd-action" id="hdManage" onclick="manageCur()">Manage members</button>
+            <button class="hd-action danger" id="hdDelete" onclick="deleteCur()">Delete hangout</button>
+            <button class="hd-action danger" id="hdLeave" onclick="leaveCur()">Leave hangout</button>
+        </div>
+
+        <div class="toast" id="toast"></div>
 
         <div class="home-bar"></div>
     </div>
@@ -824,15 +814,177 @@
         wrap.appendChild(card);
     }
 
-    function joinByCode() {
-        const v = document.getElementById('joinInput').value.trim().toUpperCase();
-        if (v.length < 4) { alert('Enter the 4-character code'); return; }
-        currentJoin = { card: null, emoji: '✨', title: 'Hangout ' + v, host: 'Shared with you',
-                        place: '', time: '', code: v, when: '', duration: '', people: [] };
-        fillJoinSheet(currentJoin);
-        openJoinSheet(joinedCodes.has(v) ? 'joined' : 'open');
-        document.getElementById('joinInput').value = '';
+    /* ====================================================================
+       Now feed — PRIVATE, invite-only hangouts.
+       you: 'invited' (unanswered) | 'going' | 'maybe' | 'cant' | 'host'.
+       Happening Now shows every hangout you're invited to while it's live,
+       regardless of your answer — spontaneity means you can flip in late.
+       ==================================================================== */
+    const hangouts = [
+        { id: 1, emoji: '☕', title: 'Coffee run',     host: 'Helen Yan',          hostI: 'HY', place: 'Berry Café',  when: 'Now',           dur: '1 hr',  going: ['HY', 'SC'], you: 'invited' },
+        { id: 2, emoji: '🍜', title: 'Late dinner',     host: 'Ansh Gupta',         hostI: 'AG', place: 'Kenny Rd',   when: 'Today · 8:00 PM', dur: '2 hr',  going: ['AG', 'TW'], you: 'invited' },
+        { id: 3, emoji: '🏀', title: 'Pickup at RPAC',  host: 'Nik Lako',           hostI: 'NL', place: 'RPAC Gym',   when: 'Now',           dur: '2 hr',  going: ['NL', 'JE'], you: 'maybe' },
+        { id: 4, emoji: '🎮', title: 'Smash night',     host: 'You',                hostI: 'ME', place: 'Your place', when: 'Now',           dur: 'Open',  going: ['JE', 'TW'], you: 'host' },
+        { id: 5, emoji: '🥪', title: 'Union lunch',     host: 'Shashank Chanomulu', hostI: 'SC', place: 'The Union',  when: 'Now',           dur: '45 min', going: ['SC'], you: 'cant' },
+    ];
+    const NAMES = { HY: 'Helen Yan', NL: 'Nik Lako', AG: 'Ansh Gupta', SC: 'Shashank Chanomulu', JE: 'Jeffery Epstein', TW: 'Tara Whitfield', ME: 'You' };
+    const RANK = { host: 0, going: 1, maybe: 2, cant: 3 };
+    const firstName = n => n === 'You' ? 'You' : n.split(' ')[0];
+
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(t._t);
+        t._t = setTimeout(() => t.classList.remove('show'), 2200);
     }
+
+    const stop = 'onclick="event.stopPropagation()"';
+    function inviteCardHTML(h) {
+        return `
+        <div class="plan-card tappable" onclick="openHd(${h.id})">
+            <div class="plan-top">
+                <div class="plan-icon">${h.emoji}</div>
+                <div style="flex:1">
+                    <div class="plan-title">${h.title}</div>
+                    <div class="plan-sub">${firstName(h.host)} invited you · ${h.place}</div>
+                </div>
+            </div>
+            <div class="pl-rsvp">
+                <button class="pl-rsvp-btn going" onclick="event.stopPropagation(); setRsvp(${h.id},'going')">Going</button>
+                <button class="pl-rsvp-btn maybe" onclick="event.stopPropagation(); setRsvp(${h.id},'maybe')">Maybe</button>
+                <button class="pl-rsvp-btn cant"  onclick="event.stopPropagation(); setRsvp(${h.id},'cant')">Can't</button>
+            </div>
+        </div>`;
+    }
+    function liveCardHTML(h) {
+        const pillLabel = { going: 'Going', maybe: 'Maybe', cant: "Can't", host: 'Hosting' }[h.you];
+        const sel = c => h.you === c ? ' sel' : '';
+        const avatars = h.going.map(i => `<div class="avatar">${i}</div>`).join('');
+        const controls = h.you === 'host' ? '' :
+            `<div class="pl-rsvp">
+                   <button class="pl-rsvp-btn going${sel('going')}" onclick="event.stopPropagation(); setRsvp(${h.id},'going')">Going</button>
+                   <button class="pl-rsvp-btn maybe${sel('maybe')}" onclick="event.stopPropagation(); setRsvp(${h.id},'maybe')">Maybe</button>
+                   <button class="pl-rsvp-btn cant${sel('cant')}" onclick="event.stopPropagation(); setRsvp(${h.id},'cant')">Can't</button>
+               </div>`;
+        return `
+        <div class="plan-card tappable${h.you === 'cant' ? ' dim' : ''}" onclick="openHd(${h.id})">
+            <div class="plan-top">
+                <div class="plan-icon">${h.emoji}</div>
+                <div style="flex:1">
+                    <div class="plan-title-row"><span class="plan-title">${h.title}</span><span class="status-pill ${h.you}">${pillLabel}</span></div>
+                    <div class="plan-sub">${firstName(h.host)} · ${h.place} · ${h.when.toLowerCase() === 'now' ? 'now' : h.when}</div>
+                </div>
+            </div>
+            <div class="joiners" style="margin-top:4px">${avatars}</div>
+            ${controls}
+        </div>`;
+    }
+
+    function renderNow() {
+        const feed = document.getElementById('nowFeed');
+        const invites = hangouts.filter(h => h.you === 'invited');
+        const live = hangouts.filter(h => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
+        let html = '';
+        if (invites.length) {
+            html += '<div class="section-label">INVITES</div>' + invites.map(inviteCardHTML).join('');
+        }
+        html += '<div class="section-label">HAPPENING NOW</div>';
+        html += live.length ? live.map(liveCardHTML).join('') : '<div class="now-empty">Nothing live right now.</div>';
+        feed.innerHTML = html;
+    }
+
+    function setRsvp(id, choice) {
+        const h = hangouts.find(x => x.id === id);
+        if (!h) return;
+        const prev = h.you;
+        h.you = choice;
+        // keep yourself in the going list visually
+        h.going = h.going.filter(i => i !== 'ME');
+        if (choice === 'going') h.going.push('ME');
+        renderNow();
+        // late flip from a 'no' pings the host
+        if (choice === 'going' && prev === 'cant') toast('Pinged ' + firstName(h.host) + " — you're in 🎉");
+        else if (prev === 'invited') toast('Replied · ' + (choice === 'going' ? "you're in" : choice === 'maybe' ? 'tentative' : 'declined'));
+    }
+
+    /* ---- hangout detail sheet ---- */
+    let curHd = null;
+    function openHd(id) {
+        curHd = id;
+        fillHd();
+        document.getElementById('hdScrim').classList.add('open');
+        document.getElementById('hdSheet').classList.add('open');
+        document.getElementById('hdSheet').scrollTop = 0;
+    }
+    function closeHd() {
+        document.getElementById('hdScrim').classList.remove('open');
+        document.getElementById('hdSheet').classList.remove('open');
+    }
+    function fillHd() {
+        const h = hangouts.find(x => x.id === curHd);
+        if (!h) { closeHd(); return; }
+        const isHost = h.you === 'host';
+        document.getElementById('hdIcon').textContent = h.emoji;
+        document.getElementById('hdTitle').textContent = h.title;
+        document.getElementById('hdSub').textContent = isHost ? "You're hosting" : firstName(h.host) + ' invited you';
+        document.getElementById('hdWhen').textContent = h.when;
+        document.getElementById('hdDur').textContent = h.dur === 'Open' ? 'Open-ended' : h.dur;
+        document.getElementById('hdPlace').textContent = h.place;
+
+        document.getElementById('hdMembersLabel').textContent = 'MEMBERS · ' + h.going.length;
+        document.getElementById('hdMembers').innerHTML = h.going.map(i => {
+            const tag = i === h.hostI ? '<span class="tag host">Host</span>' : '<span class="tag">Going</span>';
+            return `<div class="hd-member"><div class="avatar">${i}</div><div class="nm">${NAMES[i] || i}</div>${tag}</div>`;
+        }).join('');
+
+        document.getElementById('hdRsvpWrap').style.display = isHost ? 'none' : '';
+        if (!isHost) {
+            const sel = c => h.you === c ? ' sel' : '';
+            document.getElementById('hdRsvp').innerHTML =
+                `<button class="pl-rsvp-btn going${sel('going')}" onclick="hdSetRsvp('going')">Going</button>` +
+                `<button class="pl-rsvp-btn maybe${sel('maybe')}" onclick="hdSetRsvp('maybe')">Maybe</button>` +
+                `<button class="pl-rsvp-btn cant${sel('cant')}" onclick="hdSetRsvp('cant')">Can't</button>`;
+        }
+        document.getElementById('hdManage').style.display = isHost ? '' : 'none';
+        document.getElementById('hdDelete').style.display = isHost ? '' : 'none';
+        document.getElementById('hdLeave').style.display = isHost ? 'none' : '';
+    }
+    function hdSetRsvp(choice) { setRsvp(curHd, choice); fillHd(); }
+    function addFriendCur() { const h = hangouts.find(x => x.id === curHd); toast('Pick a friend to add to ' + (h ? h.title : 'the hangout') + ' — coming soon'); }
+    function manageCur() { toast('Manage members — coming soon'); }
+    function removeHangout(msg) {
+        const i = hangouts.findIndex(x => x.id === curHd);
+        const title = i >= 0 ? hangouts[i].title : 'the hangout';
+        if (i >= 0) hangouts.splice(i, 1);
+        closeHd();
+        renderNow();
+        toast(msg.replace('{t}', title));
+    }
+    function deleteCur() { removeHangout('Deleted {t}'); }
+    function leaveCur() { removeHangout('You left {t}'); }
+
+    function addFriend(id) {
+        const h = hangouts.find(x => x.id === id);
+        toast('Pick a friend to add to ' + (h ? h.title : 'the hangout') + ' — coming soon');
+    }
+
+    /* join with a private code someone shared with you → you're in */
+    let nextHid = 100;
+    function joinByCode() {
+        const input = document.getElementById('joinInput');
+        const v = input.value.trim().toUpperCase();
+        if (v.length < 4) { toast('Enter the 4-character code'); return; }
+        hangouts.unshift({
+            id: nextHid++, emoji: '✨', title: 'Hangout ' + v, host: 'Shared with you',
+            hostI: '', place: 'Private · joined by code', going: ['ME'], you: 'going',
+        });
+        input.value = '';
+        renderNow();
+        toast("Joined hangout " + v + " — you're in 🎉");
+    }
+
+    renderNow();
 </script>
 <script src="nav.js"></script>
 <script src="notif.js"></script>
