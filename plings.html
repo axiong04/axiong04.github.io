@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pling — Plings</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Plings-only styles */
+        .ping {
+            display: flex; align-items: center; gap: 13px;
+            background: var(--card-white);
+            border-radius: 20px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06);
+            position: relative;
+        }
+        .ping.unread { background: linear-gradient(140deg, rgba(124,131,240,0.10), rgba(106,111,232,0.06)); }
+        .ping.unread::before {
+            content: ''; position: absolute;
+            left: 6px; top: 50%; transform: translateY(-50%);
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--accent);
+        }
+        .p-info { flex: 1; min-width: 0; }
+        .p-text { font-size: 14.5px; color: var(--text-dark); line-height: 1.35; }
+        .p-text b { font-weight: 700; }
+        .p-time { font-size: 12px; color: var(--text-gray); margin-top: 3px; }
+        .p-emoji {
+            width: 44px; height: 44px; border-radius: 50%;
+            background: rgba(91,97,232,0.1);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 22px; flex-shrink: 0;
+        }
+        .nudge-btn {
+            background: var(--accent); color: #fff; border: none;
+            border-radius: 11px; padding: 8px 14px;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+            font-family: inherit; flex-shrink: 0;
+            transition: transform 0.15s;
+        }
+        .nudge-btn:active { transform: scale(0.94); }
+        .nudge-btn.done { background: #f0f1f6; color: var(--text-gray); }
+
+        .clear-link {
+            text-align: center; font-size: 13px; font-weight: 600;
+            color: var(--text-gray); padding: 8px; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+
+        <div class="status-bar">
+            <span>15:28</span>
+            <div class="icons">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#1d1f2b"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#1d1f2b"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#1d1f2b"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1d1f2b"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="#1d1f2b"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#1d1f2b" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#1d1f2b"/></svg>
+            </div>
+        </div>
+
+        <div class="header">
+            <div class="page-title">Plings</div>
+            <div class="gear">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+        </div>
+
+        <div class="content">
+
+            <div class="section-label anim" style="animation-delay:0.05s">NEW</div>
+
+            <div class="ping unread anim" style="animation-delay:0.08s">
+                <div class="p-emoji">👋</div>
+                <div class="p-info">
+                    <div class="p-text"><b>Helen Yan</b> plinged you — free for 30 min</div>
+                    <div class="p-time">2 min ago</div>
+                </div>
+                <button class="nudge-btn">Reply</button>
+            </div>
+
+            <div class="ping unread anim" style="animation-delay:0.12s">
+                <div class="p-emoji">☕</div>
+                <div class="p-info">
+                    <div class="p-text"><b>Shashank Chanomulu</b> wants to grab coffee</div>
+                    <div class="p-time">8 min ago</div>
+                </div>
+                <button class="nudge-btn">Join</button>
+            </div>
+
+            <div class="ping unread anim" style="animation-delay:0.16s">
+                <div class="p-emoji">🏀</div>
+                <div class="p-info">
+                    <div class="p-text"><b>Nik Lako</b> started a pickup game at RPAC</div>
+                    <div class="p-time">15 min ago</div>
+                </div>
+                <button class="nudge-btn">Join</button>
+            </div>
+
+            <div class="section-label anim" style="animation-delay:0.20s">EARLIER</div>
+
+            <div class="ping anim" style="animation-delay:0.22s">
+                <div class="p-emoji">🟢</div>
+                <div class="p-info">
+                    <div class="p-text"><b>Ansh Gupta</b> is free now</div>
+                    <div class="p-time">1 hr ago</div>
+                </div>
+                <button class="nudge-btn done">Nudge</button>
+            </div>
+
+            <div class="ping anim" style="animation-delay:0.26s">
+                <div class="p-emoji">👤</div>
+                <div class="p-info">
+                    <div class="p-text"><b>Colin Ma</b> joined Pling from your contacts</div>
+                    <div class="p-time">Yesterday</div>
+                </div>
+                <button class="nudge-btn done">Add</button>
+            </div>
+
+            <div class="ping anim" style="animation-delay:0.30s">
+                <div class="p-emoji">📚</div>
+                <div class="p-info">
+                    <div class="p-text"><b>Jeffery Epstein</b> nudged you for the study block</div>
+                    <div class="p-time">Yesterday</div>
+                </div>
+                <button class="nudge-btn done">Reply</button>
+            </div>
+
+            <div class="clear-link anim" style="animation-delay:0.34s">Mark all as read</div>
+
+            <div class="bottom-pad"></div>
+        </div>
+
+        <div class="nav" id="nav"></div>
+
+        <div class="home-bar"></div>
+    </div>
+</div>
+<script src="nav.js"></script>
+</body>
+</html>

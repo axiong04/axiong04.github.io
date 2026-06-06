@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pling — Plans</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Plans-only styles */
+        .free-hero {
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            border-radius: 28px;
+            padding: 20px 22px;
+            color: #fff;
+            box-shadow: 0 16px 36px rgba(106, 111, 232, 0.4);
+            position: relative; overflow: hidden;
+        }
+        .free-hero::after {
+            content: ''; position: absolute;
+            top: -40px; right: -30px;
+            width: 160px; height: 160px;
+            background: rgba(255,255,255,0.08); border-radius: 50%;
+        }
+        .free-hero .big { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; }
+        .free-hero .sub { font-size: 14px; opacity: 0.88; margin-top: 2px; }
+        .face-stack { display: flex; margin-top: 16px; }
+        .face-stack .avatar {
+            width: 38px; height: 38px; font-size: 13px;
+            border: 2.5px solid #6a6fe8;
+            margin-left: -10px;
+            background: #fff; color: var(--accent);
+        }
+        .face-stack .avatar:first-child { margin-left: 0; }
+
+        .plan-card {
+            background: var(--card-white);
+            border-radius: 20px;
+            padding: 16px;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06);
+        }
+        .plan-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .plan-icon {
+            width: 44px; height: 44px; border-radius: 14px;
+            background: rgba(91,97,232,0.1);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 22px; flex-shrink: 0;
+        }
+        .plan-title { font-size: 16px; font-weight: 700; color: var(--text-dark); }
+        .plan-meta { font-size: 13px; color: var(--text-gray); margin-top: 1px; }
+        .plan-row { display: flex; align-items: center; justify-content: space-between; }
+        .joiners { display: flex; align-items: center; }
+        .joiners .avatar { width: 30px; height: 30px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
+        .joiners .avatar:first-child { margin-left: 0; }
+        .join-btn {
+            background: var(--accent); color: #fff; border: none;
+            border-radius: 12px; padding: 9px 18px;
+            font-size: 14px; font-weight: 600; cursor: pointer;
+            font-family: inherit; transition: transform 0.15s;
+        }
+        .join-btn:active { transform: scale(0.94); }
+        .join-btn.ghost { background: #f0f1f6; color: var(--accent); }
+
+        .start-btn {
+            width: 100%;
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            color: #fff; border: none;
+            border-radius: 18px; padding: 17px;
+            font-size: 16px; font-weight: 700; cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 10px 24px rgba(106,111,232,0.35);
+            margin-bottom: 6px;
+            transition: transform 0.15s;
+        }
+        .start-btn:active { transform: scale(0.98); }
+
+        /* join by code */
+        .join-card {
+            display: flex; gap: 10px; align-items: center;
+            background: var(--card-white);
+            border-radius: 16px; padding: 6px 6px 6px 16px;
+            box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+        }
+        .join-card input {
+            flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+            font-size: 16px; font-family: inherit; color: var(--text-dark);
+            letter-spacing: 3px; text-transform: uppercase; font-weight: 700;
+        }
+        .join-card input::placeholder { letter-spacing: normal; text-transform: none; font-weight: 500; color: var(--text-gray); }
+        .join-go {
+            background: var(--accent); color: #fff; border: none;
+            border-radius: 12px; padding: 0 18px; height: 40px;
+            font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit;
+            flex-shrink: 0; transition: transform 0.15s;
+        }
+        .join-go:active { transform: scale(0.94); }
+
+        /* hangout create sheet */
+        .hu-title { font-size: 22px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 4px; letter-spacing: -0.4px; }
+        .hu-sub { font-size: 13.5px; color: var(--text-gray); text-align: center; }
+        .hu-label { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 18px 2px 9px; }
+        .hu-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+        .hu-chip {
+            display: flex; flex-direction: column; align-items: center; gap: 5px;
+            background: #fff; border: 1.5px solid transparent;
+            border-radius: 16px; padding: 13px 6px; cursor: pointer;
+            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+            transition: transform 0.12s, border-color 0.15s, background 0.15s;
+        }
+        .hu-chip .e { font-size: 24px; }
+        .hu-chip .n { font-size: 12px; font-weight: 600; color: var(--text-dark); }
+        .hu-chip.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); }
+        .hu-chip:active { transform: scale(0.95); }
+
+        .hu-input {
+            width: 100%; border: none; outline: none;
+            background: #fff; border-radius: 14px; padding: 14px 16px;
+            font-size: 15px; font-family: inherit; color: var(--text-dark);
+            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+        }
+        .hu-durs { display: flex; gap: 8px; }
+        .hu-dur {
+            flex: 1; text-align: center;
+            background: #fff; border: 1.5px solid transparent; border-radius: 13px;
+            padding: 11px 4px; font-size: 13.5px; font-weight: 600; color: var(--text-dark);
+            cursor: pointer; box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+            transition: border-color 0.15s, background 0.15s, color 0.15s;
+        }
+        .hu-dur.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); color: var(--accent); }
+
+        .hu-create {
+            width: 100%; margin-top: 24px;
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            color: #fff; border: none; border-radius: 18px; padding: 16px;
+            font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit;
+            box-shadow: 0 10px 24px rgba(106,111,232,0.35);
+            transition: transform 0.15s;
+        }
+        .hu-create:active { transform: scale(0.98); }
+
+        /* created / code pane */
+        .hu-done-icon {
+            width: 64px; height: 64px; border-radius: 50%;
+            background: rgba(52,199,89,0.14); color: var(--free);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 32px; margin: 6px auto 12px;
+        }
+        .hu-code-box {
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            border-radius: 22px; padding: 22px; text-align: center; color: #fff;
+            box-shadow: 0 12px 30px rgba(106,111,232,0.4);
+        }
+        .hu-code-box .lab { font-size: 12.5px; opacity: 0.85; font-weight: 600; letter-spacing: 0.4px; }
+        .hu-code {
+            font-family: 'SF Mono', ui-monospace, Menlo, monospace;
+            font-size: 46px; font-weight: 800; letter-spacing: 10px;
+            margin: 8px 0 2px; padding-left: 10px;
+        }
+        .hu-share-row { display: flex; gap: 10px; margin-top: 14px; }
+        .hu-share-btn {
+            flex: 1; background: #fff; color: var(--accent); border: none;
+            border-radius: 14px; padding: 14px; font-size: 14.5px; font-weight: 700;
+            cursor: pointer; font-family: inherit;
+            box-shadow: 0 4px 14px rgba(91,97,232,0.1);
+            transition: transform 0.15s;
+        }
+        .hu-share-btn:active { transform: scale(0.96); }
+        .hu-notified {
+            display: flex; align-items: center; gap: 12px;
+            background: #fff; border-radius: 16px; padding: 13px 15px; margin-top: 8px;
+            box-shadow: 0 4px 14px rgba(91,97,232,0.05);
+        }
+        .hu-notified .tx { font-size: 13.5px; font-weight: 600; color: var(--text-dark); flex: 1; }
+        .hu-notified .joiners .avatar { width: 30px; height: 30px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
+        .hu-notified .joiners .avatar:first-child { margin-left: 0; }
+        .hu-done-btn {
+            width: 100%; margin-top: 18px;
+            background: #f0f1f6; color: var(--text-dark); border: none;
+            border-radius: 16px; padding: 15px; font-size: 15px; font-weight: 700;
+            cursor: pointer; font-family: inherit;
+        }
+
+        /* custom activity + when reveal inputs */
+        .hu-reveal { margin-top: 9px; display: none; }
+        .hu-reveal.show { display: block; }
+        .hu-input[type="datetime-local"] { color: var(--text-dark); }
+
+        /* invite free friends (live screen) */
+        .hu-friend {
+            display: flex; align-items: center; gap: 12px;
+            background: #fff; border-radius: 16px; padding: 11px 13px; margin-bottom: 8px;
+            box-shadow: 0 4px 14px rgba(91,97,232,0.05);
+        }
+        .hu-friend .avatar { width: 38px; height: 38px; font-size: 13px; }
+        .hu-friend .nm { flex: 1; min-width: 0; }
+        .hu-friend .nm .a { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .hu-friend .nm .b { font-size: 12px; color: var(--free); font-weight: 600; margin-top: 1px; }
+        .hu-friend .nm .b.muted { color: var(--text-gray); }
+        .hu-search { margin-bottom: 10px; }
+        .hu-empty { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
+        .hu-pling-btn {
+            background: var(--accent); color: #fff; border: none;
+            border-radius: 11px; padding: 8px 16px; font-size: 13.5px; font-weight: 700;
+            cursor: pointer; font-family: inherit; flex-shrink: 0;
+            transition: transform 0.15s, background 0.2s, color 0.2s;
+        }
+        .hu-pling-btn:active { transform: scale(0.93); }
+        .hu-pling-btn.sent { background: #e9ecf5; color: var(--free); cursor: default; }
+
+        /* your plans / badges */
+        .plan-card.tappable { cursor: pointer; transition: transform 0.15s; }
+        .plan-card.tappable:active { transform: scale(0.99); }
+        .plan-title-row { display: flex; align-items: center; gap: 8px; }
+        .plan-badge {
+            font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 7px;
+            background: rgba(91,97,232,0.1); color: var(--accent);
+            letter-spacing: 0.3px; text-transform: uppercase; flex-shrink: 0;
+        }
+        .plan-badge.host { background: rgba(52,199,89,0.14); color: var(--free); }
+        .plan-code-mini {
+            font-family: 'SF Mono', ui-monospace, Menlo, monospace;
+            font-weight: 800; letter-spacing: 2px; color: var(--accent); font-size: 13px;
+        }
+        .manage-btn {
+            background: #f0f1f6; color: var(--text-dark); border: none;
+            border-radius: 12px; padding: 9px 16px; font-size: 14px; font-weight: 600;
+            cursor: pointer; font-family: inherit; transition: transform 0.15s;
+        }
+        .manage-btn:active { transform: scale(0.94); }
+        .empty-plans {
+            text-align: center; color: var(--text-gray); font-size: 13px;
+            background: rgba(255,255,255,0.5); border: 1.5px dashed var(--offline);
+            border-radius: 16px; padding: 16px;
+        }
+
+        /* keep plan rows from overflowing the card */
+        .plan-row { gap: 12px; }
+        .plan-row .join-btn, .plan-row .manage-btn { flex-shrink: 0; white-space: nowrap; }
+        .joiners { flex: 1; min-width: 0; }
+
+        /* join sheet */
+        .jn-icon { font-size: 30px; }
+        .jn-person {
+            display: flex; align-items: center; gap: 11px;
+            background: #fff; border-radius: 14px; padding: 10px 13px; margin-bottom: 7px;
+            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+        }
+        .jn-person .avatar { width: 36px; height: 36px; font-size: 12.5px; flex-shrink: 0; }
+        .jn-person .nm { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .jn-person .tag { font-size: 10.5px; font-weight: 700; color: var(--accent); background: rgba(91,97,232,0.1); padding: 3px 9px; border-radius: 7px; flex-shrink: 0; }
+        .jn-person .tag.host { color: var(--free); background: rgba(52,199,89,0.14); }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+
+        <div class="status-bar">
+            <span>15:28</span>
+            <div class="icons">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#1d1f2b"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#1d1f2b"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#1d1f2b"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1d1f2b"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="#1d1f2b"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#1d1f2b" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#1d1f2b"/></svg>
+            </div>
+        </div>
+
+        <div class="header">
+            <div class="page-title">Plans</div>
+            <div class="gear">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+        </div>
+
+        <div class="content">
+
+            <div class="free-hero anim" style="animation-delay:0.05s">
+                <div class="big">3 friends free</div>
+                <div class="sub">right now · good time to link up</div>
+                <div class="face-stack">
+                    <div class="avatar">HY</div>
+                    <div class="avatar">NL</div>
+                    <div class="avatar">SC</div>
+                </div>
+            </div>
+
+            <div class="section-label anim" style="animation-delay:0.10s">START SOMETHING</div>
+            <button class="start-btn anim" style="animation-delay:0.12s" onclick="openHangout()">+ Start a hangout</button>
+
+            <div class="join-card anim" style="margin-top:10px; animation-delay:0.14s">
+                <input id="joinInput" maxlength="4" placeholder="Enter a hangout code" />
+                <button class="join-go" onclick="joinByCode()">Join</button>
+            </div>
+
+            <div class="section-label anim" style="animation-delay:0.135s">YOUR PLANS</div>
+            <div id="yourPlans">
+                <div class="plan-card tappable anim" style="animation-delay:0.15s"
+                     data-emoji="📚" data-title="Study session" data-host="You" data-place="Thompson Library" data-time="hosting" data-code="M4T8" data-when="Today · 2:00 PM" data-duration="2 hr" data-people="You,Helen Yan,Shashank Chanomulu"
+                     onclick="openJoin(this)">
+                    <div class="plan-top">
+                        <div class="plan-icon">📚</div>
+                        <div style="flex:1">
+                            <div class="plan-title-row"><span class="plan-title">Study session</span><span class="plan-badge host">Hosting</span></div>
+                            <div class="plan-meta">Thompson Library · <span class="plan-code-mini">M4T8</span></div>
+                        </div>
+                    </div>
+                    <div class="plan-row">
+                        <div class="joiners"><div class="avatar">HY</div><div class="avatar">SC</div></div>
+                        <button class="manage-btn" onclick="event.stopPropagation()">Manage</button>
+                    </div>
+                </div>
+            </div>
+            <div class="empty-plans anim" id="noPlans" style="display:none; animation-delay:0.15s">No plans yet — join one below or start your own</div>
+
+            <div class="section-label anim" style="animation-delay:0.16s">HAPPENING NOW</div>
+
+            <div class="plan-card tappable anim" style="animation-delay:0.18s"
+                 data-emoji="☕" data-title="Coffee run" data-host="Helen Yan" data-place="Berry Café" data-time="started 5 min ago" data-code="K7Q2" data-when="Today · 3:25 PM" data-duration="1 hr" data-people="Helen Yan,Shashank Chanomulu"
+                 onclick="openJoin(this)">
+                <div class="plan-top">
+                    <div class="plan-icon">☕</div>
+                    <div style="flex:1">
+                        <div class="plan-title">Coffee run</div>
+                        <div class="plan-meta">Helen started · Berry Café · 5 min ago</div>
+                    </div>
+                </div>
+                <div class="plan-row">
+                    <div class="joiners">
+                        <div class="avatar">HY</div>
+                        <div class="avatar">SC</div>
+                    </div>
+                    <button class="join-btn" onclick="event.stopPropagation(); openJoin(this)">Join</button>
+                </div>
+            </div>
+
+            <div class="plan-card tappable anim" style="animation-delay:0.22s"
+                 data-emoji="🏀" data-title="Pickup at RPAC" data-host="Nik Lako" data-place="RPAC Gym" data-time="just now" data-code="R4MX" data-when="Today · 3:30 PM" data-duration="2 hr" data-people="Nik Lako"
+                 onclick="openJoin(this)">
+                <div class="plan-top">
+                    <div class="plan-icon">🏀</div>
+                    <div style="flex:1">
+                        <div class="plan-title">Pickup at RPAC</div>
+                        <div class="plan-meta">Nik started · RPAC Gym · just now</div>
+                    </div>
+                </div>
+                <div class="plan-row">
+                    <div class="joiners">
+                        <div class="avatar">NL</div>
+                    </div>
+                    <button class="join-btn" onclick="event.stopPropagation(); openJoin(this)">Join</button>
+                </div>
+            </div>
+
+            <div class="section-label anim" style="animation-delay:0.26s">SUGGESTED</div>
+
+            <div class="plan-card anim" style="animation-delay:0.28s">
+                <div class="plan-top">
+                    <div class="plan-icon">🍜</div>
+                    <div style="flex:1">
+                        <div class="plan-title">Grab dinner later</div>
+                        <div class="plan-meta">4 friends usually free around 6pm</div>
+                    </div>
+                </div>
+                <div class="plan-row">
+                    <div class="joiners">
+                        <div class="avatar">AG</div>
+                        <div class="avatar">JE</div>
+                        <div class="avatar">TW</div>
+                    </div>
+                    <button class="join-btn ghost">Suggest</button>
+                </div>
+            </div>
+
+            <div class="bottom-pad"></div>
+        </div>
+
+        <div class="nav" id="nav"></div>
+
+        <!-- Hangout sheet -->
+        <div class="sheet-scrim" id="huScrim" onclick="closeHangout()"></div>
+        <div class="sheet" id="huSheet">
+            <div class="sheet-handle"></div>
+
+            <div id="huSetup">
+                <div class="hu-title">Start a hangout</div>
+                <div class="hu-sub">Get a code to share · ping free friends after</div>
+
+                <div class="hu-label">WHAT ARE YOU DOING?</div>
+                <div class="hu-acts">
+                    <div class="hu-chip sel" onclick="pickAct(this,'Coffee','☕')"><span class="e">☕</span><span class="n">Coffee</span></div>
+                    <div class="hu-chip" onclick="pickAct(this,'Sports','🏀')"><span class="e">🏀</span><span class="n">Pickup</span></div>
+                    <div class="hu-chip" onclick="pickAct(this,'Food','🍜')"><span class="e">🍜</span><span class="n">Food</span></div>
+                    <div class="hu-chip" onclick="pickAct(this,'Study','📚')"><span class="e">📚</span><span class="n">Study</span></div>
+                    <div class="hu-chip" onclick="pickAct(this,'Games','🎮')"><span class="e">🎮</span><span class="n">Games</span></div>
+                    <div class="hu-chip" onclick="pickAct(this,'Custom','✨')"><span class="e">✨</span><span class="n">Custom</span></div>
+                </div>
+                <div class="hu-reveal" id="huCustomWrap">
+                    <input class="hu-input" id="huCustom" placeholder="Name your hangout…" maxlength="24" />
+                </div>
+
+                <div class="hu-label">WHERE?</div>
+                <input class="hu-input" id="huPlace" placeholder="Add a place (optional)" />
+
+                <div class="hu-label">WHEN?</div>
+                <div class="hu-durs">
+                    <div class="hu-dur sel" onclick="pickWhen(this,0)">Now</div>
+                    <div class="hu-dur" onclick="pickWhen(this,30)">+30 min</div>
+                    <div class="hu-dur" onclick="pickWhen(this,60)">+1 hr</div>
+                    <div class="hu-dur" onclick="pickWhen(this,'pick')">Custom</div>
+                </div>
+                <div class="hu-reveal" id="huWhenWrap">
+                    <input class="hu-input" type="datetime-local" id="huWhen" />
+                </div>
+
+                <div class="hu-label">HOW LONG IS THE HANGOUT?</div>
+                <div class="hu-durs">
+                    <div class="hu-dur" onclick="pickDur(this,'30 min')">30 min</div>
+                    <div class="hu-dur sel" onclick="pickDur(this,'1 hr')">1 hr</div>
+                    <div class="hu-dur" onclick="pickDur(this,'2 hr')">2 hr</div>
+                    <div class="hu-dur" onclick="pickDur(this,'custom')">Custom</div>
+                </div>
+                <div class="hu-reveal" id="huDurWrap">
+                    <input class="hu-input" id="huDurCustom" placeholder="e.g. 90 min, all night…" maxlength="20" />
+                </div>
+
+                <button class="hu-create" onclick="createHangout()">Create hangout</button>
+            </div>
+
+            <div id="huCreated" style="display:none">
+                <div class="hu-done-icon">✓</div>
+                <div class="hu-title" id="huHeadline">Hangout is live</div>
+                <div class="hu-sub" id="huRecap">Coffee · now · 1 hr long</div>
+
+                <div class="hu-code-box" style="margin-top:18px">
+                    <div class="lab">JOIN CODE</div>
+                    <div class="hu-code" id="huCode">KQ72</div>
+                    <div class="hu-share-row">
+                        <button class="hu-share-btn" onclick="copyCode()" id="huCopyBtn">Copy code</button>
+                        <button class="hu-share-btn" onclick="shareHangout()">Share</button>
+                    </div>
+                </div>
+
+                <div class="hu-label">FREE RIGHT NOW · TAP TO PLING</div>
+                <div class="hu-friend">
+                    <div class="avatar">HY</div>
+                    <div class="nm"><div class="a">Helen Yan</div><div class="b">free 30m</div></div>
+                    <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                </div>
+                <div class="hu-friend">
+                    <div class="avatar">NL</div>
+                    <div class="nm"><div class="a">Nik Lako</div><div class="b">free 1h</div></div>
+                    <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                </div>
+                <div class="hu-friend">
+                    <div class="avatar">SC</div>
+                    <div class="nm"><div class="a">Shashank Chanomulu</div><div class="b">free 15m</div></div>
+                    <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                </div>
+
+                <div class="hu-label">INVITE ANYONE</div>
+                <input class="hu-input hu-search" id="huSearch" placeholder="🔍  Search friends" oninput="filterInvite()" />
+                <div id="huInviteList">
+                    <div class="hu-friend" data-name="Helen Yan">
+                        <div class="avatar">HY</div>
+                        <div class="nm"><div class="a">Helen Yan</div><div class="b">free 30m</div></div>
+                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                    </div>
+                    <div class="hu-friend" data-name="Nik Lako">
+                        <div class="avatar">NL</div>
+                        <div class="nm"><div class="a">Nik Lako</div><div class="b">free 1h</div></div>
+                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                    </div>
+                    <div class="hu-friend" data-name="Ansh Gupta">
+                        <div class="avatar">AG</div>
+                        <div class="nm"><div class="a">Ansh Gupta</div><div class="b muted">in class · until 3:30</div></div>
+                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                    </div>
+                    <div class="hu-friend" data-name="Shashank Chanomulu">
+                        <div class="avatar">SC</div>
+                        <div class="nm"><div class="a">Shashank Chanomulu</div><div class="b">free 15m</div></div>
+                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                    </div>
+                    <div class="hu-friend" data-name="Jeffery Epstein">
+                        <div class="avatar">JE</div>
+                        <div class="nm"><div class="a">Jeffery Epstein</div><div class="b muted">studying · Hagerty</div></div>
+                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                    </div>
+                    <div class="hu-friend" data-name="Tara Whitfield">
+                        <div class="avatar">TW</div>
+                        <div class="nm"><div class="a">Tara Whitfield</div><div class="b muted">offline</div></div>
+                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
+                    </div>
+                </div>
+                <div class="hu-empty" id="huNoMatch" style="display:none">No friends match</div>
+
+                <button class="hu-done-btn" onclick="closeHangout()">Done</button>
+            </div>
+        </div>
+
+        <!-- Join event sheet -->
+        <div class="sheet-scrim" id="joinScrim" onclick="closeJoin()"></div>
+        <div class="sheet" id="joinSheet">
+            <div class="sheet-handle"></div>
+            <div class="hu-done-icon jn-icon" id="jnIcon" style="background:rgba(91,97,232,0.12); color:var(--accent)">☕</div>
+            <div class="hu-title" id="jnTitle">Coffee run</div>
+            <div class="hu-sub" id="jnMeta">Helen Yan · Berry Café · started 5 min ago</div>
+
+            <div class="hu-code-box" style="margin-top:18px">
+                <div class="lab">JOIN CODE</div>
+                <div class="hu-code" id="jnCode">K7Q2</div>
+            </div>
+
+            <div class="hu-label">DETAILS</div>
+            <div class="info-card"><span class="ic">🕑</span><span class="tx" id="jnWhen">Today · now</span></div>
+            <div class="info-card"><span class="ic">⏳</span><span class="tx" id="jnDur">1 hr</span></div>
+            <div class="info-card"><span class="ic">📍</span><span class="tx" id="jnPlace">Berry Café</span></div>
+
+            <div class="hu-label" id="jnWhoLabel">WHO'S GOING</div>
+            <div id="jnWho"></div>
+
+            <button class="hu-create" id="jnConfirm" onclick="confirmJoin()">Join hangout</button>
+            <button class="hu-done-btn" onclick="closeJoin()">Cancel</button>
+        </div>
+
+        <div class="home-bar"></div>
+    </div>
+</div>
+<script>
+    let huAct = 'Coffee', huEmoji = '☕', huDur = '1 hr', huWhen = 0, huCode = '';
+
+    function pickAct(el, name, emoji) {
+        document.querySelectorAll('.hu-chip').forEach(c => c.classList.remove('sel'));
+        el.classList.add('sel');
+        huAct = name; huEmoji = emoji;
+        document.getElementById('huCustomWrap').classList.toggle('show', name === 'Custom');
+        if (name === 'Custom') document.getElementById('huCustom').focus();
+    }
+    /* duration chips and when chips share the .hu-dur class, so scope by row */
+    function pickDur(el, d) {
+        el.parentElement.querySelectorAll('.hu-dur').forEach(c => c.classList.remove('sel'));
+        el.classList.add('sel');
+        huDur = d;
+        document.getElementById('huDurWrap').classList.toggle('show', d === 'custom');
+        if (d === 'custom') document.getElementById('huDurCustom').focus();
+    }
+    function pickWhen(el, w) {
+        el.parentElement.querySelectorAll('.hu-dur').forEach(c => c.classList.remove('sel'));
+        el.classList.add('sel');
+        huWhen = w;
+        document.getElementById('huWhenWrap').classList.toggle('show', w === 'pick');
+    }
+    function fmtTime(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    function whenText() {
+        if (huWhen === 'pick') {
+            const v = document.getElementById('huWhen').value;
+            if (!v) return 'now';
+            return new Date(v).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        }
+        if (huWhen === 0) return 'now';
+        const d = new Date();
+        d.setMinutes(d.getMinutes() + huWhen);
+        return 'starts ' + fmtTime(d);
+    }
+
+    function genCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O/0/I/1
+        let s = '';
+        for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
+        return s;
+    }
+
+    function openHangout() {
+        document.getElementById('huSetup').style.display = '';
+        document.getElementById('huCreated').style.display = 'none';
+        document.getElementById('huScrim').classList.add('open');
+        document.getElementById('huSheet').classList.add('open');
+        document.getElementById('huSheet').scrollTop = 0;
+    }
+    function closeHangout() {
+        document.getElementById('huScrim').classList.remove('open');
+        document.getElementById('huSheet').classList.remove('open');
+    }
+
+    function createHangout() {
+        huCode = genCode();
+        const place = document.getElementById('huPlace').value.trim();
+        let label = huAct;
+        if (huAct === 'Custom') label = document.getElementById('huCustom').value.trim() || 'Hangout';
+        const when = whenText();
+
+        document.getElementById('huCode').textContent = huCode;
+        document.getElementById('huHeadline').textContent =
+            huEmoji + ' ' + label + (huWhen === 0 ? ' is live' : ' is set');
+        let dur;
+        if (huDur === 'custom') {
+            const c = document.getElementById('huDurCustom').value.trim();
+            dur = c ? c + ' long' : 'open-ended';
+        } else {
+            dur = huDur + ' long';
+        }
+        document.getElementById('huRecap').textContent =
+            (place ? place + ' · ' : '') + when + ' · ' + dur;
+        document.getElementById('huCopyBtn').textContent = 'Copy code';
+        document.getElementById('huSetup').style.display = 'none';
+        document.getElementById('huCreated').style.display = '';
+        document.getElementById('huSheet').scrollTop = 0;
+    }
+
+    function sendPling(btn) {
+        if (btn.classList.contains('sent')) return;
+        btn.classList.add('sent');
+        btn.textContent = 'Plinged ✓';
+    }
+
+    function filterInvite() {
+        const q = document.getElementById('huSearch').value.trim().toLowerCase();
+        let shown = 0;
+        document.querySelectorAll('#huInviteList .hu-friend').forEach(row => {
+            const match = row.dataset.name.toLowerCase().includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
+        });
+        document.getElementById('huNoMatch').style.display = shown ? 'none' : '';
+    }
+
+    function copyCode() {
+        const btn = document.getElementById('huCopyBtn');
+        if (navigator.clipboard) navigator.clipboard.writeText(huCode).catch(() => {});
+        btn.textContent = 'Copied ✓';
+        setTimeout(() => { btn.textContent = 'Copy code'; }, 1600);
+    }
+    function shareHangout() {
+        const msg = 'Join my ' + huAct + ' hangout on Pling — code ' + huCode;
+        if (navigator.share) navigator.share({ text: msg }).catch(() => {});
+        else alert(msg); // iOS share sheet later
+    }
+
+    /* ---- Join an event ---- */
+    let currentJoin = null;
+    const joinedCodes = new Set();
+
+    function initials(name) {
+        if (/^you$/i.test(name)) return 'ME';
+        const p = name.replace(/[^A-Za-z .]/g, '').split(/[ .]+/).filter(Boolean);
+        return p.length ? (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase() : '?';
+    }
+    function avatarsHtml(names) {
+        return names.map(n => `<div class="avatar">${initials(n)}</div>`).join('');
+    }
+
+    function openJoin(el) {
+        const card = el.closest('.plan-card');
+        const d = card.dataset;
+        const people = (d.people || '').split(',').map(s => s.trim()).filter(Boolean);
+        currentJoin = { card, emoji: d.emoji, title: d.title, host: d.host, place: d.place,
+                        time: d.time, code: d.code, when: d.when, duration: d.duration, people };
+        fillJoinSheet(currentJoin);
+        const state = d.host === 'You' ? 'host' : (d.joined === '1' ? 'joined' : 'open');
+        openJoinSheet(state);
+    }
+
+    function fillJoinSheet(j) {
+        document.getElementById('jnIcon').textContent = j.emoji;
+        document.getElementById('jnTitle').textContent = j.title;
+        document.getElementById('jnMeta').textContent = [j.host, j.place, j.time].filter(Boolean).join(' · ');
+        document.getElementById('jnCode').textContent = j.code;
+        document.getElementById('jnWhen').textContent = j.when || 'Now';
+        document.getElementById('jnDur').textContent = j.duration || 'Open-ended';
+        document.getElementById('jnPlace').textContent = j.place || 'Not set';
+
+        const people = j.people;
+        document.getElementById('jnWhoLabel').textContent = 'WHO’S GOING · ' + people.length;
+        document.getElementById('jnWho').innerHTML = people.length
+            ? people.map((name, i) => {
+                const tag = (i === 0 && j.host && j.host !== 'Shared with you')
+                    ? '<span class="tag host">Host</span>'
+                    : '<span class="tag">Going</span>';
+                return `<div class="jn-person"><div class="avatar">${initials(name)}</div><div class="nm">${name}</div>${tag}</div>`;
+              }).join('')
+            : '<div class="jn-person"><div class="nm" style="color:var(--text-gray)">No one yet — be the first</div></div>';
+    }
+
+    function openJoinSheet(state) {
+        const btn = document.getElementById('jnConfirm');
+        if (state === 'host') { btn.textContent = 'You’re hosting'; btn.style.opacity = '0.6'; btn.style.pointerEvents = 'none'; }
+        else if (state === 'joined') { btn.textContent = 'Joined ✓'; btn.style.opacity = '0.6'; btn.style.pointerEvents = 'none'; }
+        else { btn.textContent = 'Join hangout'; btn.style.opacity = ''; btn.style.pointerEvents = ''; }
+        document.getElementById('joinScrim').classList.add('open');
+        document.getElementById('joinSheet').classList.add('open');
+        document.getElementById('joinSheet').scrollTop = 0;
+    }
+    function closeJoin() {
+        document.getElementById('joinScrim').classList.remove('open');
+        document.getElementById('joinSheet').classList.remove('open');
+    }
+
+    function confirmJoin() {
+        if (!currentJoin) return;
+        const j = currentJoin;
+        if (j.host === 'You') { closeJoin(); return; }
+        if (!joinedCodes.has(j.code)) {
+            joinedCodes.add(j.code);
+            addJoinedCard(j);
+            if (j.card) {
+                j.card.dataset.joined = '1';
+                const b = j.card.querySelector('.join-btn');
+                if (b) { b.textContent = 'Joined ✓'; b.classList.add('ghost'); }
+            }
+            document.getElementById('noPlans').style.display = 'none';
+        }
+        closeJoin();
+    }
+
+    function addJoinedCard(j) {
+        const wrap = document.getElementById('yourPlans');
+        const peopleAll = j.people.concat('You');
+        const card = document.createElement('div');
+        card.className = 'plan-card tappable';
+        card.dataset.emoji = j.emoji; card.dataset.title = j.title; card.dataset.host = j.host;
+        card.dataset.place = j.place; card.dataset.time = j.time; card.dataset.code = j.code;
+        card.dataset.when = j.when || ''; card.dataset.duration = j.duration || '';
+        card.dataset.people = peopleAll.join(','); card.dataset.joined = '1';
+        card.setAttribute('onclick', 'openJoin(this)');
+        card.innerHTML =
+            '<div class="plan-top">' +
+                '<div class="plan-icon">' + j.emoji + '</div>' +
+                '<div style="flex:1">' +
+                    '<div class="plan-title-row"><span class="plan-title">' + j.title + '</span>' +
+                    '<span class="plan-badge">Joined</span></div>' +
+                    '<div class="plan-meta">' + (j.place || j.when || '') + ' · <span class="plan-code-mini">' + j.code + '</span></div>' +
+                '</div>' +
+            '</div>' +
+            '<div class="plan-row">' +
+                '<div class="joiners">' + avatarsHtml(peopleAll) + '</div>' +
+                '<button class="manage-btn" onclick="event.stopPropagation()">Leave</button>' +
+            '</div>';
+        wrap.appendChild(card);
+    }
+
+    function joinByCode() {
+        const v = document.getElementById('joinInput').value.trim().toUpperCase();
+        if (v.length < 4) { alert('Enter the 4-character code'); return; }
+        currentJoin = { card: null, emoji: '✨', title: 'Hangout ' + v, host: 'Shared with you',
+                        place: '', time: '', code: v, when: '', duration: '', people: [] };
+        fillJoinSheet(currentJoin);
+        openJoinSheet(joinedCodes.has(v) ? 'joined' : 'open');
+        document.getElementById('joinInput').value = '';
+    }
+</script>
+<script src="nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pling — Friends</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Friends-only styles */
+        .add-bar {
+            display: flex; gap: 10px; align-items: center;
+            background: var(--card-white);
+            border-radius: 16px;
+            padding: 6px 6px 6px 16px;
+            box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06);
+            margin-bottom: 6px;
+        }
+        .add-bar input {
+            flex: 1; border: none; outline: none;
+            font-size: 15px; color: var(--text-dark);
+            background: transparent;
+            font-family: inherit;
+        }
+        .add-bar input::placeholder { color: var(--text-gray); }
+        .add-btn {
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            color: #fff; border: none;
+            width: 40px; height: 40px; border-radius: 12px;
+            font-size: 24px; font-weight: 400; line-height: 1;
+            cursor: pointer; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            transition: transform 0.18s;
+        }
+        .add-btn:active { transform: scale(0.92); }
+
+        /* friend row tuned for management (avatar + location toggle) */
+        .loc-toggle-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; }
+        .loc-toggle-wrap .lbl { font-size: 9.5px; font-weight: 600; color: var(--text-gray); letter-spacing: 0.2px; }
+
+        .invite {
+            display: flex; align-items: center; gap: 14px;
+            background: rgba(255,255,255,0.55);
+            border: 1.5px dashed var(--offline);
+            border-radius: 20px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+        }
+        .invite .f-name { color: var(--text-dark); }
+        .invite-btns { display: flex; gap: 8px; flex-shrink: 0; }
+        .pill-btn {
+            border: none; border-radius: 11px;
+            padding: 8px 14px; font-size: 13px; font-weight: 600;
+            cursor: pointer; font-family: inherit;
+            transition: transform 0.15s;
+        }
+        .pill-btn:active { transform: scale(0.94); }
+        .pill-btn.accept { background: var(--accent); color: #fff; }
+        .pill-btn.decline { background: #f0f1f6; color: var(--text-gray); }
+
+        .fr-search {
+            width: 100%; border: none; outline: none;
+            background: var(--card-white); border-radius: 14px;
+            padding: 13px 16px; font-size: 15px; font-family: inherit;
+            color: var(--text-dark); box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+            margin-bottom: 4px;
+        }
+        .fr-search::placeholder { color: var(--text-gray); }
+        .fr-empty { text-align: center; font-size: 13px; color: var(--text-gray); padding: 16px; }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+
+        <div class="status-bar">
+            <span>15:28</span>
+            <div class="icons">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#1d1f2b"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#1d1f2b"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#1d1f2b"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1d1f2b"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="#1d1f2b"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#1d1f2b" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#1d1f2b"/></svg>
+            </div>
+        </div>
+
+        <div class="header">
+            <div class="page-title">Friends</div>
+            <div class="gear">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+        </div>
+
+        <div class="content">
+
+            <div class="add-bar anim" style="animation-delay:0.05s">
+                <input type="tel" placeholder="Add by phone number" />
+                <button class="add-btn">+</button>
+            </div>
+            <div class="section-label anim" style="margin-top:14px; animation-delay:0.08s">REQUESTS</div>
+
+            <div class="invite anim" style="animation-delay:0.10s">
+                <div class="avatar">AK</div>
+                <div class="f-info"><div class="f-name">Colin Ma</div><div class="f-loc">From your contacts</div></div>
+                <div class="invite-btns">
+                    <button class="pill-btn decline">✕</button>
+                    <button class="pill-btn accept">Add</button>
+                </div>
+            </div>
+
+            <div class="section-label anim" style="animation-delay:0.12s">YOUR FRIENDS · 6</div>
+            <input class="fr-search anim" id="frSearch" style="animation-delay:0.13s" placeholder="🔍  Search your friends" oninput="filterFriends()" />
+
+            <div id="circleList">
+            <div class="friend anim" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
+                <div class="avatar">HY</div>
+                <div class="f-info"><div class="f-name">Helen Yan</div><div class="f-loc">+1 614 555 0182</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.20s" onclick="openProfile('Nik Lako')">
+                <div class="avatar">NL</div>
+                <div class="f-info"><div class="f-name">Nik Lako</div><div class="f-loc">+1 614 555 0147</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.24s" onclick="openProfile('Ansh Gupta')">
+                <div class="avatar">AG</div>
+                <div class="f-info"><div class="f-name">Ansh Gupta</div><div class="f-loc">+1 614 555 0193</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.28s" onclick="openProfile('Shashank Chanomulu')">
+                <div class="avatar">SC</div>
+                <div class="f-info"><div class="f-name">Shashank Chanomulu</div><div class="f-loc">+1 614 555 0166</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.32s" onclick="openProfile('Jeffery Epstein')">
+                <div class="avatar">JE</div>
+                <div class="f-info"><div class="f-name">Jeffery Epstein</div><div class="f-loc">+1 614 555 0120</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.36s" onclick="openProfile('Tara Whitfield')">
+                <div class="avatar">TW</div>
+                <div class="f-info"><div class="f-name">Tara Whitfield</div><div class="f-loc">+1 614 555 0108</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            </div>
+            <div class="fr-empty" id="frNoMatch" style="display:none">No friends match</div>
+
+            <div class="bottom-pad"></div>
+        </div>
+
+        <div class="nav" id="nav"></div>
+
+        <div class="home-bar"></div>
+    </div>
+</div>
+<script>
+    function filterFriends() {
+        const q = document.getElementById('frSearch').value.trim().toLowerCase();
+        let shown = 0;
+        document.querySelectorAll('#circleList .friend').forEach(row => {
+            const name = row.querySelector('.f-name').textContent.toLowerCase();
+            const match = name.includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
+        });
+        document.getElementById('frNoMatch').style.display = shown ? 'none' : '';
+    }
+</script>
+<script src="profile.js"></script>
+<script src="nav.js"></script>
+</body>
+</html>

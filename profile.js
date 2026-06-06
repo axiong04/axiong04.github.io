@@ -1,0 +1,191 @@
+/* Pling — shared profile sheet + friend sort.
+   Used by index.html (Home) and friends.html.
+   Action buttons (Message / Call / FaceTime) are placeholders;
+   wire to iOS sms:/tel:/facetime: handlers later. */
+
+/* week: 7 rows (Mon→Sun) × 4 slots (Morn/Aft/Eve/Night).
+   each char: f = free, m = maybe, b = busy */
+const FRIENDS = {
+    'Helen Yan': {
+        status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library',
+        week: ['bbff', 'bmff', 'fbbm', 'bbff', 'fffm', 'mffb', 'bffb'],
+    },
+    'Nik Lako': {
+        status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym',
+        week: ['ffbb', 'fmbf', 'bbff', 'ffmb', 'fbff', 'ffff', 'bbmf'],
+    },
+    'Ansh Gupta': {
+        status: 'busy', statusText: 'In class until 3:30', loc: 'Hitchcock Hall',
+        week: ['bbmf', 'bbff', 'mbbf', 'bfff', 'bbmf', 'ffbb', 'bfmb'],
+    },
+    'Shashank Chanomulu': {
+        status: 'free', statusText: 'Free for 15 min', loc: 'Hunza Valley, Pakistan',
+        week: ['fbbf', 'fmbf', 'bffb', 'fbmf', 'ffbb', 'mffb', 'bffm'],
+    },
+    'J.E.': {
+        status: 'busy', statusText: 'Studying · do not disturb', loc: 'Hagerty Hall',
+        week: ['bbff', 'bmbf', 'fbbm', 'bbff', 'ffmb', 'mffb', 'bffb'],
+    },
+    'Tara Whitfield': {
+        status: 'offline', statusText: 'Offline', loc: 'Last seen 2h ago',
+        week: ['bbbb', 'bbbm', 'bbbb', 'bbmb', 'bbbb', 'bmbb', 'bbbb'],
+    },
+};
+/* alias: Home shows "J.E.", Friends shows full name — same person */
+FRIENDS['Jeffery Epstein'] = FRIENDS['J.E.'];
+
+function initials(name) {
+    const parts = name.replace(/[^A-Za-z .]/g, '').split(/[ .]+/).filter(Boolean);
+    if (!parts.length) return '?';
+    return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+}
+
+function buildSheet() {
+    if (document.getElementById('profileSheet')) return;
+    const scrim = document.createElement('div');
+    scrim.className = 'sheet-scrim';
+    scrim.id = 'profileScrim';
+    scrim.addEventListener('click', closeProfile);
+
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.id = 'profileSheet';
+    sheet.innerHTML = `
+        <div class="sheet-handle"></div>
+        <div class="sheet-head">
+            <div class="sheet-avatar" id="pfAvatar"></div>
+            <div class="sheet-name" id="pfName"></div>
+            <div class="sheet-status" id="pfStatus"></div>
+        </div>
+        <div class="sheet-actions">
+            <div class="act" onclick="alert('Message — links to iMessage later')">
+                <div class="act-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"/></svg>
+                </div>
+                <span class="act-lbl">Message</span>
+            </div>
+            <div class="act" onclick="alert('Call — links to iOS dialer later')">
+                <div class="act-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+                </div>
+                <span class="act-lbl">Call</span>
+            </div>
+            <div class="act" onclick="alert('FaceTime — links to iOS FaceTime later')">
+                <div class="act-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5.5" width="14" height="13" rx="3"/><path d="M16 10l5.4-3.1a.6.6 0 0 1 .9.5v9.2a.6.6 0 0 1-.9.5L16 14z"/></svg>
+                </div>
+                <span class="act-lbl">FaceTime</span>
+            </div>
+        </div>
+        <div class="sheet-section">LOCATION</div>
+        <div class="info-card"><span class="ic">📍</span><span class="tx" id="pfLoc"></span></div>
+        <div class="sheet-section">THIS WEEK</div>
+        <div id="pfSchedule"></div>
+        <button class="sheet-pling" id="pfPling"></button>
+    `;
+    const screen = document.querySelector('.screen');
+    screen.appendChild(scrim);
+    screen.appendChild(sheet);
+}
+
+function renderWeek(week) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const cols = ['Morn', 'Aft', 'Eve', 'Night'];
+    const cls = { f: 'free', m: 'maybe', b: 'busy' };
+    let html = '<div class="wk-grid">';
+    html += '<div></div>' + cols.map(c => `<div class="wk-head">${c.toUpperCase()}</div>`).join('');
+    for (let r = 0; r < 7; r++) {
+        html += `<div class="wk-day">${days[r]}</div>`;
+        for (let c = 0; c < 4; c++) {
+            html += `<div class="wk-cell ${cls[week[r][c]] || 'busy'}"></div>`;
+        }
+    }
+    html += '</div>';
+    html += '<div class="wk-legend">' +
+        '<div class="wk-leg"><span class="sw busy"></span>Busy</div>' +
+        '<div class="wk-leg"><span class="sw maybe"></span>Maybe</div>' +
+        '<div class="wk-leg"><span class="sw free"></span>Free</div>' +
+        '</div>';
+    return html;
+}
+
+function openProfile(name) {
+    const data = FRIENDS[name];
+    if (!data) return;
+    buildSheet();
+
+    document.getElementById('pfAvatar').textContent = initials(name);
+    document.getElementById('pfName').textContent = name;
+    document.getElementById('pfStatus').innerHTML =
+        `<span class="dot ${data.status}"></span> ${data.statusText}`;
+    document.getElementById('pfLoc').textContent = data.loc;
+
+    document.getElementById('pfSchedule').innerHTML = renderWeek(data.week);
+
+    const pling = document.getElementById('pfPling');
+    if (data.status === 'free') {
+        pling.textContent = `Pling ${name.split(/[ .]/)[0]}`;
+        pling.style.display = '';
+    } else {
+        pling.style.display = 'none';
+    }
+
+    document.getElementById('profileScrim').classList.add('open');
+    document.getElementById('profileSheet').classList.add('open');
+}
+
+function closeProfile() {
+    const scrim = document.getElementById('profileScrim');
+    const sheet = document.getElementById('profileSheet');
+    if (scrim) scrim.classList.remove('open');
+    if (sheet) sheet.classList.remove('open');
+}
+
+/* ---- Friend list sort (Home) ---- */
+const STATUS_RANK = { free: 0, busy: 1, offline: 2 };
+
+function statusOf(row) {
+    const dot = row.querySelector('.f-dot');
+    if (!dot) return 2;
+    if (dot.classList.contains('free')) return 0;
+    if (dot.classList.contains('busy')) return 1;
+    return 2;
+}
+function nameOf(row) {
+    const n = row.querySelector('.f-name');
+    return n ? n.textContent.trim() : '';
+}
+/* minutes of remaining free time; non-free sort last */
+function freeMins(row) {
+    const t = row.querySelector('.f-timer');
+    if (!t || t.classList.contains('away')) return 1e9;
+    const txt = t.textContent;
+    const h = txt.match(/(\d+)\s*h/);
+    const m = txt.match(/(\d+)\s*m/);
+    return (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0);
+}
+
+function sortFriends(mode) {
+    const list = document.getElementById('friendList');
+    if (!list) return;
+    const rows = [...list.querySelectorAll('.friend')];
+    rows.sort((a, b) => {
+        if (mode === 'name')  return nameOf(a).localeCompare(nameOf(b));
+        if (mode === 'time')  return freeMins(a) - freeMins(b) || nameOf(a).localeCompare(nameOf(b));
+        /* availability (default) */
+        return statusOf(a) - statusOf(b) || freeMins(a) - freeMins(b);
+    });
+    rows.forEach(r => list.appendChild(r));
+
+    const label = { avail: 'Availability', name: 'Name', time: 'Time left' }[mode];
+    const chipLabel = document.getElementById('sortChipLabel');
+    if (chipLabel) chipLabel.textContent = label;
+}
+
+/* one-tap cycle: Availability -> Time left -> Name -> back */
+const SORT_MODES = ['avail', 'time', 'name'];
+let sortIdx = 0;
+function cycleSort() {
+    sortIdx = (sortIdx + 1) % SORT_MODES.length;
+    sortFriends(SORT_MODES[sortIdx]);
+}
