@@ -1,0 +1,101 @@
+# Pling — Prototype Handoff (progress as of 2026-06-05)
+
+## What this is
+Clickable HTML/CSS/JS prototype of Pling — a presence app for close friends
+(see who's free *now*, with countdown timers; spontaneous + group hangout
+coordination). No chat by design. Purpose: validate the habit loop before
+rebuilding in React Native + Firebase. Everything is vanilla, multi-page, and
+in-memory — no build step, no backend yet.
+
+## How to run
+Static files. Preview server configured at .claude/launch.json
+(python3 -m http.server 4173). Open index.html. Each "screen" is a separate
+.html file; the bottom nav links between them.
+
+## Architecture (important — it is NOT an SPA)
+Multi-page. Each page is a self-contained .html (own <style> + inline <script>),
+sharing common pieces via these files:
+
+  styles.css      Shared design system: CSS tokens (--accent purple,
+                  --free #22C55E green, --busy yellow, --offline gray), phone
+                  frame, cards, dots, toggles, sheets, avatars, weekly grid,
+                  notif styles, .anim entrance. GREEN = AVAILABILITY ONLY
+                  (enforced design rule).
+  nav.js          Shared bottom nav. Injects into <div id="nav">. Order:
+                  Friends · Groups · Home · Plans · Schedule (Home center,
+                  Plans adjacent = core loop). Auto-highlights active tab by
+                  filename.
+  notif.js        Shared global notifications. Injects bell + badge + dropdown
+                  into <div id="headerRight"> on every page. NOTIFS array is the
+                  data source.
+  profile.js      Shared friend profile sheet (Home + Friends) + Home friend-sort
+                  logic. Holds FRIENDS data incl. weekly availability grids.
+  groups-data.js  Shared single source of truth for groups
+                  (window.PLING_GROUPS). Read by groups.html and plans.html.
+
+### Pages
+  index.html (Home)  Status slide-control (Busy<->Available), duration picker
+                     sheet, countdown timer (shows when Available), notification
+                     bell + settings gear (Home only), segmented Friends|Recent
+                     feed.
+  friends.html       Add-by-phone, requests, searchable circle list, per-row
+                     location toggle, tap -> profile sheet.
+  plans.html         Spontaneous. Segmented Now|Upcoming. Now = free-now hero,
+                     "+ Start a hangout" flow (activity/place/when[Now/+30/+1hr]/
+                     duration[30m/1h/2h] -> shareable join code), join-by-code,
+                     Your Plans, Happening Now, Suggested. Upcoming = aggregates
+                     all group events from PLING_GROUPS with inline RSVP.
+  groups.html        Dashboard (create group, group cards) -> slide-over
+                     workspace per group: availability roster, purple heatmap
+                     (aggregated free/busy, Mon-Sun x Morn/Aft/Eve/Night),
+                     "+ Propose Group Event" with Find Best Time (scans heat
+                     matrix for all-free blocks), event cards with
+                     [Going][Maybe][Can't] RSVP + named roster.
+  schedule.html      Calendar-sync banner, recurring routines (tap to
+                     edit/delete), "+ New routine" sheet (upload class schedule
+                     [stub for AI parse], manual entry, friend picker).
+  plings.html        ORPHANED — old Plings tab, no longer in nav (notifications
+                     moved to global bell). Candidate for deletion.
+
+## Key conventions / gotchas
+- All state is in-memory — resets on reload. RSVP/joins/created items don't
+  persist across pages.
+- .anim entrance animations + display toggling don't mix. Hiding then showing
+  an element restarts its CSS animation and Safari leaves it stuck at
+  opacity:0. Fixed in plans.html via deAnim() (strips .anim before toggling) +
+  transition-based fades with resting opacity:1. APPLY THIS PATTERN to any new
+  show/hide toggles.
+- Bottom-sheet pattern reused everywhere: .sheet-scrim + .sheet with .open class.
+- Shared data (PLING_GROUPS) is the model both Plans-Upcoming and Groups render
+  from — edit data once.
+- JS validated with `node --check` per file (extract inline script via awk).
+
+## Most logical next steps (priority order)
+
+1. FIREBASE BACKEND (the big one, the whole point of the prototype phase per
+   CLAUDE.md). Replace in-memory arrays (FRIENDS, PLING_GROUPS, NOTIFS,
+   hangouts) with Firestore + real-time listeners so status changes push live.
+   Phone-auth (watch 10k/mo SMS cap; email is the fallback). Unlocks
+   cross-page persistence, real RSVP sync, live presence.
+
+2. THEN PORT TO REACT NATIVE (Expo). Prototype's job is done once the loop is
+   validated. Shared files map cleanly: nav.js->TabNavigator, sheets->bottom-
+   sheet modals, styles.css tokens->theme object,
+   profile.js/groups-data.js->hooks over Firestore.
+
+3. SMALLER POLISH STILL OPEN (flagged, not done):
+   - Declutter pass discussed but not applied: remove Home "Auto-off" toggle
+     (duration implies it), move Friends location toggle into the profile sheet,
+     cut Plans "Suggested", shrink join-by-code card.
+   - Inside a group: float Events above the heatmap; add a next-event preview
+     chip on group cards.
+   - Bell is hidden behind the Groups slide-over workspace (back out to see it).
+   - Delete orphaned plings.html.
+   - Real "Find Best Time" + heatmap should derive from actual member
+     calendar/routine data (currently hardcoded matrices).
+   - Action buttons (Message/Call/FaceTime, copy/share) are alert()/stub —
+     wire to sms:/tel:/facetime: and real share in RN.
+
+RECOMMENDED NEXT ACTION: stand up Firebase (Firestore + phone auth) and wire one
+screen end-to-end (Home status -> Friends presence) as the vertical slice, since
+that's the core habit loop and everything else depends on real-time data.

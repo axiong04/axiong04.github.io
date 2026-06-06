@@ -160,42 +160,6 @@
             font-family: inherit; flex-shrink: 0;
         }
 
-        /* bell badge in header */
-        .bell .nav-ic { position: relative; display: inline-flex; }
-
-        /* notifications dropdown */
-        .notif-scrim {
-            position: absolute; inset: 0; background: rgba(20,18,40,0.32);
-            border-radius: 46px; opacity: 0; pointer-events: none;
-            transition: opacity 0.25s; z-index: 50;
-        }
-        .notif-scrim.open { opacity: 1; pointer-events: auto; }
-        .notif-card {
-            position: absolute; top: 62px; right: 16px; left: 16px;
-            background: var(--app-bg); border-radius: 22px; padding: 14px;
-            box-shadow: 0 22px 50px rgba(0,0,0,0.22); z-index: 51;
-            transform-origin: top right;
-            transform: translateY(-12px) scale(0.96); opacity: 0; pointer-events: none;
-            transition: transform 0.26s cubic-bezier(0.32,0.72,0,1), opacity 0.26s;
-        }
-        .notif-card.open { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
-        .notif-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 4px 11px; }
-        .notif-head .t { font-size: 13px; font-weight: 800; color: var(--text-gray); letter-spacing: 0.4px; }
-        .notif-head .clear { font-size: 12px; font-weight: 700; color: var(--accent); cursor: pointer; }
-        .notif-item {
-            display: flex; align-items: center; gap: 12px;
-            background: #fff; border-radius: 16px; padding: 12px 13px; margin-bottom: 9px;
-            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
-        }
-        .notif-emoji { width: 40px; height: 40px; border-radius: 50%; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0; }
-        .notif-info { flex: 1; min-width: 0; }
-        .notif-tx { font-size: 13.5px; color: var(--text-dark); line-height: 1.3; }
-        .notif-tx b { font-weight: 700; }
-        .notif-time { font-size: 11.5px; color: var(--text-gray); margin-top: 2px; }
-        .notif-btn { background: var(--accent); color: #fff; border: none; border-radius: 11px; padding: 8px 15px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; transition: transform 0.15s; }
-        .notif-btn:active { transform: scale(0.93); }
-        .notif-empty { text-align: center; color: var(--text-gray); font-size: 13px; padding: 18px; }
-
         /* segmented control */
         .feed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 24px 4px 12px; }
         .segmented { display: inline-flex; background: #e6e8f5; border-radius: 13px; padding: 3px; gap: 3px; }
@@ -238,12 +202,11 @@
         </div>
 
         <div class="header">
-            <div class="app-name">Pling<span class="bang">!</span></div>
-            <div class="gear bell" id="bellBtn" onclick="openNotif()">
-                <span class="nav-ic">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-                    <span class="nav-badge" id="bellBadge">3</span>
-                </span>
+            <div class="app-name">Pling!<span class="bang">!</span></div>
+            <div class="header-right" id="headerRight">
+                <div class="gear" onclick="alert('Settings — coming soon')">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </div>
             </div>
         </div>
 
@@ -359,32 +322,6 @@
 
         <div class="nav" id="nav"></div>
 
-        <!-- Notifications dropdown -->
-        <div class="notif-scrim" id="notifScrim" onclick="closeNotif()"></div>
-        <div class="notif-card" id="notifCard">
-            <div class="notif-head">
-                <span class="t">NEW PLINGS</span>
-                <span class="clear" onclick="clearNotifs()">Mark all read</span>
-            </div>
-            <div id="notifList">
-                <div class="notif-item">
-                    <div class="notif-emoji">👋</div>
-                    <div class="notif-info"><div class="notif-tx"><b>Helen Yan</b> plinged you — free for 30 min</div><div class="notif-time">2 min ago</div></div>
-                    <button class="notif-btn">Reply</button>
-                </div>
-                <div class="notif-item">
-                    <div class="notif-emoji">☕</div>
-                    <div class="notif-info"><div class="notif-tx"><b>Shashank Chanomulu</b> wants to grab coffee</div><div class="notif-time">8 min ago</div></div>
-                    <button class="notif-btn">Join</button>
-                </div>
-                <div class="notif-item">
-                    <div class="notif-emoji">🏀</div>
-                    <div class="notif-info"><div class="notif-tx"><b>Nik Lako</b> started a pickup game at RPAC</div><div class="notif-time">15 min ago</div></div>
-                    <button class="notif-btn">Join</button>
-                </div>
-            </div>
-            <div class="notif-empty" id="notifEmpty" style="display:none">All caught up 🎉</div>
-        </div>
 
         <!-- Duration picker sheet -->
         <div class="sheet-scrim" id="durScrim" onclick="closeDur()"></div>
@@ -571,23 +508,9 @@
         el.classList.add('feed-list');
     }
 
-    /* ---- notifications dropdown ---- */
-    function openNotif() {
-        document.getElementById('notifScrim').classList.add('open');
-        document.getElementById('notifCard').classList.add('open');
-    }
-    function closeNotif() {
-        document.getElementById('notifScrim').classList.remove('open');
-        document.getElementById('notifCard').classList.remove('open');
-    }
-    function clearNotifs() {
-        document.getElementById('notifList').innerHTML = '';
-        document.getElementById('notifEmpty').style.display = '';
-        const badge = document.getElementById('bellBadge');
-        if (badge) badge.style.display = 'none';
-    }
 </script>
 <script src="nav.js"></script>
+<script src="notif.js"></script>
 <script src="profile.js"></script>
 <script>sortFriends('avail');</script>
 </body>

@@ -207,6 +207,29 @@
         .hu-pling-btn:active { transform: scale(0.93); }
         .hu-pling-btn.sent { background: #e9ecf5; color: var(--free); cursor: default; }
 
+        /* Now / Upcoming segmented control */
+        .plan-seg-row { display: flex; justify-content: center; margin: 2px 0 16px; }
+        .segmented { display: inline-flex; background: #e6e8f5; border-radius: 13px; padding: 3px; gap: 3px; }
+        .seg-btn { border: none; background: transparent; font-family: inherit; font-size: 13.5px; font-weight: 700; color: var(--text-gray); padding: 7px 22px; border-radius: 10px; cursor: pointer; transition: color 0.2s, background 0.2s, box-shadow 0.2s; }
+        .seg-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
+        /* transition-based fade — resting state is always opacity:1 (Safari-safe) */
+        #nowView, #upcomingView { transition: opacity 0.22s ease; }
+
+        /* Upcoming (group) event cards */
+        .grp-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--accent); background: rgba(91,97,232,0.1); padding: 3px 9px; border-radius: 8px; margin-bottom: 10px; }
+        .up-roster { font-size: 12.5px; font-weight: 700; margin: 2px 2px 11px; }
+        .up-roster .go { color: var(--free); }
+        .up-roster .mb { color: #c98a00; }
+        .up-roster .no { color: var(--text-gray); }
+        .up-rsvp { display: flex; gap: 8px; }
+        .up-btn { flex: 1; border: 1.5px solid #e3e5ee; background: #fff; border-radius: 12px; padding: 10px 4px; font-size: 13.5px; font-weight: 700; color: var(--text-gray); cursor: pointer; font-family: inherit; transition: all 0.15s; }
+        .up-btn:active { transform: scale(0.95); }
+        .up-btn.going { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .up-btn.going.sel { box-shadow: 0 0 0 2.5px rgba(91,97,232,0.3); }
+        .up-btn.maybe.sel { background: var(--busy); border-color: var(--busy); color: #5b4b00; }
+        .up-btn.cant.sel { background: #ff5a5a; border-color: #ff5a5a; color: #fff; }
+        .up-empty { text-align: center; color: var(--text-gray); font-size: 13px; padding: 24px 10px; }
+
         /* your plans / badges */
         .plan-card.tappable { cursor: pointer; transition: transform 0.15s; }
         .plan-card.tappable:active { transform: scale(0.99); }
@@ -267,12 +290,19 @@
 
         <div class="header">
             <div class="page-title">Plans</div>
-            <div class="gear">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            </div>
+            <div class="header-right" id="headerRight"></div>
         </div>
 
         <div class="content">
+
+            <div class="plan-seg-row anim" style="animation-delay:0.04s">
+                <div class="segmented">
+                    <button class="seg-btn active" data-seg="now" onclick="setPlanSeg('now')">Now</button>
+                    <button class="seg-btn" data-seg="upcoming" onclick="setPlanSeg('upcoming')">Upcoming</button>
+                </div>
+            </div>
+
+            <div id="nowView">
 
             <div class="free-hero anim" style="animation-delay:0.05s">
                 <div class="big">3 friends free</div>
@@ -371,6 +401,10 @@
                 </div>
             </div>
 
+            </div><!-- /nowView -->
+
+            <div id="upcomingView" style="display:none"></div>
+
             <div class="bottom-pad"></div>
         </div>
 
@@ -401,15 +435,11 @@
                 <div class="hu-label">WHERE?</div>
                 <input class="hu-input" id="huPlace" placeholder="Add a place (optional)" />
 
-                <div class="hu-label">WHEN?</div>
+                <div class="hu-label">WHEN? · SPONTANEOUS ONLY</div>
                 <div class="hu-durs">
                     <div class="hu-dur sel" onclick="pickWhen(this,0)">Now</div>
                     <div class="hu-dur" onclick="pickWhen(this,30)">+30 min</div>
                     <div class="hu-dur" onclick="pickWhen(this,60)">+1 hr</div>
-                    <div class="hu-dur" onclick="pickWhen(this,'pick')">Custom</div>
-                </div>
-                <div class="hu-reveal" id="huWhenWrap">
-                    <input class="hu-input" type="datetime-local" id="huWhen" />
                 </div>
 
                 <div class="hu-label">HOW LONG IS THE HANGOUT?</div>
@@ -417,10 +447,6 @@
                     <div class="hu-dur" onclick="pickDur(this,'30 min')">30 min</div>
                     <div class="hu-dur sel" onclick="pickDur(this,'1 hr')">1 hr</div>
                     <div class="hu-dur" onclick="pickDur(this,'2 hr')">2 hr</div>
-                    <div class="hu-dur" onclick="pickDur(this,'custom')">Custom</div>
-                </div>
-                <div class="hu-reveal" id="huDurWrap">
-                    <input class="hu-input" id="huDurCustom" placeholder="e.g. 90 min, all night…" maxlength="20" />
                 </div>
 
                 <button class="hu-create" onclick="createHangout()">Create hangout</button>
@@ -525,8 +551,81 @@
         <div class="home-bar"></div>
     </div>
 </div>
+<script src="groups-data.js"></script>
 <script>
     let huAct = 'Coffee', huEmoji = '☕', huDur = '1 hr', huWhen = 0, huCode = '';
+
+    /* ---- Now / Upcoming segment ---- */
+    function setPlanSeg(seg) {
+        document.querySelectorAll('.plan-seg-row .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
+        const now = document.getElementById('nowView');
+        const up = document.getElementById('upcomingView');
+        const showNow = seg === 'now';
+        // freeze entrance animations so hiding/showing can't restart them into opacity:0 (Safari)
+        deAnim(now);
+        if (!showNow) renderUpcoming();
+        showView(showNow ? now : up);
+        (showNow ? up : now).style.display = 'none';
+    }
+    function deAnim(el) {
+        el.querySelectorAll('.anim').forEach(n => {
+            n.classList.remove('anim');
+            n.style.animation = 'none';
+            n.style.opacity = '1';
+            n.style.transform = 'none';
+        });
+    }
+    function showView(el) {
+        el.style.display = '';
+        el.style.opacity = '0';
+        requestAnimationFrame(() => { el.style.opacity = '1'; });   // resting state stays 1
+    }
+
+    /* aggregate every group's events into one upcoming feed */
+    function upcomingItems() {
+        const G = window.PLING_GROUPS || {};
+        const items = [];
+        Object.keys(G).forEach(gk => (G[gk].events || []).forEach(e => items.push({ gk, gname: G[gk].name, e })));
+        return items;
+    }
+    function nameOfMember(gk, i) {
+        const m = (window.PLING_GROUPS[gk].members || []).find(x => x.i === i);
+        return m ? m.n.split(' ')[0] : i;
+    }
+    function renderUpcoming() {
+        const items = upcomingItems();
+        const wrap = document.getElementById('upcomingView');
+        if (!items.length) { wrap.innerHTML = '<div class="up-empty">No upcoming group events.<br>Propose one from a group.</div>'; return; }
+        wrap.innerHTML = '<div class="section-label">UPCOMING · FROM YOUR GROUPS</div>' + items.map(({ gk, gname, e }) => {
+            const going = e.going.length + (e.me === 'going' ? 1 : 0);
+            const maybe = e.maybe.length + (e.me === 'maybe' ? 1 : 0);
+            const cant = e.cant.length + (e.me === 'cant' ? 1 : 0);
+            const sel = c => e.me === c ? ' sel' : '';
+            return `
+            <div class="plan-card">
+                <div class="grp-chip">👥 ${gname}</div>
+                <div class="plan-top">
+                    <div class="plan-icon">${e.emoji}</div>
+                    <div style="flex:1">
+                        <div class="plan-title">${e.title}</div>
+                        <div class="plan-meta">📍 ${e.loc} · 🕑 ${e.time}</div>
+                    </div>
+                </div>
+                <div class="up-roster"><span class="go">${going} going</span> · <span class="mb">${maybe} maybe</span> · <span class="no">${cant} can't</span></div>
+                <div class="up-rsvp">
+                    <button class="up-btn going${sel('going')}" onclick="rsvpUp('${gk}',${e.id},'going')">Going</button>
+                    <button class="up-btn maybe${sel('maybe')}" onclick="rsvpUp('${gk}',${e.id},'maybe')">Maybe</button>
+                    <button class="up-btn cant${sel('cant')}" onclick="rsvpUp('${gk}',${e.id},'cant')">Can't</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+    function rsvpUp(gk, eventId, choice) {
+        const e = window.PLING_GROUPS[gk].events.find(x => x.id === eventId);
+        if (!e) return;
+        e.me = (e.me === choice) ? null : choice;
+        renderUpcoming();
+    }
 
     function pickAct(el, name, emoji) {
         document.querySelectorAll('.hu-chip').forEach(c => c.classList.remove('sel'));
@@ -536,26 +635,20 @@
         if (name === 'Custom') document.getElementById('huCustom').focus();
     }
     /* duration chips and when chips share the .hu-dur class, so scope by row */
+    /* short-term only: durations are fixed chips (30 min / 1 hr / 2 hr) */
     function pickDur(el, d) {
         el.parentElement.querySelectorAll('.hu-dur').forEach(c => c.classList.remove('sel'));
         el.classList.add('sel');
         huDur = d;
-        document.getElementById('huDurWrap').classList.toggle('show', d === 'custom');
-        if (d === 'custom') document.getElementById('huDurCustom').focus();
     }
+    /* spontaneous only: Now / +30 / +1 hr */
     function pickWhen(el, w) {
         el.parentElement.querySelectorAll('.hu-dur').forEach(c => c.classList.remove('sel'));
         el.classList.add('sel');
         huWhen = w;
-        document.getElementById('huWhenWrap').classList.toggle('show', w === 'pick');
     }
     function fmtTime(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
     function whenText() {
-        if (huWhen === 'pick') {
-            const v = document.getElementById('huWhen').value;
-            if (!v) return 'now';
-            return new Date(v).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-        }
         if (huWhen === 0) return 'now';
         const d = new Date();
         d.setMinutes(d.getMinutes() + huWhen);
@@ -591,13 +684,7 @@
         document.getElementById('huCode').textContent = huCode;
         document.getElementById('huHeadline').textContent =
             huEmoji + ' ' + label + (huWhen === 0 ? ' is live' : ' is set');
-        let dur;
-        if (huDur === 'custom') {
-            const c = document.getElementById('huDurCustom').value.trim();
-            dur = c ? c + ' long' : 'open-ended';
-        } else {
-            dur = huDur + ' long';
-        }
+        const dur = huDur + ' long';
         document.getElementById('huRecap').textContent =
             (place ? place + ' · ' : '') + when + ' · ' + dur;
         document.getElementById('huCopyBtn').textContent = 'Copy code';
@@ -748,5 +835,6 @@
     }
 </script>
 <script src="nav.js"></script>
+<script src="notif.js"></script>
 </body>
 </html>

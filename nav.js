@@ -8,13 +8,14 @@
         schedule: '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 18v-4h4"/><path d="M12 8v4l3 2"/>',
         groups:   '<rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/>',
     };
-    /* order = left → right. Home is centered. */
+    /* order = left → right. Social cluster (Friends+Groups) left, Home center,
+       Plans adjacent to Home (core loop), Schedule at the edge (lowest frequency). */
     const ITEMS = [
         { key: 'friends',  href: 'friends.html',  label: 'Friends' },
-        { key: 'plans',    href: 'plans.html',    label: 'Plans' },
-        { key: 'home',     href: 'index.html',    label: 'Home' },
-        { key: 'schedule', href: 'schedule.html', label: 'Schedule' },
         { key: 'groups',   href: 'groups.html',   label: 'Groups' },
+        { key: 'home',     href: 'index.html',    label: 'Home' },
+        { key: 'plans',    href: 'plans.html',    label: 'Plans' },
+        { key: 'schedule', href: 'schedule.html', label: 'Schedule' },
     ];
 
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
