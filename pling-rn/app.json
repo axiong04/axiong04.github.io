@@ -10,7 +10,10 @@
     "ios": { "supportsTablet": false },
     "android": { "adaptiveIcon": { "backgroundColor": "#eef0fb" } },
     "web": { "bundler": "metro", "output": "single" },
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router",
+      ["expo-image-picker", { "photosPermission": "Pling uses your photos to set your profile picture." }]
+    ],
     "experiments": { "typedRoutes": true },
     "extra": {
       "firebase": {

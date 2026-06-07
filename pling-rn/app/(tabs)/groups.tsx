@@ -1,259 +1,380 @@
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Dot, SectionLabel, Sheet } from '@/components/ui';
-import { FRIENDS, GROUPS, NAMES, type MockGroup, type You } from '@/data/mock';
-import { colors, radius, shadow } from '@/theme/tokens';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { NotifBell } from '@/components/NotifBell';
+import { AnimatedSheet } from '@/components/AnimatedSheet';
+import { Rise } from '@/components/Rise';
+import { colors } from '@/theme/tokens';
+import { SHEET, D } from '@/theme/easings';
+import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from '@/data/mock';
 
+const SCREEN_W = Dimensions.get('window').width;
+const GRAD = ['#7c83f0', '#6a6fe8'] as const;
+const GS = { x: 0, y: 0 };
+const GE = { x: 1, y: 1 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLS = ['MORN', 'AFT', 'EVE', 'NIGHT'];
+const COLS_LONG = ['morning', 'afternoon', 'evening', 'night'];
+const PE_EMOJIS = ['🏀', '☕', '🍜', '📚', '🎮', '🎬'];
+const firstName = (i: string) => (NAMES[i] ? NAMES[i].split(' ')[0] : i);
 
-export default function Groups() {
-  const [groups, setGroups] = useState<MockGroup[]>(GROUPS);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [propose, setPropose] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [cgName, setCgName] = useState('');
-  const [cgPicked, setCgPicked] = useState<string[]>([]);
-  const [peTitle, setPeTitle] = useState('');
-  const [peEmoji, setPeEmoji] = useState('🏀');
-  const [pePlace, setPePlace] = useState('');
-  const [peSlot, setPeSlot] = useState('');
-  const g = groups.find((x) => x.id === openId) || null;
+export default function Circles() {
+  const insets = useSafeAreaInsets();
+  const [groups, setGroups] = useState<MockGroup[]>(() => SEED.map((g) => ({ ...g, members: [...g.members], events: g.events.map((e) => ({ ...e })) })));
+  const [curId, setCurId] = useState<string | null>(null);
+  const [cgOpen, setCgOpen] = useState(false);
+  const [peOpen, setPeOpen] = useState(false);
+  let nextId = 100;
 
-  const rsvp = (gid: string, eid: string, choice: You) => {
-    setGroups((arr) => arr.map((gr) => gr.id !== gid ? gr : {
-      ...gr,
-      events: gr.events.map((e) => e.id !== eid ? e : { ...e, me: e.me === choice ? null : choice }),
-    }));
-  };
+  const cur = groups.find((g) => g.id === curId) ?? null;
 
-  const togglePick = (i: string) => setCgPicked((a) => a.includes(i) ? a.filter((x) => x !== i) : [...a, i]);
-  const createGroup = () => {
-    const id = 'g' + Date.now();
-    const members = cgPicked.map((i) => ({ i, n: NAMES[i] || i, s: 'offline' as const, st: 'no status yet' }));
-    setGroups((a) => [...a, { id, name: cgName.trim() || 'New Circle', emoji: '✨', members, best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
-    setCreateOpen(false); setCgName(''); setCgPicked([]);
-  };
-
-  // Find Best Time: scan the heat matrix for blocks where everyone is free
-  const bestSlots = (gr: MockGroup) => {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const cols = ['morning', 'afternoon', 'evening', 'night'];
-    const out: string[] = [];
-    gr.heat.forEach((row, r) => row.forEach((v, c) => { if (gr.members.length && v >= gr.members.length) out.push(`${days[r]} ${cols[c]}`); }));
-    return out.slice(0, 6);
-  };
-  const proposeEvent = () => {
-    if (!g) return;
-    const eid = 'e' + Date.now();
-    setGroups((a) => a.map((gr) => gr.id !== g.id ? gr : {
-      ...gr,
-      events: [{ id: eid, emoji: peEmoji, title: peTitle.trim() || 'New event', place: pePlace.trim() || 'TBD', time: peSlot || 'TBD', going: ['ME'], maybe: [], cant: [], me: 'going' }, ...gr.events],
-    }));
-    setPropose(false); setPeTitle(''); setPePlace(''); setPeSlot(''); setPeEmoji('🏀');
+  const rsvp = (eventId: string, choice: 'going' | 'maybe' | 'cant') => {
+    setGroups((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: g.events.map((e) => e.id === eventId ? { ...e, me: e.me === choice ? null : choice } : e) }));
   };
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
-      <View style={st.header}><Text style={st.title}>Circles</Text></View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 22 }} showsVerticalScrollIndicator={false}>
-        <Pressable style={st.createBtn} onPress={() => setCreateOpen(true)}><Text style={st.createTxt}>+ Create a Circle</Text></Pressable>
-        <SectionLabel>YOUR CIRCLES</SectionLabel>
-        {groups.map((gr) => {
-          const active = gr.events.some((e) => /today/i.test(e.time));
+      <View style={st.header}>
+        <Text style={st.pageTitle}>Circles</Text>
+        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
+      </View>
+
+      <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+        <Rise delay={50}><Text style={[st.sectionLabel, { marginTop: 8 }]}>YOUR GROUPS</Text></Rise>
+        {groups.map((g, idx) => {
+          const active = g.members.filter((m) => m.s === 'free').length;
+          const faces = g.members.map((m) => m.i).slice(0, 4);
+          const more = g.members.length - 4;
           return (
-            <Pressable key={gr.id} style={[st.gCard, shadow.card]} onPress={() => setOpenId(gr.id)}>
-              <View style={st.gTop}>
-                <View style={st.gIcon}><Text style={{ fontSize: 23 }}>{gr.emoji}</Text></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={st.gName}>{gr.name}</Text>
-                  <Text style={st.gMeta}>{gr.members.length} members</Text>
+            <Rise key={g.id} delay={120 + idx * 40} style={st.card}>
+              <Pressable onPress={() => setCurId(g.id)}>
+                <View style={st.gcTop}>
+                  <View style={st.gcIcon}><Text style={{ fontSize: 23 }}>{g.emoji}</Text></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.gcName}>{g.name}</Text>
+                    <Text style={st.gcMeta}>{g.members.length} members</Text>
+                  </View>
+                  <View style={[st.gcActive, active === 0 && st.gcIdle]}>
+                    <View style={[st.blip, active === 0 && { backgroundColor: colors.offline }]} />
+                    <Text style={[st.gcActiveTxt, active === 0 && { color: colors.textGray }]}>{active > 0 ? `${active} active now` : 'Idle'}</Text>
+                  </View>
                 </View>
-                {active && <View style={st.activePill}><View style={st.blip} /><Text style={st.activeTxt}>Active now</Text></View>}
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }}>
-                <View style={{ flexDirection: 'row' }}>
-                  {gr.members.map((m, n) => (
-                    <View key={m.i} style={{ marginLeft: n ? -8 : 0, borderWidth: 2, borderColor: '#fff', borderRadius: 15 }}><Avatar initials={m.i} size={30} /></View>
-                  ))}
+                <View style={st.gcBottom}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {faces.map((i, k) => (
+                      <LinearGradient key={i + k} colors={GRAD} start={GS} end={GE} style={[st.face, k > 0 && { marginLeft: -8 }]}><Text style={st.faceTxt}>{i}</Text></LinearGradient>
+                    ))}
+                    {more > 0 && <View style={[st.faceMore, { marginLeft: -8 }]}><Text style={st.faceMoreTxt}>+{more}</Text></View>}
+                  </View>
+                  <Text style={st.gcChev}>›</Text>
                 </View>
-                <Text style={{ color: colors.textGray, fontSize: 20 }}>›</Text>
-              </View>
+              </Pressable>
+            </Rise>
+          );
+        })}
+        <View style={{ height: 180 }} />
+      </ScrollView>
+
+      <Pressable style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }]} onPress={() => setCgOpen(true)}><Text style={st.fabTxt}>+ Create a Group</Text></Pressable>
+
+      <Workspace group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} insetsTop={insets.top} />
+
+      {/* create group */}
+      <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} onCreate={(name, picked) => {
+        const id = 'g' + (nextId++);
+        setGroups((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picked.map((p) => ({ i: p.i, n: p.n, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+        setCgOpen(false);
+      }} />
+
+      {/* propose event */}
+      <ProposeSheet visible={peOpen} group={cur} onClose={() => setPeOpen(false)} onCreate={(ev) => {
+        setGroups((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));
+        setPeOpen(false);
+      }} />
+    </SafeAreaView>
+  );
+}
+
+/* ---------- Workspace (slide-over, translateX 340ms) ---------- */
+function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: MockGroup | null; onClose: () => void; onPropose: () => void; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void; insetsTop: number }) {
+  const [mounted, setMounted] = useState(!!group);
+  const [disp, setDisp] = useState<MockGroup | null>(group);
+  const x = useSharedValue(SCREEN_W);
+  useEffect(() => { if (group) setDisp(group); }, [group]);
+  useEffect(() => {
+    if (group) { setMounted(true); x.value = withTiming(0, { duration: 340, easing: SHEET }); }
+    else if (mounted) { x.value = withTiming(SCREEN_W, { duration: 340, easing: SHEET }, (f) => f && runOnJS(setMounted)(false)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group]);
+  const s = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  if (!mounted || !disp) return null;
+  const g = disp;
+  const freeNow = g.members.filter((m) => m.s === 'free').length;
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[st.ws, { paddingTop: insetsTop }, s]}>
+        <View style={st.wsHeader}>
+          <Pressable style={st.wsBack} onPress={onClose}><Ionicons name="chevron-back" size={20} color={colors.accent} /></Pressable>
+          <View><Text style={st.wsTitle}>{g.name}</Text><Text style={st.wsSub}>{g.members.length} members · {freeNow} free now</Text></View>
+        </View>
+        <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+          <Text style={[st.sectionLabel, { marginTop: 8 }]}>MEMBERS</Text>
+          {g.members.map((m) => (
+            <View key={m.i} style={st.gmRow}>
+              <LinearGradient colors={GRAD} start={GS} end={GE} style={st.avatar}><Text style={st.avatarTxt}>{m.i}</Text></LinearGradient>
+              <View style={{ flex: 1 }}><Text style={st.gmName}>{m.n}</Text><Text style={[st.gmSub, m.s === 'free' && { color: colors.free, fontWeight: '600' }]}>{m.st}</Text></View>
+              <View style={[st.fdot, { backgroundColor: m.s === 'free' ? colors.free : m.s === 'busy' ? colors.busy : colors.offline }]} />
+            </View>
+          ))}
+
+          <Text style={st.sectionLabel}>BEST TIMES TO MEET</Text>
+          <View style={st.hmCard}>
+            <Text style={st.hmBest}>{g.best}</Text>
+            <Heatmap heat={g.heat} total={g.members.length} />
+            <View style={st.hmLegend}>
+              {[['#EEF0FB', 'None'], ['rgba(91,97,232,0.42)', 'Some'], ['rgba(91,97,232,0.95)', '★ Everyone']].map(([bg, l]) => (
+                <View key={l} style={st.hmLeg}><View style={[st.hmSw, { backgroundColor: bg }]} /><Text style={st.hmLegTxt}>{l}</Text></View>
+              ))}
+            </View>
+          </View>
+
+          <Text style={st.sectionLabel}>EVENTS</Text>
+          <Pressable onPress={onPropose} style={{ marginBottom: 12 }}>
+            <LinearGradient colors={GRAD} start={GS} end={GE} style={st.proposeBtn}><Text style={st.proposeTxt}>+ Propose Group Event</Text></LinearGradient>
+          </Pressable>
+          {g.events.length === 0 ? <Text style={st.emptyEv}>No events yet — propose one</Text>
+            : g.events.map((e) => <EventCard key={e.id} e={e} onRsvp={onRsvp} />)}
+          <View style={{ height: 110 }} />
+        </ScrollView>
+      </Animated.View>
+    </Modal>
+  );
+}
+
+function Heatmap({ heat, total }: { heat: number[][]; total: number }) {
+  return (
+    <View>
+      <View style={st.hmRow}>
+        <View style={st.hmDayCol} />
+        {COLS.map((c) => <Text key={c} style={st.hmHead}>{c}</Text>)}
+      </View>
+      {heat.map((row, r) => (
+        <View key={r} style={st.hmRow}>
+          <Text style={[st.hmDayCol, st.hmDay]}>{DAYS[r]}</Text>
+          {row.map((v, c) => {
+            const all = v >= total && total > 0;
+            const bg = v === 0 ? '#EEF0FB' : all ? 'rgba(91,97,232,0.95)' : 'rgba(91,97,232,0.42)';
+            return <View key={c} style={[st.hmCell, { backgroundColor: bg }, all && st.hmAll]}>{all && <Text style={st.hmStar}>★</Text>}</View>;
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function EventCard({ e, onRsvp }: { e: MockEvent; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void }) {
+  const going = e.going.length + (e.me === 'going' ? 1 : 0);
+  const maybe = e.maybe.length + (e.me === 'maybe' ? 1 : 0);
+  const cant = e.cant.length + (e.me === 'cant' ? 1 : 0);
+  const names = (arr: string[], mine: boolean) => { const l = arr.map(firstName); if (mine) l.push('You'); return l.length ? l.join(', ') : '—'; };
+  return (
+    <View style={st.evCard}>
+      <View style={st.evTop}>
+        <View style={st.evIcon}><Text style={{ fontSize: 22 }}>{e.emoji}</Text></View>
+        <View style={{ flex: 1 }}><Text style={st.evTitle}>{e.title}</Text><Text style={st.evMeta}>📍 {e.place} · 🕑 {e.time}</Text></View>
+      </View>
+      <Text style={st.evRoster}><Text style={{ color: colors.free }}>{going} going</Text> · <Text style={{ color: '#c98a00' }}>{maybe} maybe</Text> · <Text style={{ color: colors.textGray }}>{cant} can't</Text></Text>
+      <View style={st.rsvp}>
+        {(['going', 'maybe', 'cant'] as const).map((c) => {
+          const sel = e.me === c;
+          const base = c === 'going' ? st.rsvpGoing : sel ? (c === 'maybe' ? st.rsvpMaybeSel : st.rsvpCantSel) : null;
+          const txtC = c === 'going' ? '#fff' : sel ? (c === 'maybe' ? '#5b4b00' : '#fff') : colors.textGray;
+          return (
+            <Pressable key={c} style={[st.rsvpBtn, base, c === 'going' && sel && st.rsvpGoingSel]} onPress={() => onRsvp(e.id, c)}>
+              <Text style={[st.rsvpTxt, { color: txtC }]}>{c === 'going' ? 'Going' : c === 'maybe' ? 'Maybe' : "Can't"}</Text>
             </Pressable>
           );
         })}
-        <View style={{ height: 40 }} />
-      </ScrollView>
-
-      {/* workspace */}
-      <Modal visible={!!g} animationType="slide" onRequestClose={() => setOpenId(null)}>
-        {g && (
-          <SafeAreaView style={st.screen} edges={['top']}>
-            <View style={st.wsHeader}>
-              <Pressable style={st.back} onPress={() => setOpenId(null)}><Ionicons name="chevron-back" size={22} color={colors.accent} /></Pressable>
-              <View>
-                <Text style={st.title}>{g.name}</Text>
-                <Text style={st.gMeta}>{g.members.length} members · {g.members.filter((m) => m.s === 'free').length} free now</Text>
-              </View>
-            </View>
-            <ScrollView contentContainerStyle={{ paddingHorizontal: 22 }} showsVerticalScrollIndicator={false}>
-              <SectionLabel>AVAILABILITY ROSTER</SectionLabel>
-              {g.members.map((m) => (
-                <View key={m.i} style={[st.member, shadow.card]}>
-                  <Avatar initials={m.i} size={38} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={st.memName}>{m.n}</Text>
-                    <Text style={[st.memSub, m.s === 'free' && { color: colors.free, fontWeight: '600' }]}>{m.st}</Text>
-                  </View>
-                  <Dot status={m.s} />
-                </View>
-              ))}
-
-              <SectionLabel>BEST TIMES TO MEET</SectionLabel>
-              <View style={[st.hmCard, shadow.card]}>
-                <Text style={st.best}>{g.best}</Text>
-                <View style={st.hmRow}><View style={{ width: 32 }} />{COLS.map((c) => <Text key={c} style={st.hmHead}>{c}</Text>)}</View>
-                {g.heat.map((row, r) => (
-                  <View key={r} style={st.hmRow}>
-                    <Text style={st.hmDay}>{DAYS[r]}</Text>
-                    {row.map((v, c) => {
-                      const all = v >= g.members.length;
-                      const bg = v === 0 ? '#EEF0FB' : all ? 'rgba(91,97,232,0.95)' : 'rgba(91,97,232,0.42)';
-                      return <View key={c} style={[st.hmCell, { backgroundColor: bg }]}>{all && <Text style={{ color: '#fff', fontSize: 11 }}>★</Text>}</View>;
-                    })}
-                  </View>
-                ))}
-              </View>
-
-              <SectionLabel>EVENTS</SectionLabel>
-              <Pressable style={st.proposeBtn} onPress={() => setPropose(true)}><Text style={st.proposeTxt}>+ Propose Circle Event</Text></Pressable>
-              {g.events.map((e) => {
-                const cnt = (a: string[], k: You) => a.length + (e.me === k ? 1 : 0);
-                const sel: Record<string, any> = { going: { backgroundColor: colors.accent, borderColor: colors.accent }, maybe: { backgroundColor: colors.busy, borderColor: colors.busy }, cant: { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a' } };
-                return (
-                  <View key={e.id} style={[st.card, shadow.card]}>
-                    <View style={st.row}>
-                      <View style={st.icon}><Text style={{ fontSize: 22 }}>{e.emoji}</Text></View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={st.cardTitle}>{e.title}</Text>
-                        <Text style={st.cardSub}>📍 {e.place} · 🕑 {e.time}</Text>
-                      </View>
-                    </View>
-                    <Text style={st.roster}>
-                      <Text style={{ color: colors.free }}>{cnt(e.going, 'going')} going</Text> · <Text style={{ color: '#c98a00' }}>{cnt(e.maybe, 'maybe')} maybe</Text> · <Text style={{ color: colors.textGray }}>{cnt(e.cant, 'cant')} can't</Text>
-                    </Text>
-                    <View style={st.rsvp}>
-                      {(['going', 'maybe', 'cant'] as You[]).map((k) => (
-                        <Pressable key={k} style={[st.rsvpBtn, e.me === k && sel[k], k === 'going' && !e.me && { backgroundColor: colors.accent, borderColor: colors.accent }]} onPress={() => rsvp(g.id, e.id, k)}>
-                          <Text style={[st.rsvpTxt, (e.me === k || (k === 'going' && !e.me)) && { color: '#fff' }]}>{k === 'cant' ? "Can't" : k[0].toUpperCase() + k.slice(1)}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                );
-              })}
-              <View style={{ height: 40 }} />
-            </ScrollView>
-          </SafeAreaView>
-        )}
-      </Modal>
-
-      {/* propose event */}
-      <Sheet visible={propose} onClose={() => setPropose(false)}>
-        <Text style={st.dTitle}>Propose an event</Text>
-        <SectionLabel>ACTIVITY</SectionLabel>
-        <TextInput value={peTitle} onChangeText={setPeTitle} placeholder="e.g. Saturday pickup" placeholderTextColor={colors.textGray} style={[st.input, shadow.card]} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 9 }}>
-          {['🏀', '☕', '🍜', '📚', '🎮', '🎬'].map((e) => (
-            <Pressable key={e} style={[st.emojiChip, peEmoji === e && st.emojiChipSel]} onPress={() => setPeEmoji(e)}><Text style={{ fontSize: 24 }}>{e}</Text></Pressable>
-          ))}
-        </View>
-        <SectionLabel>LOCATION</SectionLabel>
-        <TextInput value={pePlace} onChangeText={setPePlace} placeholder="Where?" placeholderTextColor={colors.textGray} style={[st.input, shadow.card]} />
-        <SectionLabel>WHEN · ✨ BEST TIMES (EVERYONE FREE)</SectionLabel>
-        {g && bestSlots(g).length > 0 ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {bestSlots(g).map((sl) => (
-              <Pressable key={sl} style={[st.slot, peSlot === sl && st.slotSel]} onPress={() => setPeSlot(sl)}><Text style={[st.slotTxt, peSlot === sl && { color: colors.accent }]}>{sl}</Text></Pressable>
-            ))}
+      </View>
+      <View style={st.evNames}>
+        {([['go', 'Going', names(e.going, e.me === 'going')], ['mb', 'Maybe', names(e.maybe, e.me === 'maybe')], ['no', "Can't", names(e.cant, e.me === 'cant')]] as const).map(([cls, label, txt]) => (
+          <View key={cls} style={st.evnRow}>
+            <Text style={[st.evnTag, cls === 'go' ? st.evnGo : cls === 'mb' ? st.evnMb : st.evnNo]}>{label}</Text>
+            <Text style={[st.evnList, txt === '—' && { color: colors.textGray, fontWeight: '400' }]}>{txt}</Text>
           </View>
-        ) : <Text style={{ color: colors.textGray, fontSize: 12.5 }}>No fully-free blocks yet — type a time below.</Text>}
-        <TextInput value={peSlot} onChangeText={setPeSlot} placeholder="Or type a time" placeholderTextColor={colors.textGray} style={[st.input, shadow.card, { marginTop: 10 }]} />
-        <Pressable style={[st.proposeBtn, { marginTop: 22 }]} onPress={proposeEvent}><Text style={st.proposeTxt}>Propose to circle</Text></Pressable>
-        <View style={{ height: 10 }} />
-      </Sheet>
+        ))}
+      </View>
+    </View>
+  );
+}
 
-      {/* create group */}
-      <Sheet visible={createOpen} onClose={() => setCreateOpen(false)}>
-        <Text style={st.dTitle}>Create a circle</Text>
-        <SectionLabel>CIRCLE NAME</SectionLabel>
-        <TextInput value={cgName} onChangeText={setCgName} placeholder="e.g. The Gym Crew" placeholderTextColor={colors.textGray} style={[st.input, shadow.card]} />
-        <SectionLabel>ADD FRIENDS</SectionLabel>
-        {FRIENDS.map((f) => {
-          const on = cgPicked.includes(f.initials);
-          return (
-            <View key={f.id} style={[st.member, shadow.card]}>
-              <Avatar initials={f.initials} size={36} />
-              <View style={{ flex: 1 }}><Text style={st.memName}>{f.name}</Text></View>
-              <Pressable style={[st.addBtn, on && st.addBtnOn]} onPress={() => togglePick(f.initials)}>
-                <Text style={[st.addBtnTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
-              </Pressable>
-            </View>
-          );
-        })}
-        <Pressable style={[st.createBtn, { marginTop: 16 }]} onPress={createGroup}><Text style={st.createTxt}>Create circle</Text></Pressable>
-        <View style={{ height: 10 }} />
-      </Sheet>
-    </SafeAreaView>
+/* ---------- Create-group sheet ---------- */
+function CreateGroupSheet({ visible, onClose, onCreate }: { visible: boolean; onClose: () => void; onCreate: (name: string, picked: { i: string; n: string }[]) => void }) {
+  const [name, setName] = useState('');
+  const [q, setQ] = useState('');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  useEffect(() => { if (visible) { setName(''); setQ(''); setPicked(new Set()); } }, [visible]);
+  const list = GROUP_DIR.filter((f) => f.n.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <AnimatedSheet visible={visible} onClose={onClose}>
+      <Text style={st.sheetTitle}>Create a group</Text>
+      <Text style={st.sheetLabel}>GROUP NAME</Text>
+      <TextInput style={st.cgInput} placeholder="e.g. The Cool Club" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
+      <Text style={st.sheetLabel}>ADD FRIENDS</Text>
+      <TextInput style={[st.cgInput, { marginBottom: 10 }]} placeholder="🔍  Search by name or number" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+      {list.map((f) => {
+        const on = picked.has(f.i);
+        return (
+          <View key={f.i} style={st.cgFrow}>
+            <LinearGradient colors={GRAD} start={GS} end={GE} style={st.cgAvatar}><Text style={st.cgAvatarTxt}>{f.i}</Text></LinearGradient>
+            <Text style={st.cgNm}>{f.n}</Text>
+            <Pressable style={[st.cgAdd, on && st.cgAdded]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.i) ? n.delete(f.i) : n.add(f.i); return n; })}>
+              <Text style={[st.cgAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
+            </Pressable>
+          </View>
+        );
+      })}
+      <Pressable onPress={() => onCreate(name.trim(), GROUP_DIR.filter((f) => picked.has(f.i)))}>
+        <LinearGradient colors={GRAD} start={GS} end={GE} style={st.sheetCta}><Text style={st.sheetCtaTxt}>Create group</Text></LinearGradient>
+      </Pressable>
+      <View style={{ height: 10 }} />
+    </AnimatedSheet>
+  );
+}
+
+/* ---------- Propose-event sheet ---------- */
+function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean; group: MockGroup | null; onClose: () => void; onCreate: (ev: MockEvent) => void }) {
+  const [name, setName] = useState('');
+  const [emoji, setEmoji] = useState('🏀');
+  const [loc, setLoc] = useState('');
+  const [time, setTime] = useState('');
+  useEffect(() => { if (visible) { setName(''); setEmoji('🏀'); setLoc(''); setTime(''); } }, [visible]);
+  const slots: string[] = [];
+  if (group) { const total = group.members.length; for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) if (group.heat[r][c] >= total && total > 0) slots.push(`${DAYS[r]} ${COLS_LONG[c]}`); }
+  const best = slots.slice(0, 6);
+  return (
+    <AnimatedSheet visible={visible} onClose={onClose}>
+      <Text style={st.sheetTitle}>Propose an event</Text>
+      <Text style={st.sheetLabel}>ACTIVITY</Text>
+      <TextInput style={st.cgInput} placeholder="e.g. Saturday pickup" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
+      <View style={[st.peEmojis, { marginTop: 9 }]}>
+        {PE_EMOJIS.map((e) => <Pressable key={e} style={[st.peEmoji, emoji === e && st.peEmojiSel]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>)}
+      </View>
+      <Text style={st.sheetLabel}>LOCATION</Text>
+      <TextInput style={st.cgInput} placeholder="Where?" placeholderTextColor={colors.textGray} value={loc} onChangeText={setLoc} />
+      <Text style={st.sheetLabel}>WHEN · ✨ BEST TIMES (EVERYONE FREE)</Text>
+      <View style={st.peBest}>
+        {best.length ? best.map((s) => <Pressable key={s} style={[st.peSlot, time === s && st.peSlotSel]} onPress={() => setTime(s)}><Text style={[st.peSlotTxt, time === s && { color: colors.accent }]}>{s}</Text></Pressable>)
+          : <Text style={st.peBestEmpty}>No fully-free blocks yet — type a time below.</Text>}
+      </View>
+      <TextInput style={st.cgInput} placeholder="Pick a slot above, or type one" placeholderTextColor={colors.textGray} value={time} onChangeText={setTime} />
+      <Pressable onPress={() => onCreate({ id: '', emoji, title: name.trim() || 'New event', place: loc.trim() || 'TBD', time: time.trim() || 'TBD', going: [], maybe: [], cant: [], me: 'going' })}>
+        <LinearGradient colors={GRAD} start={GS} end={GE} style={st.sheetCta}><Text style={st.sheetCtaTxt}>Propose to group</Text></LinearGradient>
+      </Pressable>
+      <View style={{ height: 10 }} />
+    </AnimatedSheet>
   );
 }
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { paddingHorizontal: 22, paddingVertical: 10 },
-  title: { fontSize: 28, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
-  createBtn: { backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', ...shadow.hero },
-  createTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  gCard: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10 },
-  gTop: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  gIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
-  gName: { fontSize: 16.5, fontWeight: '700', color: colors.textDark },
-  gMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
-  activePill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(34,197,94,0.12)', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 9 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
+  pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
+  content: { paddingTop: 6, paddingHorizontal: 22 },
+  sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 24, marginBottom: 12, marginHorizontal: 4 },
+
+  card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 16, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  gcTop: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 },
+  gcIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  gcName: { fontSize: 16.5, fontWeight: '700', color: colors.textDark },
+  gcMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
+  gcActive: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(52,199,89,0.12)', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 9 },
+  gcIdle: { backgroundColor: '#f0f1f6' },
   blip: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.free },
-  activeTxt: { fontSize: 11, fontWeight: '700', color: colors.free },
-  wsHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 22, paddingVertical: 10 },
-  back: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', ...shadow.card },
-  member: { backgroundColor: '#fff', borderRadius: 16, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
-  memName: { fontSize: 14.5, fontWeight: '600', color: colors.textDark },
-  input: { backgroundColor: '#fff', borderRadius: 14, padding: 14, fontSize: 15, color: colors.textDark },
-  emojiChip: { width: 56, height: 54, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', ...shadow.card },
-  emojiChipSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
-  slot: { backgroundColor: 'rgba(91,97,232,0.09)', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 13, borderWidth: 1.5, borderColor: 'transparent' },
-  slotSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.16)' },
-  slotTxt: { fontSize: 13, fontWeight: '700', color: colors.accent },
-  addBtn: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
-  addBtnOn: { backgroundColor: '#e9ecf5' },
-  addBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  memSub: { fontSize: 12, color: colors.textGray, marginTop: 1 },
-  hmCard: { backgroundColor: '#fff', borderRadius: 18, padding: 14 },
-  best: { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 12 },
-  hmRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 5 },
-  hmHead: { flex: 1, fontSize: 9, fontWeight: '700', color: colors.textGray, textAlign: 'center' },
-  hmDay: { width: 32, fontSize: 11, fontWeight: '700', color: colors.textDark },
+  gcActiveTxt: { fontSize: 11, fontWeight: '700', color: colors.free },
+  gcBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  face: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  faceTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  faceMore: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#eceef6', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  faceMoreTxt: { color: colors.textGray, fontSize: 11, fontWeight: '700' },
+  gcChev: { color: colors.textGray, fontSize: 20 },
+
+  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
+
+  ws: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.appBg },
+  wsHeader: { flexDirection: 'row', alignItems: 'center', columnGap: 12, paddingTop: 14, paddingHorizontal: 22, paddingBottom: 10 },
+  wsBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  wsTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, letterSpacing: -0.4 },
+  wsSub: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
+
+  gmRow: { flexDirection: 'row', alignItems: 'center', columnGap: 13, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 14, marginBottom: 8, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  gmName: { fontSize: 14.5, fontWeight: '600', color: colors.textDark },
+  gmSub: { fontSize: 12, color: colors.textGray, marginTop: 1 },
+  fdot: { width: 13, height: 13, borderRadius: 6.5 },
+
+  hmCard: { backgroundColor: '#fff', borderRadius: 18, padding: 15, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  hmBest: { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 12 },
+  hmRow: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginBottom: 5 },
+  hmDayCol: { width: 32 },
+  hmHead: { flex: 1, fontSize: 9, fontWeight: '700', color: colors.textGray, textAlign: 'center', letterSpacing: 0.3 },
+  hmDay: { fontSize: 11, fontWeight: '700', color: colors.textDark },
   hmCell: { flex: 1, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  proposeBtn: { backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center', marginBottom: 12, ...shadow.hero },
+  hmAll: { borderWidth: 2, borderColor: 'rgba(91,97,232,0.25)' },
+  hmStar: { color: '#fff', fontSize: 11 },
+  hmLegend: { flexDirection: 'row', justifyContent: 'center', columnGap: 14, marginTop: 12 },
+  hmLeg: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
+  hmSw: { width: 12, height: 12, borderRadius: 4 },
+  hmLegTxt: { fontSize: 11, fontWeight: '600', color: colors.textGray },
+
+  proposeBtn: { borderRadius: 16, padding: 15, alignItems: 'center' },
   proposeTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  icon: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
-  cardSub: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
-  roster: { fontSize: 12.5, fontWeight: '700', marginBottom: 11, color: colors.textGray },
-  rsvp: { flexDirection: 'row', gap: 8 },
+  emptyEv: { textAlign: 'center', color: colors.textGray, fontSize: 13, paddingVertical: 6 },
+  evCard: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  evTop: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 },
+  evIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  evTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
+  evMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
+  evRoster: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, marginHorizontal: 2, marginBottom: 11 },
+  rsvp: { flexDirection: 'row', columnGap: 8 },
   rsvpBtn: { flex: 1, borderWidth: 1.5, borderColor: '#e3e5ee', backgroundColor: '#fff', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
-  rsvpTxt: { fontSize: 13.5, fontWeight: '700', color: colors.textGray },
-  dTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginTop: 12 },
+  rsvpGoing: { backgroundColor: colors.accent, borderColor: colors.accent },
+  rsvpGoingSel: { borderWidth: 2.5, borderColor: 'rgba(91,97,232,0.5)' },
+  rsvpMaybeSel: { backgroundColor: colors.busy, borderColor: colors.busy },
+  rsvpCantSel: { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a' },
+  rsvpTxt: { fontSize: 13.5, fontWeight: '700' },
+  evNames: { marginTop: 12, rowGap: 7 },
+  evnRow: { flexDirection: 'row', alignItems: 'center', columnGap: 9 },
+  evnTag: { fontSize: 10.5, fontWeight: '700', paddingVertical: 3, borderRadius: 7, width: 52, textAlign: 'center' },
+  evnGo: { color: colors.free, backgroundColor: 'rgba(34,197,94,0.14)' },
+  evnMb: { color: '#c98a00', backgroundColor: 'rgba(255,204,51,0.2)' },
+  evnNo: { color: colors.textGray, backgroundColor: '#f0f1f6' },
+  evnList: { fontSize: 13, color: colors.textDark, fontWeight: '500', flex: 1 },
+
+  sheetTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, textAlign: 'center', letterSpacing: -0.4 },
+  sheetLabel: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 18, marginBottom: 9 },
+  cgInput: { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, fontSize: 15, color: colors.textDark, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  cgFrow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 13, marginBottom: 8, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  cgAvatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  cgAvatarTxt: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
+  cgNm: { flex: 1, fontSize: 14.5, fontWeight: '600', color: colors.textDark },
+  cgAdd: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
+  cgAdded: { backgroundColor: '#e9ecf5' },
+  cgAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  sheetCta: { marginTop: 22, borderRadius: 18, padding: 16, alignItems: 'center' },
+  sheetCtaTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  peEmojis: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  peEmoji: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  peEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
+  peBest: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  peSlot: { backgroundColor: 'rgba(91,97,232,0.09)', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 13 },
+  peSlotSel: { backgroundColor: 'rgba(91,97,232,0.16)', borderColor: colors.accent },
+  peSlotTxt: { fontSize: 13, fontWeight: '700', color: colors.accent },
+  peBestEmpty: { fontSize: 12.5, color: colors.textGray },
 });

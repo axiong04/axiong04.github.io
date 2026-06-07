@@ -1,276 +1,515 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Avatar, SectionLabel, Segmented, Sheet } from '@/components/ui';
-import { GROUPS, HANGOUTS, NAMES, type MockHangout, type You } from '@/data/mock';
-import { colors, radius, shadow } from '@/theme/tokens';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, FadeInDown } from 'react-native-reanimated';
+import { NotifBell } from '@/components/NotifBell';
+import { AnimatedSheet } from '@/components/AnimatedSheet';
+import { Rise } from '@/components/Rise';
+import { colors } from '@/theme/tokens';
+import { SHEET, EASE, D } from '@/theme/easings';
+import { PLANS as SEED, SUGGESTED_INVITE, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
 
-const RANK: Record<You, number> = { host: 0, going: 1, maybe: 2, cant: 3, invited: 9 };
-const first = (n: string) => (n === 'You' ? 'You' : n.split(' ')[0]);
-const ACTS = ['☕', '🏀', '🍜', '📚', '🎮', '✨'];
+const GRAD = ['#7c83f0', '#6a6fe8'] as const;
+const GS = { x: 0, y: 0 };
+const GE = { x: 1, y: 1 };
+const PA_EMOJIS = ['🍽️', '🎬', '🏀', '📚', '🎉'];
+type SortMode = 'rec' | 'dist' | 'time';
+const SORT_LABEL: Record<SortMode, string> = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
+const AUTO_WINDOWS = ['Thu · 6:30 PM', 'Fri · 8:00 PM', 'Sat · 2:00 PM', 'Sun · 7:30 PM'];
+
+const countsOf = (p: MockPlan) => ({
+  going: (p.people ?? []).filter((x) => x.st === 'going').length,
+  maybe: (p.people ?? []).filter((x) => x.st === 'maybe').length,
+  other: (p.people ?? []).filter((x) => x.st === 'invited' || x.st === 'cant').length,
+});
+const userStatusOf = (p: MockPlan): 'host' | 'going' | 'maybe' | 'cant' | 'none' => {
+  if (p.mine) return 'host';
+  const me = (p.people ?? []).find((x) => x.i === 'ME');
+  if (!me || me.st === 'invited') return 'none';
+  return me.st as any;
+};
+const BADGE: Record<string, { cls: 'host' | 'going' | 'maybe' | 'cant' | 'respond'; label: string }> = {
+  host: { cls: 'host', label: 'Hosting' }, going: { cls: 'going', label: 'Going' }, maybe: { cls: 'maybe', label: 'Maybe' }, cant: { cls: 'cant', label: "Can't" }, none: { cls: 'respond', label: 'Respond' },
+};
 
 export default function Plans() {
-  const [seg, setSeg] = useState<'now' | 'upcoming'>('now');
-  const [list, setList] = useState<MockHangout[]>(HANGOUTS);
-  const [detail, setDetail] = useState<string | null>(null);
-  const [create, setCreate] = useState(false);
+  const insets = useSafeAreaInsets();
+  const [plans, setPlans] = useState<MockPlan[]>(() => SEED.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
+  const [evId, setEvId] = useState<string | null>(null);
+  const [paOpen, setPaOpen] = useState(false);
+  const [added, setAddedSugg] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState('');
-  // create-hangout form state
-  const [cEmoji, setCEmoji] = useState('☕');
-  const [cTitle, setCTitle] = useState('');
-  const [cPlace, setCPlace] = useState('');
-  const [cWhen, setCWhen] = useState('Now');
-  const [cDur, setCDur] = useState('1 hr');
+  const flash = (m: string) => setToast(m);
 
-  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2200); };
+  const evPlan = plans.find((p) => p.id === evId) ?? null;
 
-  const setRsvp = (id: string, choice: You) => {
-    setList((arr) => arr.map((h) => {
-      if (h.id !== id) return h;
-      const prev = h.you;
-      const going = h.going.filter((i) => i !== 'ME');
-      if (choice === 'going') going.push('ME');
-      if (choice === 'going' && prev === 'cant') flash('Pinged ' + first(h.host) + " — you're in 🎉");
-      else if (prev === 'invited') flash('Replied · ' + (choice === 'going' ? "you're in" : choice));
-      return { ...h, you: choice, going };
+  const { hosting, upcoming } = useMemo(() => {
+    const mine = plans.filter((p) => p.mine).slice().sort((a, b) => (a.day ?? 99) - (b.day ?? 99));
+    const others = plans.filter((p) => !p.mine).slice().sort((a, b) => {
+      const ra = userStatusOf(a) === 'none' ? 0 : 1, rb = userStatusOf(b) === 'none' ? 0 : 1;
+      return ra !== rb ? ra - rb : (a.day ?? 99) - (b.day ?? 99);
+    });
+    return { hosting: mine, upcoming: others };
+  }, [plans]);
+
+  const setRsvp = (planId: string, choice: PlanStatus) => {
+    setPlans((ps) => ps.map((p) => {
+      if (p.id !== planId) return p;
+      const people = [...(p.people ?? [])];
+      const i = people.findIndex((x) => x.i === 'ME');
+      if (i >= 0) people[i] = { ...people[i], st: choice };
+      else people.unshift({ i: 'ME', name: 'You', st: choice, circle: 'You' });
+      return { ...p, people };
     }));
+    flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
   };
-  const removeH = (id: string, verb: string) => {
-    const h = list.find((x) => x.id === id);
-    setList((arr) => arr.filter((x) => x.id !== id));
-    setDetail(null);
-    flash(verb + ' ' + (h?.title ?? ''));
-  };
-  const createHangout = () => {
-    const id = 'h' + Date.now();
-    setList((a) => [
-      { id, emoji: cEmoji, title: cTitle.trim() || 'Hangout', host: 'You', hostI: 'ME', place: cPlace.trim() || 'TBD', when: cWhen, dur: cDur, going: ['ME'], you: 'host' },
-      ...a,
-    ]);
-    setCreate(false); setCTitle(''); setCPlace(''); setCEmoji('☕'); setCWhen('Now'); setCDur('1 hr');
-    flash('Hangout created 🎉');
-  };
-
-  const invites = list.filter((h) => h.you === 'invited');
-  const live = list.filter((h) => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
-  const cur = list.find((h) => h.id === detail) || null;
+  const deletePlan = (planId: string) => { setPlans((ps) => ps.filter((p) => p.id !== planId)); setEvId(null); flash('Event deleted'); };
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
-      <View style={st.header}><Text style={st.title}>Plans</Text></View>
-
-      <View style={{ alignItems: 'center', marginVertical: 6 }}>
-        <Segmented options={[{ key: 'now', label: 'Now' }, { key: 'upcoming', label: 'Upcoming' }]} value={seg} onChange={setSeg} />
+      <View style={st.header}>
+        <Text style={st.pageTitle}>Plans</Text>
+        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 22 }} showsVerticalScrollIndicator={false}>
-        {seg === 'now' ? (
-          <>
-            <LinearGradient colors={colors.heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[st.freeHero, shadow.hero]}>
-              <Text style={st.heroBig}>3 friends free</Text>
-              <Text style={st.heroSub}>right now · good time to link up</Text>
-            </LinearGradient>
+      <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+        <Rise delay={100}><Text style={[st.sectionLabel, { marginTop: 8 }]}>SUGGESTED TO INVITE</Text></Rise>
+        <Rise delay={120}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 2, paddingHorizontal: 1 }}>
+            {SUGGESTED_INVITE.map((s) => {
+              const on = added.has(s.initials);
+              return (
+                <View key={s.initials} style={st.suggChip}>
+                  <View style={st.suggAv}>
+                    <LinearGradient colors={GRAD} start={GS} end={GE} style={st.suggAvatar}><Text style={st.suggAvatarTxt}>{s.initials}</Text></LinearGradient>
+                    <Pressable style={[st.suggAdd, on && st.suggAddOn]} onPress={() => { setAddedSugg((p) => { const n = new Set(p); n.has(s.initials) ? n.delete(s.initials) : n.add(s.initials); return n; }); if (!on) flash('Reminder set to invite ' + s.name); }}>
+                      <Text style={st.suggAddTxt}>{on ? '✓' : '+'}</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={st.suggNm} numberOfLines={1}>{s.name}</Text>
+                  <Text style={st.suggSub}>{s.sub}</Text>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </Rise>
 
-            <Pressable style={[st.startBtn]} onPress={() => setCreate(true)}><Text style={st.startTxt}>+ Start a hangout</Text></Pressable>
+        {hosting.length > 0 && <Text style={[st.sectionLabel, { marginTop: 8 }]}>YOU'RE HOSTING</Text>}
+        {hosting.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} />)}
+        {upcoming.length > 0 && <Text style={st.sectionLabel}>UPCOMING</Text>}
+        {upcoming.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} />)}
+        {plans.length === 0 && <Text style={st.empty}>No upcoming plans yet.{'\n'}Tap + Plan Activity to start one.</Text>}
 
-            {invites.length > 0 && <SectionLabel>INVITES</SectionLabel>}
-            {invites.map((h) => (
-              <Pressable key={h.id} style={[st.card, shadow.card]} onPress={() => setDetail(h.id)}>
-                <Row emoji={h.emoji} title={h.title} sub={`${first(h.host)} invited you · ${h.place}`} />
-                <Rsvp you={h.you} onPick={(c) => setRsvp(h.id, c)} />
-              </Pressable>
-            ))}
-
-            <SectionLabel>HAPPENING NOW</SectionLabel>
-            {live.map((h) => (
-              <Pressable key={h.id} style={[st.card, shadow.card, h.you === 'cant' && { opacity: 0.58 }]} onPress={() => setDetail(h.id)}>
-                <Row emoji={h.emoji} title={h.title} sub={`${first(h.host)} · ${h.place} · now`} pill={h.you} />
-                <Avatars list={h.going} />
-                {h.you !== 'host' && <Rsvp you={h.you} onPick={(c) => setRsvp(h.id, c)} />}
-              </Pressable>
-            ))}
-            {live.length === 0 && <Text style={st.empty}>Nothing live right now.</Text>}
-          </>
-        ) : (
-          <>
-            <SectionLabel>UPCOMING · FROM YOUR CIRCLES</SectionLabel>
-            {GROUPS.flatMap((g) => g.events.map((e) => (
-              <View key={g.id + e.id} style={[st.card, shadow.card]}>
-                <View style={st.grpChip}><Text style={st.grpChipTxt}>👥 {g.name}</Text></View>
-                <Row emoji={e.emoji} title={e.title} sub={`📍 ${e.place} · 🕑 ${e.time}`} />
-                <Text style={st.roster}><Text style={{ color: colors.free }}>{e.going.length} going</Text> · {e.maybe.length} maybe · {e.cant.length} can't</Text>
-              </View>
-            )))}
-          </>
-        )}
-        <View style={{ height: 40 }} />
+        <View style={{ height: 180 }} />
       </ScrollView>
 
-      {/* detail sheet */}
-      <Sheet visible={!!cur} onClose={() => setDetail(null)}>
-        {cur && (
-          <View>
-            <View style={{ alignItems: 'center' }}>
-              <View style={st.bigIcon}><Text style={{ fontSize: 30 }}>{cur.emoji}</Text></View>
-              <Text style={st.dTitle}>{cur.title}</Text>
-              <Text style={st.dSub}>{cur.you === 'host' ? "You're hosting" : first(cur.host) + ' invited you'}</Text>
-            </View>
-            <SectionLabel>DETAILS</SectionLabel>
-            <Info ic="🕑" tx={cur.when} /><Info ic="⏳" tx={cur.dur === 'Open' ? 'Open-ended' : cur.dur} /><Info ic="📍" tx={cur.place} />
-            <SectionLabel>MEMBERS · {cur.going.length}</SectionLabel>
-            {cur.going.map((i) => (
-              <View key={i} style={[st.member, shadow.card]}>
-                <Avatar initials={i} size={34} />
-                <Text style={st.memName}>{NAMES[i] || i}</Text>
-                <Text style={[st.tag, i === cur.hostI && st.tagHost]}>{i === cur.hostI ? 'Host' : 'Going'}</Text>
-              </View>
-            ))}
-            {cur.you !== 'host' && (<><SectionLabel>YOUR RSVP</SectionLabel><Rsvp you={cur.you} onPick={(c) => setRsvp(cur.id, c)} /></>)}
-            <Pressable style={[st.action, st.actionAdd]} onPress={() => flash('Pick a friend to add — coming soon')}><Text style={st.actionAddTxt}>+ Add a friend</Text></Pressable>
-            {cur.you === 'host'
-              ? (<>
-                  <Pressable style={st.action} onPress={() => flash('Manage members — coming soon')}><Text style={st.actionTxt}>Manage members</Text></Pressable>
-                  <Pressable style={[st.action, st.danger]} onPress={() => removeH(cur.id, 'Deleted')}><Text style={st.dangerTxt}>Delete hangout</Text></Pressable>
-                </>)
-              : (<Pressable style={[st.action, st.danger]} onPress={() => removeH(cur.id, 'You left')}><Text style={st.dangerTxt}>Leave hangout</Text></Pressable>)}
-            <View style={{ height: 10 }} />
-          </View>
-        )}
-      </Sheet>
+      <Rise delay={50} style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }]}>
+        <Pressable onPress={() => setPaOpen(true)}><Text style={st.fabTxt}>+ Plan Activity</Text></Pressable>
+      </Rise>
 
-      {/* create sheet */}
-      <Sheet visible={create} onClose={() => setCreate(false)}>
-        <Text style={st.dTitle}>Start a hangout</Text>
-        <SectionLabel>WHAT ARE YOU DOING?</SectionLabel>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
-          {ACTS.map((e) => (
-            <Pressable key={e} style={[st.actChip, cEmoji === e && st.actChipSel]} onPress={() => setCEmoji(e)}>
-              <Text style={{ fontSize: 24 }}>{e}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <TextInput value={cTitle} onChangeText={setCTitle} placeholder="Name it (e.g. Coffee run)" placeholderTextColor={colors.textGray} style={[st.input, shadow.card, { marginTop: 10 }]} />
+      <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
 
-        <SectionLabel>WHERE?</SectionLabel>
-        <TextInput value={cPlace} onChangeText={setCPlace} placeholder="Add a place" placeholderTextColor={colors.textGray} style={[st.input, shadow.card]} />
+      <CreatePlanSheet visible={paOpen} onClose={() => setPaOpen(false)} flash={flash}
+        onCreate={(plan) => { setPlans((ps) => [{ ...plan, id: 'p' + Date.now() }, ...ps]); setPaOpen(false); flash('Plan created 🎉'); }} />
 
-        <SectionLabel>WHEN?</SectionLabel>
-        <Chips options={['Now', '+30 min', '+1 hr']} value={cWhen} onPick={setCWhen} />
-
-        <SectionLabel>HOW LONG?</SectionLabel>
-        <Chips options={['30 min', '1 hr', '2 hr']} value={cDur} onPick={setCDur} />
-
-        <Pressable style={[st.action, st.actionAdd, { marginTop: 22 }]} onPress={createHangout}>
-          <Text style={st.actionAddTxt}>Create hangout</Text>
-        </Pressable>
-        <View style={{ height: 10 }} />
-      </Sheet>
-
-      {!!toast && <View style={st.toast}><Text style={st.toastTxt}>{toast}</Text></View>}
+      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} flash={flash} topInset={insets.top} />
     </SafeAreaView>
   );
 }
 
-function Row({ emoji, title, sub, pill }: { emoji: string; title: string; sub: string; pill?: You }) {
-  const pillLabel: Record<You, string> = { host: 'Hosting', going: 'Going', maybe: 'Maybe', cant: "Can't", invited: '' };
-  const pillColor: Record<string, string> = { host: colors.accent, going: colors.free, maybe: '#c98a00', cant: '#e23b3b' };
+/* ---------- Up card ---------- */
+function UpCard({ p, onOpen }: { p: MockPlan; onOpen: () => void }) {
+  const c = countsOf(p);
+  const status = userStatusOf(p);
+  const badge = BADGE[status];
+  const faces = p.invited.slice(0, 5);
+  const more = p.invited.length - 5;
   return (
-    <View style={st.row}>
-      <View style={st.icon}><Text style={{ fontSize: 22 }}>{emoji}</Text></View>
-      <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={st.cardTitle}>{title}</Text>
-          {pill && pill !== 'invited' && (
-            <Text style={[st.pill, { color: pillColor[pill], backgroundColor: pillColor[pill] + '22' }]}>{pillLabel[pill]}</Text>
-          )}
+    <Pressable style={[st.upCard, p.mine && st.upMine]} onPress={onOpen}>
+      <View style={st.upTop}>
+        <View style={st.upIcon}><Text style={{ fontSize: 23 }}>{p.emoji}</Text></View>
+        <View style={st.upHead}>
+          <View style={st.upTextcol}>
+            <Text style={st.upName}>{p.name}</Text>
+            <Text style={st.upWhen}>{p.when}</Text>
+            <Text style={st.upLoc}>{p.loc}</Text>
+          </View>
+          {badge.cls === 'respond'
+            ? <RespondBadge />
+            : <View style={[st.badge, badgeStyle(badge.cls)]}><Text style={[st.badgeDot, { color: badgeColor(badge.cls) }]}>•</Text><Text style={[st.badgeTxt, { color: badgeColor(badge.cls) }]}>{badge.label}</Text></View>}
         </View>
-        <Text style={st.cardSub}>{sub}</Text>
       </View>
-    </View>
+      <View style={st.upBottom}>
+        <View style={{ flexDirection: 'row' }}>
+          {faces.map((i, k) => (
+            <LinearGradient key={i + k} colors={GRAD} start={GS} end={GE} style={[st.upFace, k > 0 && { marginLeft: -9 }]}><Text style={st.upFaceTxt}>{i}</Text></LinearGradient>
+          ))}
+          {more > 0 && <View style={[st.upFaceMore, { marginLeft: -9 }]}><Text style={st.upFaceMoreTxt}>+{more}</Text></View>}
+        </View>
+        <View style={st.readout}>
+          <Text style={{ color: colors.free, fontWeight: '700', fontSize: 11.5 }}>{c.going} Going</Text>
+          <Text style={{ color: colors.offline, fontWeight: '700', fontSize: 11.5 }}> · </Text>
+          <Text style={{ color: '#c98a00', fontWeight: '700', fontSize: 11.5 }}>{c.maybe} Maybe</Text>
+        </View>
+      </View>
+    </Pressable>
   );
 }
-function Avatars({ list }: { list: string[] }) {
-  return <View style={{ flexDirection: 'row', marginTop: 8 }}>{list.map((i, n) => (
-    <View key={i} style={{ marginLeft: n ? -8 : 0, borderWidth: 2, borderColor: '#fff', borderRadius: 16 }}><Avatar initials={i} size={28} /></View>
-  ))}</View>;
+const badgeColor = (cls: string) => cls === 'maybe' ? '#c98a00' : cls === 'cant' ? '#d9534f' : colors.free;
+const badgeStyle = (cls: string) => cls === 'maybe' ? { backgroundColor: 'rgba(255,204,51,0.2)' } : cls === 'cant' ? { backgroundColor: 'rgba(217,83,79,0.12)' } : { backgroundColor: 'rgba(34,197,94,0.13)' };
+
+function RespondBadge() {
+  const sh = useSharedValue(0);
+  useEffect(() => { sh.value = withRepeat(withSequence(withTiming(1, { duration: 1200, easing: EASE }), withTiming(0, { duration: 1200, easing: EASE })), -1); }, []); // eslint-disable-line
+  const s = useAnimatedStyle(() => ({ shadowRadius: 12 + sh.value * 6, shadowOpacity: 0.32 + sh.value * 0.23 }));
+  return <Animated.View style={[st.badge, { backgroundColor: colors.accent, shadowColor: '#5b61e8', shadowOffset: { width: 0, height: 4 }, elevation: 6 }, s]}><Text style={[st.badgeDot, { color: '#fff' }]}>•</Text><Text style={[st.badgeTxt, { color: '#fff' }]}>Respond</Text></Animated.View>;
 }
-function Rsvp({ you, onPick }: { you: You; onPick: (c: You) => void }) {
-  const opts: { k: You; l: string }[] = [{ k: 'going', l: 'Going' }, { k: 'maybe', l: 'Maybe' }, { k: 'cant', l: "Can't" }];
-  const sel: Record<string, any> = { going: { backgroundColor: colors.accent, borderColor: colors.accent, color: '#fff' }, maybe: { backgroundColor: colors.busy, borderColor: colors.busy, color: '#5b4b00' }, cant: { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a', color: '#fff' } };
+
+/* ---------- Toast ---------- */
+function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; bottom: number }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (!msg) return;
+    p.value = withTiming(1, { duration: D.toast, easing: EASE });
+    const t = setTimeout(() => { p.value = withTiming(0, { duration: D.toast, easing: EASE }, (f) => f && runOnJS(onDone)()); }, D.toastVisible);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msg]);
+  const s = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateX: '-50%' as any }, { translateY: 16 * (1 - p.value) }] }));
+  if (!msg) return null;
+  return <Animated.View pointerEvents="none" style={[st.toast, { bottom }, s]}><Text style={st.toastTxt}>{msg}</Text></Animated.View>;
+}
+
+/* ---------- Event detail modal ---------- */
+function EventModal({ plan, onClose, onRsvp, onDelete, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; flash: (m: string) => void; topInset: number }) {
+  const [mounted, setMounted] = useState(!!plan);
+  const [disp, setDisp] = useState<MockPlan | null>(plan);
+  const [tab, setTab] = useState<'going' | 'maybe' | 'other'>('going');
+  const [note, setNote] = useState('');
+  const [nudged, setNudged] = useState(false);
+  const ty = useSharedValue(1);
+  useEffect(() => { if (plan) { setDisp(plan); } }, [plan]);
+  useEffect(() => {
+    if (plan) { setMounted(true); setTab('going'); setNote(plan.note ?? ''); setNudged(false); ty.value = withTiming(0, { duration: D.sheetBase, easing: SHEET }); }
+    else if (mounted) { ty.value = withTiming(1, { duration: D.sheetBase, easing: SHEET }, (f) => f && runOnJS(setMounted)(false)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan]);
+  const s = useAnimatedStyle(() => ({ transform: [{ translateY: `${ty.value * 100}%` as any }] }));
+  if (!mounted || !disp) return null;
+  const p = disp;
+  const c = countsOf(p);
+  const me = (p.people ?? []).find((x) => x.i === 'ME');
+  const myStatus = (me?.st === 'going' || me?.st === 'maybe' || me?.st === 'cant') ? me.st : 'going';
+  const list = (p.people ?? []).filter((x) => tab === 'other' ? (x.st === 'invited' || x.st === 'cant') : x.st === tab);
+
   return (
-    <View style={st.rsvp}>
-      {opts.map((o) => {
-        const on = you === o.k;
-        return (
-          <Pressable key={o.k} style={[st.rsvpBtn, on && sel[o.k]]} onPress={(e) => { (e as any).stopPropagation?.(); onPick(o.k); }}>
-            <Text style={[st.rsvpTxt, on && { color: sel[o.k].color }]}>{o.l}</Text>
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[st.evModal, { paddingTop: topInset }, s]}>
+        <View style={st.evTop}>
+          <Pressable style={st.evBack} onPress={onClose}><Ionicons name="chevron-back" size={22} color={colors.textDark} /></Pressable>
+        </View>
+        <ScrollView contentContainerStyle={st.evScroll} showsVerticalScrollIndicator={false}>
+          <View style={st.evIconLg}><Text style={{ fontSize: 32 }}>{p.emoji}</Text></View>
+          <Text style={st.evTitle}>{p.name}</Text>
+          <Text style={st.evWhen}>{p.when}</Text>
+          <Pressable style={st.evLoc} onPress={() => Linking.openURL('https://maps.google.com/?q=' + encodeURIComponent(p.loc))}>
+            <Text>📍</Text><Text style={st.evLocTxt}>{p.loc}</Text>
           </Pressable>
-        );
-      })}
-    </View>
+
+          {p.mine ? (
+            <View style={[st.statuspill, { backgroundColor: 'rgba(34,197,94,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're hosting</Text></View>
+          ) : (
+            <>
+              <Text style={st.myrsvpLabel}>YOUR RSVP</Text>
+              <View style={st.myrsvp}>
+                {(['going', 'maybe', 'cant'] as const).map((r) => {
+                  const active = myStatus === r;
+                  const col = r === 'going' ? colors.free : r === 'maybe' ? '#c98a00' : '#d9534f';
+                  return (
+                    <Pressable key={r} style={[st.myrsvpBtn, active && st.myrsvpActive]} onPress={() => { onRsvp(p.id, r); setTab(r === 'cant' ? 'other' : r); }}>
+                      <Text style={{ color: col, fontWeight: '700', fontSize: 13.5, opacity: active ? 1 : 0.5 }}>{r === 'going' ? 'Going' : r === 'maybe' ? 'Maybe' : "Can't"}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          )}
+
+          <View style={st.evTabs}>
+            {([['going', 'Going', c.going], ['maybe', 'Maybe', c.maybe], ['other', 'Invited', c.other]] as const).map(([key, label, n]) => (
+              <Pressable key={key} style={[st.evTab, tab === key && st.evTabActive]} onPress={() => setTab(key)}>
+                <Text style={[st.evTabTxt, tab === key && { color: colors.accent }]}>{label} <Text style={st.evTabCt}>{n}</Text></Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
+            : list.map((x) => (
+              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, x.i === 'ME' && st.evRowYou]}>
+                <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.evRowN}>{x.i === 'ME' ? 'You' : x.name}</Text>
+                  <Text style={st.evCirclePill}>{x.st === 'cant' ? "Can't make it" : x.circle}</Text>
+                </View>
+              </Animated.View>
+            ))}
+
+          {p.mine && (
+            <View style={st.evHost}>
+              <Text style={st.evHostLabel}>HOST TOOLS</Text>
+              <Pressable style={[st.evNudge, nudged && st.evNudgeDone]} onPress={() => { setNudged(true); flash("Nudged everyone who hasn't replied ⚡"); setTimeout(() => setNudged(false), 2200); }}>
+                <Text style={[st.evNudgeTxt, nudged && { color: '#fff' }]}>{nudged ? '✓ Nudged pending invites' : '⚡ Nudge Pending Invites'}</Text>
+              </Pressable>
+              <View style={{ marginTop: 22 }}>
+                <Text style={[st.evHostLabel, { marginTop: 4 }]}>HOST ANNOUNCEMENT PINBOARD</Text>
+                <TextInput style={st.evPin} multiline textAlignVertical="top" value={note} onChangeText={setNote} placeholder="Pin a note for attendees — logistics, what to bring, where to meet…" placeholderTextColor={colors.textGray} />
+                <Pressable style={st.evPinSave} onPress={() => flash('Announcement pinned 📌')}><Text style={st.evPinSaveTxt}>Save note</Text></Pressable>
+              </View>
+              <Pressable style={st.evDelete} onPress={() => Alert.alert('Delete event', `Delete "${p.name}"? This can't be undone.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(p.id) }])}>
+                <Text style={st.evDeleteTxt}>Delete event</Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
+    </Modal>
   );
 }
-const Info = ({ ic, tx }: { ic: string; tx: string }) => (
-  <View style={[st.member, shadow.card]}><Text>{ic}</Text><Text style={[st.memName, { fontWeight: '500' }]}>{tx}</Text></View>
-);
-function Chips({ options, value, onPick }: { options: string[]; value: string; onPick: (v: string) => void }) {
+
+/* ---------- Create-plan sheet ---------- */
+function CreatePlanSheet({ visible, onClose, onCreate, flash }: { visible: boolean; onClose: () => void; onCreate: (p: MockPlan) => void; flash: (m: string) => void }) {
+  const [emoji, setEmoji] = useState('🍽️');
+  const [name, setName] = useState('');
+  const [where, setWhere] = useState('');
+  const [when, setWhen] = useState('');
+  const [pills, setPills] = useState<Set<string>>(new Set());
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<SortMode>('rec');
+  const [sortOpen, setSortOpen] = useState(false);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [checking, setChecking] = useState(false);
+  useEffect(() => { if (visible) { setEmoji('🍽️'); setName(''); setWhere(''); setWhen(''); setPills(new Set()); setSearchOpen(false); setQ(''); setAdded(new Set()); } }, [visible]);
+
+  const rows = useMemo(() => [...SEARCH_FRIENDS].sort((a, b) => sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), [q, sort]);
+
+  const autoTime = () => {
+    setChecking(true);
+    setTimeout(() => {
+      const n = added.size + pills.size;
+      const pick = AUTO_WINDOWS[n % 4];
+      setWhen(pick); setChecking(false);
+      flash('Best window for your crew · ' + pick + ' ✨');
+    }, 650);
+  };
+
   return (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      {options.map((o) => {
-        const on = o === value;
-        return (
-          <Pressable key={o} style={[st.durChip, shadow.card, on && st.durChipSel]} onPress={() => onPick(o)}>
-            <Text style={[st.durChipTxt, on && { color: colors.accent }]}>{o}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <AnimatedSheet visible={visible} onClose={onClose}>
+      <Text style={st.paTitle}>Plan an activity</Text>
+
+      <View style={st.paGroup}>
+        <Text style={st.paLabel}>WHAT'S THE PLAN?</Text>
+        <View style={st.paActs}>
+          {PA_EMOJIS.map((e) => <Pressable key={e} style={[st.paEmoji, emoji === e && st.paEmojiSel]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>)}
+          <Pressable style={[st.paEmoji, st.paCustom, emoji === '🎯' && st.paEmojiSel]} onPress={() => setEmoji('🎯')}><Text style={{ fontSize: 20, color: colors.accent }}>➕</Text></Pressable>
+        </View>
+        <Pressable style={st.paSugg} onPress={() => { setEmoji('🍽️'); setName('Smash & Subs'); setWhere('Your place'); flash('Suggestion applied ✨'); }}>
+          <Text style={{ fontSize: 22 }}>⚡</Text>
+          <View style={{ flex: 1 }}><Text style={st.paSuggT1}>SUGGESTED</Text><Text style={st.paSuggT2} numberOfLines={1}>Smash & Subs at your place</Text></View>
+        </Pressable>
+      </View>
+
+      <View style={st.paGroup}>
+        <View style={st.paDuo}>
+          <View style={st.paField}><Text style={st.paLabel}>THE MOVE</Text><TextInput style={st.paInput} placeholder="Name it" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} maxLength={32} /></View>
+          <View style={st.paField}><Text style={st.paLabel}>WHERE?</Text><TextInput style={st.paInput} placeholder="Add a place" placeholderTextColor={colors.textGray} value={where} onChangeText={setWhere} maxLength={32} /></View>
+        </View>
+      </View>
+
+      <View style={st.paGroup}>
+        <Text style={st.paLabel}>WHO'S COMING?</Text>
+        <View style={st.paChips}>
+          {INVITE_PILLS.map((p) => {
+            const on = pills.has(p.label);
+            return (
+              <Pressable key={p.label} style={[st.paPill, p.near && !on && st.paPillNear, on && st.paPillOn]} onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
+                <Text style={[st.paPillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{p.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Pressable style={st.paAllBtn} onPress={() => setSearchOpen((o) => !o)}><Text style={st.paAllBtnTxt}>{searchOpen ? 'Close friend search' : 'Search all friends'}</Text></Pressable>
+        {searchOpen && (
+          <View style={{ marginTop: 10 }}>
+            <TextInput style={[st.paInput, { marginBottom: 10 }]} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+            <View style={st.sortRow}>
+              <Text style={st.sortLabel}>ALL FRIENDS</Text>
+              <View>
+                <Pressable style={st.sortChip} onPress={() => setSortOpen((o) => !o)}><Text style={st.sortChipTxt}>{SORT_LABEL[sort]}</Text><Text style={st.sortTri}>▾</Text></Pressable>
+                {sortOpen && (
+                  <Rise duration={D.riseMenu} style={st.sortMenu}>
+                    {(['rec', 'dist', 'time'] as SortMode[]).map((m) => (
+                      <Pressable key={m} style={[st.sortOpt, m === sort && st.sortOptSel]} onPress={() => { setSort(m); setSortOpen(false); }}>
+                        <Text style={[st.sortOptTxt, m === sort && { color: colors.accent }]}>{SORT_LABEL[m]}</Text>{m === sort && <Ionicons name="checkmark" size={12} color={colors.accent} />}
+                      </Pressable>
+                    ))}
+                  </Rise>
+                )}
+              </View>
+            </View>
+            {rows.map((f) => {
+              const on = added.has(f.initials);
+              return (
+                <View key={f.initials} style={st.frow}>
+                  <LinearGradient colors={GRAD} start={GS} end={GE} style={st.frowAvatar}><Text style={st.frowAvatarTxt}>{f.initials}</Text></LinearGradient>
+                  <View style={{ flex: 1 }}><Text style={st.frowN}>{f.name}</Text><Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub} <Text style={st.frowDist}>· {f.dist} mi</Text></Text></View>
+                  <Pressable style={[st.frowAdd, on && st.frowAddOn]} onPress={() => { setAdded((s) => { const n = new Set(s); n.has(f.initials) ? n.delete(f.initials) : n.add(f.initials); return n; }); if (!on) flash('Inviting ' + f.name); }}><Text style={[st.frowAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text></Pressable>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      <View style={st.paGroup}>
+        <Text style={st.paLabel}>WHEN?</Text>
+        <TextInput style={st.paInput} placeholder="e.g. Fri 7:00 PM" placeholderTextColor={colors.textGray} value={when} onChangeText={setWhen} maxLength={28} />
+        <Pressable style={st.paAuto} onPress={autoTime}><Text style={{ fontSize: 16 }}>⚡</Text><Text style={st.paAutoTxt}>{checking ? 'Checking schedules…' : 'Auto-choose best time'}</Text></Pressable>
+      </View>
+
+      <Pressable style={st.paCreate} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || 'TBD', loc: where.trim() || 'TBD', invited: ['ME'], going: 1, maybe: 0, mine: true, day: 0, people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }] })}>
+        <Text style={st.paCreateTxt}>Create plan</Text>
+      </Pressable>
+      <View style={{ height: 10 }} />
+    </AnimatedSheet>
   );
 }
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { paddingHorizontal: 22, paddingVertical: 10 },
-  title: { fontSize: 28, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
-  freeHero: { borderRadius: radius.card, padding: 20 },
-  heroBig: { color: '#fff', fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
-  heroSub: { color: 'rgba(255,255,255,0.88)', fontSize: 14, marginTop: 2 },
-  startBtn: { backgroundColor: colors.accent, borderRadius: 18, padding: 17, alignItems: 'center', marginTop: 16, ...shadow.hero },
-  startTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  icon: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
-  cardSub: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
-  pill: { fontSize: 10.5, fontWeight: '700', paddingVertical: 3, paddingHorizontal: 9, borderRadius: 7, overflow: 'hidden' },
-  rsvp: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  rsvpBtn: { flex: 1, borderWidth: 1.5, borderColor: '#e3e5ee', backgroundColor: '#fff', borderRadius: 11, paddingVertical: 9, alignItems: 'center' },
-  rsvpTxt: { fontSize: 13, fontWeight: '700', color: colors.textGray },
-  empty: { textAlign: 'center', color: colors.textGray, fontSize: 13, padding: 18 },
-  grpChip: { alignSelf: 'flex-start', backgroundColor: 'rgba(91,97,232,0.1)', borderRadius: 8, paddingVertical: 3, paddingHorizontal: 9, marginBottom: 10 },
-  grpChipTxt: { fontSize: 11, fontWeight: '700', color: colors.accent },
-  roster: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, marginTop: 10 },
-  // detail
-  bigIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: 'rgba(91,97,232,0.12)', alignItems: 'center', justifyContent: 'center' },
-  dTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginTop: 12 },
-  dSub: { fontSize: 13.5, color: colors.textGray, textAlign: 'center', marginTop: 2 },
-  member: { backgroundColor: '#fff', borderRadius: 14, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 7 },
-  memName: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.textDark },
-  tag: { fontSize: 10.5, fontWeight: '700', color: colors.free, backgroundColor: 'rgba(34,197,94,0.14)', paddingVertical: 3, paddingHorizontal: 9, borderRadius: 7, overflow: 'hidden' },
-  tagHost: { color: colors.accent, backgroundColor: 'rgba(91,97,232,0.12)' },
-  action: { borderRadius: 14, padding: 14, alignItems: 'center', marginTop: 10, backgroundColor: '#f0f1f6' },
-  actionTxt: { fontSize: 15, fontWeight: '700', color: colors.textDark },
-  actionAdd: { backgroundColor: 'rgba(91,97,232,0.1)' },
-  actionAddTxt: { fontSize: 15, fontWeight: '700', color: colors.accent },
-  danger: { backgroundColor: '#fff' },
-  dangerTxt: { fontSize: 15, fontWeight: '700', color: '#ff3b30' },
-  actChip: { width: 56, height: 54, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', ...shadow.card },
-  actChipSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
-  durChip: { flex: 1, backgroundColor: '#fff', borderRadius: 13, paddingVertical: 11, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
-  durChipSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
-  durChipTxt: { fontSize: 13.5, fontWeight: '600', color: colors.textDark },
-  input: { backgroundColor: '#fff', borderRadius: 14, padding: 14, fontSize: 15, color: colors.textDark },
-  toast: { position: 'absolute', bottom: 24, alignSelf: 'center', backgroundColor: colors.textDark, paddingVertical: 11, paddingHorizontal: 18, borderRadius: 14, maxWidth: '85%' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
+  pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
+  content: { paddingTop: 6, paddingHorizontal: 22 },
+  sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 18, marginBottom: 10, marginHorizontal: 4 },
+  empty: { textAlign: 'center', fontSize: 13.5, color: colors.textGray, padding: 22, lineHeight: 21 },
+
+  suggChip: { width: 86, backgroundColor: '#fff', borderRadius: 18, paddingTop: 13, paddingBottom: 11, paddingHorizontal: 8, alignItems: 'center', rowGap: 7, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  suggAv: { position: 'relative' },
+  suggAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  suggAvatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  suggAdd: { position: 'absolute', top: -3, right: -3, width: 21, height: 21, borderRadius: 10.5, backgroundColor: colors.accent, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  suggAddOn: { backgroundColor: colors.free },
+  suggAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700', lineHeight: 15 },
+  suggNm: { fontSize: 12, fontWeight: '600', color: colors.textDark, textAlign: 'center' },
+  suggSub: { fontSize: 10, color: colors.textGray, marginTop: -3 },
+
+  upCard: { backgroundColor: '#fff', borderRadius: 22, padding: 16, marginBottom: 12, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  upMine: { borderWidth: 1.5, borderColor: 'rgba(34,197,94,0.35)' },
+  upTop: { flexDirection: 'row', alignItems: 'center', columnGap: 13 },
+  upIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  upHead: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 10 },
+  upTextcol: { flex: 1, minWidth: 0 },
+  upName: { fontSize: 16.5, fontWeight: '700', color: colors.textDark },
+  upWhen: { fontSize: 13, fontWeight: '600', color: colors.accent, marginTop: 2 },
+  upLoc: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
+  badge: { flexDirection: 'row', alignItems: 'center', columnGap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, marginTop: 1 },
+  badgeDot: { fontSize: 13 },
+  badgeTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.1 },
+  upBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, marginTop: 13 },
+  upFace: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#fff' },
+  upFaceTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  upFaceMore: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#e6e8f2', alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#fff' },
+  upFaceMoreTxt: { color: colors.textGray, fontSize: 11, fontWeight: '800' },
+  readout: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(91,97,232,0.07)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
+
+  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2, padding: 16 },
+  toast: { position: 'absolute', left: '50%', backgroundColor: colors.textDark, paddingVertical: 11, paddingHorizontal: 18, borderRadius: 14, maxWidth: '80%', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 30, shadowOffset: { width: 0, height: 10 } },
   toastTxt: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
+
+  evModal: { ...StyleSheet.absoluteFillObject, backgroundColor: '#fff' },
+  evTop: { paddingTop: 8, paddingHorizontal: 22, paddingBottom: 4 },
+  evBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#f4f5fa', alignItems: 'center', justifyContent: 'center' },
+  evScroll: { paddingTop: 8, paddingHorizontal: 22, paddingBottom: 30 },
+  evIconLg: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  evTitle: { fontSize: 27, fontWeight: '800', color: colors.textDark, letterSpacing: -0.6, lineHeight: 30 },
+  evWhen: { fontSize: 15, fontWeight: '700', color: colors.accent, marginTop: 7 },
+  evLoc: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginTop: 4 },
+  evLocTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray, textDecorationLine: 'underline' },
+  statuspill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 6, paddingVertical: 5, paddingLeft: 9, paddingRight: 11, borderRadius: 9, marginTop: 13 },
+  statusDot: { fontSize: 13 },
+  statusTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.2 },
+  myrsvpLabel: { fontSize: 11.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 14, marginBottom: 8, marginHorizontal: 2 },
+  myrsvp: { flexDirection: 'row', backgroundColor: '#f0f1f6', borderRadius: 13, padding: 3, columnGap: 3 },
+  myrsvpBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
+  myrsvpActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  evTabs: { flexDirection: 'row', backgroundColor: '#e6e8f5', borderRadius: 14, padding: 3, columnGap: 3, marginTop: 22, marginBottom: 14 },
+  evTab: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
+  evTabActive: { backgroundColor: '#fff', shadowColor: '#5b61e8', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  evTabTxt: { fontSize: 13, fontWeight: '700', color: colors.textGray },
+  evTabCt: { fontWeight: '800', opacity: 0.6 },
+  evRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eef0f7', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 13, marginBottom: 9 },
+  evRowYou: { borderColor: 'rgba(91,97,232,0.35)', backgroundColor: 'rgba(91,97,232,0.04)' },
+  evAvatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  evAvatarTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  evRowN: { fontSize: 15, fontWeight: '600', color: colors.textDark },
+  evCirclePill: { alignSelf: 'flex-start', fontSize: 10.5, fontWeight: '700', color: colors.textGray, backgroundColor: '#f0f1f6', paddingVertical: 3, paddingHorizontal: 9, borderRadius: 8, marginTop: 3, overflow: 'hidden' },
+  evRowEmpty: { textAlign: 'center', fontSize: 13.5, color: colors.textGray, padding: 26 },
+  evHost: { marginTop: 26, borderTopWidth: 1, borderTopColor: '#eef0f7', paddingTop: 22 },
+  evHostLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginBottom: 10 },
+  evNudge: { backgroundColor: 'rgba(91,97,232,0.1)', borderRadius: 15, padding: 14, alignItems: 'center' },
+  evNudgeDone: { backgroundColor: colors.free },
+  evNudgeTxt: { color: colors.accent, fontSize: 15, fontWeight: '800' },
+  evPin: { minHeight: 84, borderWidth: 1.5, borderColor: '#e7e9f3', backgroundColor: '#fbfbfe', borderRadius: 15, paddingVertical: 13, paddingHorizontal: 15, fontSize: 14.5, lineHeight: 20, color: colors.textDark },
+  evPinSave: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: colors.accent, borderRadius: 13, paddingVertical: 11, paddingHorizontal: 20 },
+  evPinSaveTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  evDelete: { marginTop: 22, backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'rgba(255,59,48,0.25)', borderRadius: 15, padding: 14, alignItems: 'center' },
+  evDeleteTxt: { color: '#ff3b30', fontSize: 15, fontWeight: '700' },
+
+  paTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginBottom: 10 },
+  paGroup: { marginBottom: 16 },
+  paLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginBottom: 9, marginHorizontal: 2 },
+  paActs: { flexDirection: 'row', columnGap: 8 },
+  paEmoji: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  paEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
+  paCustom: { borderStyle: 'dashed', borderColor: colors.offline },
+  paSugg: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginVertical: 11, paddingVertical: 13, paddingHorizontal: 15, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(91,97,232,0.28)', backgroundColor: 'rgba(124,131,240,0.14)' },
+  paSuggT1: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5, color: colors.accent },
+  paSuggT2: { fontSize: 14.5, fontWeight: '700', color: colors.textDark, marginTop: 1 },
+  paDuo: { flexDirection: 'row', columnGap: 10 },
+  paField: { flex: 1, minWidth: 0 },
+  paInput: { backgroundColor: '#fff', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 15, fontSize: 15, color: colors.textDark, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  paChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  paPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e7e9f3', borderRadius: 11, paddingVertical: 7, paddingHorizontal: 11 },
+  paPillNear: { borderColor: 'rgba(34,197,94,0.45)' },
+  paPillOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  paPillTxt: { fontSize: 12.5, fontWeight: '700', color: colors.textDark },
+  paAllBtn: { marginTop: 13, backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.accent, borderRadius: 14, padding: 15, alignItems: 'center' },
+  paAllBtnTxt: { color: colors.accent, fontSize: 15, fontWeight: '800' },
+  paAuto: { marginTop: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 8, backgroundColor: 'rgba(91,97,232,0.07)', borderWidth: 1.5, borderColor: 'rgba(91,97,232,0.28)', borderRadius: 13, padding: 12 },
+  paAutoTxt: { color: colors.accent, fontSize: 14, fontWeight: '700' },
+  paCreate: { marginTop: 4, backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.32, shadowRadius: 24, shadowOffset: { width: 0, height: 10 } },
+  paCreateTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+
+  sortRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 2, marginBottom: 10, zIndex: 30 },
+  sortLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray },
+  sortChip: { flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(91,97,232,0.09)', paddingVertical: 6, paddingHorizontal: 11, borderRadius: 11 },
+  sortChipTxt: { fontSize: 12.5, fontWeight: '700', color: colors.accent },
+  sortTri: { fontSize: 9, color: colors.accent },
+  sortMenu: { position: 'absolute', top: 36, right: 0, backgroundColor: '#fff', borderRadius: 14, padding: 6, minWidth: 158, shadowColor: '#5b61e8', shadowOpacity: 0.2, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, zIndex: 40 },
+  sortOpt: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 12, borderRadius: 9 },
+  sortOptSel: { backgroundColor: 'rgba(91,97,232,0.09)' },
+  sortOptTxt: { fontSize: 13.5, fontWeight: '600', color: colors.textDark },
+  frow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eef0f7', borderRadius: 14, padding: 9, marginBottom: 8 },
+  frowAvatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  frowAvatarTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  frowN: { fontSize: 14.5, fontWeight: '600', color: colors.textDark },
+  frowS: { fontSize: 12, color: colors.textGray, marginTop: 1 },
+  frowDist: { color: colors.textGray, fontWeight: '500' },
+  frowAdd: { backgroundColor: colors.accent, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 14 },
+  frowAddOn: { backgroundColor: '#e9ecf5' },
+  frowAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
 });

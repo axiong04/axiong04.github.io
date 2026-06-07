@@ -1,0 +1,76 @@
+import { ReactNode, useEffect, useState } from 'react';
+import { LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { colors } from '@/theme/tokens';
+import { SHEET, EASE, D } from '@/theme/easings';
+
+type Variant = 'base' | 'chooser';
+type Props = {
+  visible: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  variant?: Variant;
+  scroll?: boolean;
+};
+
+/* Bottom sheet that reproduces the prototype EXACTLY:
+   panel translateY(110%→0) over its own duration + bezier(0.32,0.72,0,1);
+   scrim opacity 0→1 over a SEPARATE (shorter) duration. Rendered in a Modal so it
+   covers the bottom tab bar, with animationType="none" (we drive the motion). */
+export function AnimatedSheet({ visible, onClose, children, variant = 'base', scroll = true }: Props) {
+  const cfg = variant === 'chooser'
+    ? { bg: '#fff', topRadius: 28, sheetDur: D.sheetChooser, scrim: 'rgba(20,18,40,0.4)', scrimDur: D.backdropChooser, padBottom: 22, padTop: 4, maxH: '90%' as const }
+    : { bg: colors.appBg, topRadius: 32, sheetDur: D.sheetBase, scrim: 'rgba(20,18,40,0.42)', scrimDur: D.scrimBase, padBottom: 30, padTop: 8, maxH: '90%' as const };
+
+  const [mounted, setMounted] = useState(visible);
+  const p = useSharedValue(0);       // panel progress 0→1
+  const sp = useSharedValue(0);      // scrim progress 0→1
+  const h = useSharedValue(900);     // measured panel height (110% offset)
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      sp.value = withTiming(1, { duration: cfg.scrimDur, easing: EASE });
+      p.value = withTiming(1, { duration: cfg.sheetDur, easing: SHEET });
+    } else if (mounted) {
+      sp.value = withTiming(0, { duration: cfg.scrimDur, easing: EASE });
+      p.value = withTiming(0, { duration: cfg.sheetDur, easing: SHEET }, (fin) => {
+        if (fin) runOnJS(setMounted)(false);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: sp.value }));
+  const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * h.value * 1.1 }] }));
+
+  const onLayout = (e: LayoutChangeEvent) => { h.value = e.nativeEvent.layout.height; };
+
+  if (!mounted) return null;
+  const Body = scroll ? ScrollView : View;
+
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <AnimatedPressable style={[st.scrim, { backgroundColor: cfg.scrim }, scrimStyle]} onPress={onClose} />
+      <Animated.View
+        onLayout={onLayout}
+        style={[
+          st.panel,
+          { backgroundColor: cfg.bg, borderTopLeftRadius: cfg.topRadius, borderTopRightRadius: cfg.topRadius, paddingTop: cfg.padTop, paddingBottom: cfg.padBottom, maxHeight: cfg.maxH },
+          panelStyle,
+        ]}
+      >
+        <View style={st.handle} />
+        <Body {...(scroll ? { showsVerticalScrollIndicator: false } : {})}>{children}</Body>
+      </Animated.View>
+    </Modal>
+  );
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+const st = StyleSheet.create({
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  panel: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 22, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 50, shadowOffset: { width: 0, height: -20 }, elevation: 24 },
+  handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#d3d6e6', alignSelf: 'center', marginTop: 8, marginBottom: 16 },
+});

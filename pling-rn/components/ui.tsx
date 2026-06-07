@@ -1,10 +1,12 @@
 import { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '@/theme/tokens';
 
 /* ---------- Avatar ---------- */
-export function Avatar({ initials, size = 44 }: { initials: string; size?: number }) {
+/* `uri` (e.g. a picked profile photo) overrides the gradient+initials placeholder. */
+export function Avatar({ initials, size = 44, uri }: { initials: string; size?: number; uri?: string | null }) {
+  if (uri) return <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return (
     <LinearGradient colors={colors.heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
       style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>
@@ -20,7 +22,7 @@ export function Dot({ status, size = 13 }: { status: string; size?: number }) {
 }
 
 /* ---------- Section label ---------- */
-export function SectionLabel({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+export function SectionLabel({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   return <Text style={[s.section, style]}>{children}</Text>;
 }
 

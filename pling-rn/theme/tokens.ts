@@ -12,6 +12,11 @@ export const colors = {
   offline: '#c2c6d6',
   textDark: '#1d1f2b',
   textGray: '#9094a6',
+  // status accents (RSVP / availability readouts)
+  mutedOrange: '#c98a00', // "maybe"
+  mutedRed: '#d9534f',    // "can't"
+  greenGlow: 'rgba(34,197,94,0.45)',
+  purpleBorder: '#DCD6F7', // light-purple outline (Custom button etc.)
   // gradients
   heroGradient: ['#7c83f0', '#6a6fe8'] as const,
   heroGradientFree: ['#43c96f', '#2faf5c'] as const,

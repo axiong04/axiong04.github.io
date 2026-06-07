@@ -11,7 +11,7 @@
        coordination tab. Order: Home · Groups · Plans · Friends. */
     const ITEMS = [
         { key: 'home',    href: 'index.html',   label: 'Home' },
-        { key: 'groups',  href: 'groups.html',  label: 'Groups' },
+        { key: 'groups',  href: 'groups.html',  label: 'Circles' },
         { key: 'plans',   href: 'plans.html',   label: 'Plans' },
         { key: 'friends', href: 'friends.html', label: 'Friends' },
     ];
