@@ -153,17 +153,6 @@
         }
         .seg-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
 
-        /* recent activity rows */
-        .act-row {
-            display: flex; align-items: center; gap: 13px;
-            background: var(--card-white); border-radius: 18px; padding: 13px 15px; margin-bottom: 12px;
-            box-shadow: 0 4px 16px rgba(91,97,232,0.06);
-        }
-        .act-emoji { width: 42px; height: 42px; border-radius: 50%; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
-        .act-info { flex: 1; min-width: 0; }
-        .act-text { font-size: 14px; color: var(--text-dark); line-height: 1.35; }
-        .act-text b { font-weight: 700; }
-        .act-time { font-size: 12px; color: var(--text-gray); margin-top: 2px; }
 
         .feed-list { animation: fadeUp 0.28s ease both; }
         @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -283,6 +272,34 @@
         .cal-txt .t { font-size: 15px; font-weight: 600; color: var(--text-dark); }
         .cal-txt .s { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
         .set-label { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 22px 2px 10px; }
+
+        /* multi-category settings: sliding views */
+        .set-view { display: none; }
+        .set-view.active { display: block; animation: setSlideIn 0.28s cubic-bezier(0.32,0.72,0,1); }
+        @keyframes setSlideIn { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+        .set-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+        .set-head .set-title { margin: 0; text-align: left; flex: 1; }
+        .set-back { width: 38px; height: 38px; border-radius: 12px; background: #f4f5fa; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: transform 0.15s, background 0.2s; }
+        .set-back:active { transform: scale(0.9); background: #e9ebf5; }
+        .set-back svg { width: 20px; height: 20px; }
+        .set-menu { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+        .set-menurow { display: flex; align-items: center; gap: 14px; background: var(--card-white); border-radius: 16px; padding: 15px 16px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); cursor: pointer; transition: transform 0.15s; }
+        .set-menurow:active { transform: scale(0.99); }
+        .set-mi { width: 42px; height: 42px; border-radius: 12px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+        .set-mt { flex: 1; min-width: 0; }
+        .set-mt .a { font-size: 15.5px; font-weight: 700; color: var(--text-dark); }
+        .set-mt .b { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .set-mchev { color: var(--text-gray); font-size: 20px; flex-shrink: 0; }
+        .cal-banner .val { font-size: 13px; font-weight: 600; color: var(--text-gray); flex-shrink: 0; }
+        .set-signout { width: 100%; margin-top: 16px; background: #fff; color: #ff3b30; border: none; border-radius: 16px; padding: 15px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 3px 12px rgba(255,59,48,0.1); transition: transform 0.15s; }
+        .set-signout:active { transform: scale(0.98); }
+        /* Account profile picture */
+        .acct-head { display: flex; flex-direction: column; align-items: center; margin: 8px 0 4px; }
+        .acct-avatar { position: relative; width: 88px; height: 88px; border-radius: 50%; background: linear-gradient(140deg, var(--grad-start), var(--grad-end)); background-size: cover; background-position: center; color: #fff; font-size: 30px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 26px rgba(106,111,232,0.4); }
+        .acct-cam { position: absolute; bottom: -2px; right: -2px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); border: 3px solid var(--app-bg); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .acct-cam svg { width: 15px; height: 15px; }
+        .acct-change { margin-top: 11px; background: none; border: none; color: var(--accent); font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .acct-change:active { opacity: 0.6; }
 
         .routine { background: var(--card-white); border-radius: 20px; padding: 16px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06); cursor: pointer; transition: transform 0.15s; }
         .routine:active { transform: scale(0.99); }
@@ -404,20 +421,12 @@
                 <div class="segmented" id="seg" style="width:100%">
                     <button class="seg-btn active" data-seg="friends" onclick="setSeg('friends')" style="flex:1">Friends</button>
                     <button class="seg-btn" data-seg="invites" onclick="setSeg('invites')" style="flex:1">Invites</button>
-                    <button class="seg-btn" data-seg="recent" onclick="setSeg('recent')" style="flex:1">Recent</button>
                 </div>
             </div>
 
             <div id="invitesList" class="feed-list" style="display:none"></div>
 
             <div id="friendList" class="feed-list">
-                <div class="counter-card">
-                    <div class="counter-left">
-                        <div class="big">3 friends free</div>
-                        <div class="sub">right now · good time to link up</div>
-                    </div>
-                    <div class="counter-faces"><div class="avatar">HY</div><div class="avatar">NL</div><div class="avatar">SC</div></div>
-                </div>
                 <div class="sort-row" style="margin:2px 2px 12px">
                     <span class="section-label" style="margin:0">FRIENDS</span>
                     <div class="sort-chip" id="homeSortChip" onclick="toggleSort('home', event)">
@@ -428,6 +437,13 @@
                             <div class="sort-opt" onclick="pickSort('home','time',this)">Time free <span class="tick">✓</span></div>
                         </div>
                     </div>
+                </div>
+                <div class="counter-card">
+                    <div class="counter-left">
+                        <div class="big">3 friends free</div>
+                        <div class="sub">right now · good time to link up</div>
+                    </div>
+                    <div class="counter-faces"><div class="avatar">HY</div><div class="avatar">NL</div><div class="avatar">SC</div></div>
                 </div>
                 <div class="friend anim" data-dist="0.3" data-free="30" data-rec="1" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
                     <div class="f-dot free"></div>
@@ -457,33 +473,6 @@
                 <div class="friend anim" data-dist="2.1" data-free="9999" data-rec="6" style="animation-delay:0.36s" onclick="openProfile('Tara Whitfield')">
                     <div class="f-dot offline"></div>
                     <div class="f-info"><div class="f-name">Tara Whitfield</div><div class="f-loc">Offline · <span class="dist">2.1 mi</span></div></div>
-                </div>
-            </div>
-
-            <div id="recentList" class="feed-list" style="display:none">
-                <div class="act-row">
-                    <div class="act-emoji">🟢</div>
-                    <div class="act-info"><div class="act-text"><b>Ansh Gupta</b> is free now</div><div class="act-time">1 hr ago</div></div>
-                </div>
-                <div class="act-row">
-                    <div class="act-emoji">☕</div>
-                    <div class="act-info"><div class="act-text"><b>Shashank Chanomulu</b> wants to grab coffee</div><div class="act-time">8 min ago</div></div>
-                </div>
-                <div class="act-row">
-                    <div class="act-emoji">🏀</div>
-                    <div class="act-info"><div class="act-text"><b>Nik Lako</b> started a pickup game at RPAC</div><div class="act-time">15 min ago</div></div>
-                </div>
-                <div class="act-row">
-                    <div class="act-emoji">👤</div>
-                    <div class="act-info"><div class="act-text"><b>Colin Ma</b> joined Pling from your contacts</div><div class="act-time">Yesterday</div></div>
-                </div>
-                <div class="act-row">
-                    <div class="act-emoji">📚</div>
-                    <div class="act-info"><div class="act-text"><b>Jeffery Epstein</b> nudged you for the study block</div><div class="act-time">Yesterday</div></div>
-                </div>
-                <div class="act-row">
-                    <div class="act-emoji">⏰</div>
-                    <div class="act-info"><div class="act-text"><b>Helen Yan</b>'s free time ended</div><div class="act-time">Yesterday</div></div>
                 </div>
             </div>
 
@@ -613,21 +602,54 @@
         <div class="sheet-scrim" id="setScrim" onclick="closeSettings()"></div>
         <div class="sheet" id="setSheet">
             <div class="sheet-handle"></div>
-            <div class="set-title">Settings</div>
-            <div class="set-sub">Auto-availability from your schedule</div>
-
-            <div class="cal-banner">
-                <div class="cal-icon">📅</div>
-                <div class="cal-txt">
-                    <div class="t">Calendar synced</div>
-                    <div class="s">Auto-sets you busy during classes</div>
+            <!-- MAIN: category menu -->
+            <div class="set-view active" id="setMain">
+                <div class="set-title">Settings</div>
+                <div class="set-menu">
+                    <div class="set-menurow" onclick="setShowView('setAccount')">
+                        <div class="set-mi">👤</div>
+                        <div class="set-mt"><div class="a">Account</div><div class="b">Profile, phone number, sign out</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                    <div class="set-menurow" onclick="setShowView('setSchedule')">
+                        <div class="set-mi">📅</div>
+                        <div class="set-mt"><div class="a">Schedule &amp; Availability</div><div class="b">Calendar sync, recurring routines</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                    <div class="set-menurow" onclick="setShowView('setNotif')">
+                        <div class="set-mi">🔔</div>
+                        <div class="set-mt"><div class="a">Notifications</div><div class="b">Pings, nudges, sounds</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                    <div class="set-menurow" onclick="setShowView('setPrivacy')">
+                        <div class="set-mi">🔒</div>
+                        <div class="set-mt"><div class="a">Privacy</div><div class="b">Location, who can see you</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
                 </div>
-                <div class="toggle on" onclick="this.classList.toggle('on')"></div>
             </div>
 
-            <div class="set-label">RECURRING ROUTINES</div>
+            <!-- SCHEDULE & AVAILABILITY sub-view -->
+            <div class="set-view" id="setSchedule">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Schedule &amp; Availability</div>
+                </div>
 
-            <div id="routineList">
+                <div class="cal-banner" style="margin-top:12px">
+                    <div class="cal-icon">📅</div>
+                    <div class="cal-txt">
+                        <div class="t">Calendar synced</div>
+                        <div class="s">Auto-sets you busy during classes</div>
+                    </div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+
+                <div class="set-label">RECURRING ROUTINES</div>
+
+                <div id="routineList">
                 <div class="routine"
                      data-emoji="🏋️" data-name="Morning gym" data-start="07:00" data-end="08:00" data-days="0,2,4" data-friends="NL,AG"
                      onclick="openEditRoutine(this)">
@@ -689,8 +711,95 @@
                 </div>
             </div>
 
-            <button class="add-routine" id="addRoutineBtn" onclick="openRoutine()">+ New routine</button>
-            <div style="height:8px"></div>
+                <button class="add-routine" id="addRoutineBtn" onclick="openRoutine()">+ New routine</button>
+                <div style="height:8px"></div>
+            </div>
+
+            <!-- ACCOUNT sub-view -->
+            <div class="set-view" id="setAccount">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Account</div>
+                </div>
+                <div class="acct-head">
+                    <div class="acct-avatar" id="acctAvatar">
+                        <span id="acctInitials">ME</span>
+                        <label class="acct-cam" for="acctPhoto" aria-label="Change photo">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        </label>
+                    </div>
+                    <input type="file" id="acctPhoto" accept="image/*" style="display:none" onchange="changePhoto(this)" />
+                    <button class="acct-change" onclick="document.getElementById('acctPhoto').click()">Change photo</button>
+                </div>
+                <div class="cal-banner" style="margin-top:8px; cursor:pointer" onclick="editName()">
+                    <div class="cal-icon">👤</div>
+                    <div class="cal-txt"><div class="t">Display name</div><div class="s">Tap to edit · how friends see you</div></div>
+                    <span class="val" id="acctName">You</span>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">📱</div>
+                    <div class="cal-txt"><div class="t">Phone number</div><div class="s">Used to find your contacts</div></div>
+                    <span class="val">+1 (614) 555-0142</span>
+                </div>
+                <button class="set-signout" onclick="alert('Sign out — wired later')">Sign out</button>
+            </div>
+
+            <!-- NOTIFICATIONS sub-view -->
+            <div class="set-view" id="setNotif">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Notifications</div>
+                </div>
+                <div class="cal-banner" style="margin-top:12px">
+                    <div class="cal-icon">⚡</div>
+                    <div class="cal-txt"><div class="t">Plings</div><div class="s">When a friend pings you</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">👋</div>
+                    <div class="cal-txt"><div class="t">Nudges</div><div class="s">Friends nudging you to hang</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">🔊</div>
+                    <div class="cal-txt"><div class="t">Sounds</div><div class="s">Play a sound on alerts</div></div>
+                    <div class="toggle" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">🌙</div>
+                    <div class="cal-txt"><div class="t">Quiet hours</div><div class="s">Mute 11pm – 8am</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+            </div>
+
+            <!-- PRIVACY sub-view -->
+            <div class="set-view" id="setPrivacy">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Privacy</div>
+                </div>
+                <div class="cal-banner" style="margin-top:12px">
+                    <div class="cal-icon">📍</div>
+                    <div class="cal-txt"><div class="t">Share location</div><div class="s">Off by default · per-friend</div></div>
+                    <div class="toggle" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">🟢</div>
+                    <div class="cal-txt"><div class="t">Show me as active</div><div class="s">Let friends see you're online</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">👁️</div>
+                    <div class="cal-txt"><div class="t">Read receipts</div><div class="s">Show when you've seen a ping</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+            </div>
         </div>
 
         <!-- Routine editor sheet -->
@@ -941,10 +1050,10 @@
         closeDur();
     }
 
-    /* ---- segmented feed: Friends / Invites / Recent ---- */
+    /* ---- segmented feed: Friends / Invites ---- */
     function setSeg(seg) {
         document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
-        const views = { friends: 'friendList', invites: 'invitesList', recent: 'recentList' };
+        const views = { friends: 'friendList', invites: 'invitesList' };
         Object.entries(views).forEach(([k, id]) => {
             const el = document.getElementById(id);
             if (el) el.style.display = k === seg ? '' : 'none';
@@ -1151,6 +1260,29 @@
     function openSettings() {
         document.getElementById('setScrim').classList.add('open');
         document.getElementById('setSheet').classList.add('open');
+        setShowView('setMain');
+    }
+    /* Account: change profile photo + edit name */
+    function changePhoto(input) {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        const av = document.getElementById('acctAvatar');
+        av.style.backgroundImage = `url(${URL.createObjectURL(f)})`;
+        document.getElementById('acctInitials').style.display = 'none';
+        flash('Profile photo updated 📸');
+    }
+    function editName() {
+        const cur = document.getElementById('acctName').textContent;
+        const v = (prompt('Your display name:', cur) || '').trim();
+        if (!v) return;
+        document.getElementById('acctName').textContent = v;
+        document.getElementById('acctInitials').textContent =
+            v.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+        flash('Name updated');
+    }
+    function setShowView(id) {
+        document.querySelectorAll('#setSheet .set-view').forEach(v => v.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
         document.getElementById('setSheet').scrollTop = 0;
     }
     function closeSettings() {
