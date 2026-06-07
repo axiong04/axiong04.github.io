@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pling</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=11">
     <style>
         /* Home-only: hero status card + slide control */
         .hero {
@@ -152,6 +152,9 @@
             transition: color 0.2s, background 0.2s, box-shadow 0.2s;
         }
         .seg-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
+        /* "See all" footer under the capped quick-friends list */
+        .see-all { display: block; text-align: center; padding: 14px; margin: 2px 2px 0; color: var(--accent); font-weight: 700; font-size: 13.5px; text-decoration: none; letter-spacing: 0.1px; transition: opacity 0.15s; }
+        .see-all:active { opacity: 0.55; }
 
 
         .feed-list { animation: fadeUp 0.28s ease both; }
@@ -169,8 +172,10 @@
         .suggest-btn { background: var(--accent); color: #fff; border: none; border-radius: 20px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap; box-shadow: 0 4px 12px rgba(91,97,232,0.28); transition: transform 0.15s; }
         .suggest-btn:active { transform: scale(0.95); }
         /* floating action button — hovers above the bottom nav */
-        .start-hangout { position: absolute; bottom: 100px; left: 22px; right: 22px; background: var(--accent); color: #fff; border: none; border-radius: 18px; padding: 16px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 12px 30px rgba(91,97,232,0.5); z-index: 20; transition: transform 0.15s; }
-        .start-hangout:active { transform: scale(0.98); }
+        /* Hidden while Busy; bounces up from below the screen and settles when Available. */
+        .start-hangout { position: absolute; bottom: 100px; left: 22px; right: 22px; background: var(--accent); color: #fff; border: none; border-radius: 18px; padding: 16px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 12px 30px rgba(91,97,232,0.5); z-index: 20; transform: translateY(220px); opacity: 0; pointer-events: none; transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease; }
+        .start-hangout.show { transform: translateY(0); opacity: 1; pointer-events: auto; }
+        .start-hangout.show:active { transform: translateY(0) scale(0.97); transition: transform 0.12s; }
 
         .inv-card { background: var(--card-white); border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); }
         .inv-top { display: flex; align-items: center; gap: 12px; }
@@ -443,37 +448,38 @@
                         <div class="big">3 friends free</div>
                         <div class="sub">right now · good time to link up</div>
                     </div>
-                    <div class="counter-faces"><div class="avatar">HY</div><div class="avatar">NL</div><div class="avatar">SC</div></div>
+                    <div class="counter-faces"><div class="avatar">EC</div><div class="avatar">JM</div><div class="avatar">AT</div></div>
                 </div>
-                <div class="friend anim" data-dist="0.3" data-free="30" data-rec="1" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
+                <div class="friend anim" data-dist="0.3" data-free="30" data-rec="1" style="animation-delay:0.16s" onclick="openProfile('Emily Carter')">
                     <div class="f-dot free"></div>
-                    <div class="f-info"><div class="f-name">Helen Yan</div><div class="f-loc">Thompson Library · <span class="dist">0.3 mi</span></div></div>
+                    <div class="f-info"><div class="f-name">Emily Carter<span class="fav-star">★</span></div><div class="f-loc">Thompson Library · <span class="dist">0.3 mi</span></div></div>
                     <div class="f-timer">free 30m</div>
                 </div>
-                <div class="friend anim" data-dist="0.8" data-free="60" data-rec="2" style="animation-delay:0.20s" onclick="openProfile('Nik Lako')">
+                <div class="friend anim" data-dist="0.8" data-free="60" data-rec="2" style="animation-delay:0.20s" onclick="openProfile('Jacob Miller')">
                     <div class="f-dot free"></div>
-                    <div class="f-info"><div class="f-name">Nik Lako</div><div class="f-loc">RPAC Gym · <span class="dist">0.8 mi</span></div></div>
+                    <div class="f-info"><div class="f-name">Jacob Miller</div><div class="f-loc">RPAC Gym · <span class="dist">0.8 mi</span></div></div>
                     <div class="f-timer">free 1h</div>
                 </div>
-                <div class="friend anim" data-dist="1.2" data-free="9999" data-rec="4" style="animation-delay:0.24s" onclick="openProfile('Ansh Gupta')">
+                <div class="friend anim" data-dist="1.2" data-free="9999" data-rec="4" style="animation-delay:0.24s" onclick="openProfile('Michael Brooks')">
                     <div class="f-dot busy"></div>
-                    <div class="f-info"><div class="f-name">Ansh Gupta</div><div class="f-loc">Class until 3:30 · <span class="dist">1.2 mi</span></div></div>
+                    <div class="f-info"><div class="f-name">Michael Brooks</div><div class="f-loc">Class until 3:30 · <span class="dist">1.2 mi</span></div></div>
                     <div class="f-timer away">away</div>
                 </div>
-                <div class="friend anim" data-dist="6800" data-free="15" data-rec="3" style="animation-delay:0.28s" onclick="openProfile('Shashank Chanomulu')">
+                <div class="friend anim" data-dist="0.4" data-free="15" data-rec="3" style="animation-delay:0.28s" onclick="openProfile('Ashley Turner')">
                     <div class="f-dot free"></div>
-                    <div class="f-info"><div class="f-name">Shashank Chanomulu</div><div class="f-loc">Hunza Valley, Pakistan · <span class="dist">6800 mi</span></div></div>
+                    <div class="f-info"><div class="f-name">Ashley Turner<span class="fav-star">★</span></div><div class="f-loc">Caffe Apropos · <span class="dist">0.4 mi</span></div></div>
                     <div class="f-timer">free 15m</div>
                 </div>
-                <div class="friend anim" data-dist="0.6" data-free="9999" data-rec="5" style="animation-delay:0.32s" onclick="openProfile('J.E.')">
+                <div class="friend anim" data-dist="0.6" data-free="9999" data-rec="5" style="animation-delay:0.32s" onclick="openProfile('Daniel Foster')">
                     <div class="f-dot busy"></div>
-                    <div class="f-info"><div class="f-name">Jeffery Epstein</div><div class="f-loc">Studying · Hagerty · <span class="dist">0.6 mi</span></div></div>
+                    <div class="f-info"><div class="f-name">Daniel Foster</div><div class="f-loc">Studying · Hagerty · <span class="dist">0.6 mi</span></div></div>
                     <div class="f-timer away">away</div>
                 </div>
-                <div class="friend anim" data-dist="2.1" data-free="9999" data-rec="6" style="animation-delay:0.36s" onclick="openProfile('Tara Whitfield')">
+                <div class="friend anim" data-dist="2.1" data-free="9999" data-rec="6" style="animation-delay:0.36s" onclick="openProfile('Sarah Bennett')">
                     <div class="f-dot offline"></div>
-                    <div class="f-info"><div class="f-name">Tara Whitfield</div><div class="f-loc">Offline · <span class="dist">2.1 mi</span></div></div>
+                    <div class="f-info"><div class="f-name">Sarah Bennett</div><div class="f-loc">Offline · <span class="dist">2.1 mi</span></div></div>
                 </div>
+                <a class="see-all" id="seeAllFriends" href="friends.html">See all friends →</a>
             </div>
 
             <div class="bottom-pad" style="height:150px"></div>
@@ -537,9 +543,9 @@
                 </div>
                 <div class="ch-label">WHO'S COMING?</div>
                 <div class="pa-chips">
-                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Colin M.</button>
-                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tara W.</button>
-                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Priya N.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tyler H.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Sarah B.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Ethan W.</button>
                     <button class="pa-pill" onclick="this.classList.toggle('on')">Lifting Monkeys</button>
                     <button class="pa-pill" onclick="this.classList.toggle('on')">Study Crew</button>
                 </div>
@@ -558,15 +564,15 @@
                         </div>
                     </div>
                     <div id="chFriendList">
-                        <div class="pa-frow" data-name="Helen Yan" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">HY</div><div class="who"><div class="n">Helen Yan</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Nik Lako" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">NL</div><div class="who"><div class="n">Nik Lako</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Ansh Gupta" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">AG</div><div class="who"><div class="n">Ansh Gupta</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Shashank Chanomulu" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">SC</div><div class="who"><div class="n">Shashank Chanomulu</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Jeffery Epstein" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">JE</div><div class="who"><div class="n">Jeffery Epstein</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Tara Whitfield" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">TW</div><div class="who"><div class="n">Tara Whitfield</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Marco Diaz" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">MD</div><div class="who"><div class="n">Marco Diaz</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Priya Nair" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">PN</div><div class="who"><div class="n">Priya Nair</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Colin Ma" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">CM</div><div class="who"><div class="n">Colin Ma</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Emily Carter" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">EC</div><div class="who"><div class="n">Emily Carter</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Jacob Miller" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">JM</div><div class="who"><div class="n">Jacob Miller</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Michael Brooks" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">MB</div><div class="who"><div class="n">Michael Brooks</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ashley Turner" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">AT</div><div class="who"><div class="n">Ashley Turner</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Daniel Foster" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">DF</div><div class="who"><div class="n">Daniel Foster</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Sarah Bennett" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">SB</div><div class="who"><div class="n">Sarah Bennett</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Olivia Parker" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">OP</div><div class="who"><div class="n">Olivia Parker</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ethan Ward" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">EW</div><div class="who"><div class="n">Ethan Ward</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Tyler Hughes" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">TH</div><div class="who"><div class="n">Tyler Hughes</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
                     </div>
                     <div class="pa-nomatch" id="chNoMatch" style="display:none">No friends match</div>
                 </div>
@@ -666,7 +672,7 @@
                             <div class="day on">M</div><div class="day">T</div><div class="day on">W</div>
                             <div class="day">T</div><div class="day on">F</div><div class="day">S</div><div class="day">S</div>
                         </div>
-                        <div class="r-joiners"><div class="avatar">NL</div><div class="avatar">AG</div></div>
+                        <div class="r-joiners"><div class="avatar">JM</div><div class="avatar">MB</div></div>
                     </div>
                 </div>
 
@@ -686,7 +692,7 @@
                             <div class="day">M</div><div class="day on">T</div><div class="day">W</div>
                             <div class="day on">T</div><div class="day">F</div><div class="day">S</div><div class="day on">S</div>
                         </div>
-                        <div class="r-joiners"><div class="avatar">HY</div><div class="avatar">SC</div><div class="avatar">JE</div></div>
+                        <div class="r-joiners"><div class="avatar">EC</div><div class="avatar">AT</div><div class="avatar">DF</div></div>
                     </div>
                 </div>
 
@@ -706,7 +712,7 @@
                             <div class="day">M</div><div class="day">T</div><div class="day">W</div>
                             <div class="day">T</div><div class="day on">F</div><div class="day">S</div><div class="day">S</div>
                         </div>
-                        <div class="r-joiners"><div class="avatar">TW</div><div class="avatar">AG</div></div>
+                        <div class="r-joiners"><div class="avatar">SB</div><div class="avatar">MB</div></div>
                     </div>
                 </div>
             </div>
@@ -855,34 +861,34 @@
             <div class="rt-label">WITH FRIENDS</div>
             <input class="rt-input rt-flist-search" id="rtSearch" placeholder="🔍  Search friends" oninput="filterRtFriends()" />
             <div id="rtFriends">
-                <div class="rt-frow" data-i="HY" data-name="Helen Yan">
-                    <div class="avatar">HY</div>
-                    <div class="nm"><div class="a">Helen Yan</div><div class="b">free 30m</div></div>
+                <div class="rt-frow" data-i="HY" data-name="Emily Carter">
+                    <div class="avatar">EC</div>
+                    <div class="nm"><div class="a">Emily Carter</div><div class="b">free 30m</div></div>
                     <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
                 </div>
-                <div class="rt-frow" data-i="NL" data-name="Nik Lako">
-                    <div class="avatar">NL</div>
-                    <div class="nm"><div class="a">Nik Lako</div><div class="b">free 1h</div></div>
+                <div class="rt-frow" data-i="NL" data-name="Jacob Miller">
+                    <div class="avatar">JM</div>
+                    <div class="nm"><div class="a">Jacob Miller</div><div class="b">free 1h</div></div>
                     <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
                 </div>
-                <div class="rt-frow" data-i="AG" data-name="Ansh Gupta">
-                    <div class="avatar">AG</div>
-                    <div class="nm"><div class="a">Ansh Gupta</div><div class="b muted">in class · until 3:30</div></div>
+                <div class="rt-frow" data-i="AG" data-name="Michael Brooks">
+                    <div class="avatar">MB</div>
+                    <div class="nm"><div class="a">Michael Brooks</div><div class="b muted">in class · until 3:30</div></div>
                     <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
                 </div>
-                <div class="rt-frow" data-i="SC" data-name="Shashank Chanomulu">
-                    <div class="avatar">SC</div>
-                    <div class="nm"><div class="a">Shashank Chanomulu</div><div class="b">free 15m</div></div>
+                <div class="rt-frow" data-i="SC" data-name="Ashley Turner">
+                    <div class="avatar">AT</div>
+                    <div class="nm"><div class="a">Ashley Turner</div><div class="b">free 15m</div></div>
                     <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
                 </div>
-                <div class="rt-frow" data-i="JE" data-name="Jeffery Epstein">
-                    <div class="avatar">JE</div>
-                    <div class="nm"><div class="a">Jeffery Epstein</div><div class="b muted">studying · Hagerty</div></div>
+                <div class="rt-frow" data-i="JE" data-name="Daniel Foster">
+                    <div class="avatar">DF</div>
+                    <div class="nm"><div class="a">Daniel Foster</div><div class="b muted">studying · Hagerty</div></div>
                     <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
                 </div>
-                <div class="rt-frow" data-i="TW" data-name="Tara Whitfield">
-                    <div class="avatar">TW</div>
-                    <div class="nm"><div class="a">Tara Whitfield</div><div class="b muted">offline</div></div>
+                <div class="rt-frow" data-i="TW" data-name="Sarah Bennett">
+                    <div class="avatar">SB</div>
+                    <div class="nm"><div class="a">Sarah Bennett</div><div class="b muted">offline</div></div>
                     <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
                 </div>
             </div>
@@ -918,6 +924,7 @@
     /* bubbles glide to the Available/Busy layout via the .available class;
        JS only fires the soft blur pulse during the move */
     const bubbles = [...document.querySelectorAll('.hero-bubble')];
+    const startBtn = document.querySelector('.start-hangout');
     function pulseBubbles() {
         bubbles.forEach(b => {
             b.classList.remove('moving');
@@ -935,11 +942,13 @@
             statusText.textContent = 'Available';
             setKnob(maxX(), true);
             startTimer();
+            startBtn.classList.add('show');     // bounce the Start-a-hangout button up
         } else {
             hero.classList.remove('available');
             statusText.textContent = 'Busy';
             setKnob(0, true);
             stopTimer();
+            startBtn.classList.remove('show');  // hide it again while Busy
             durTextEl.textContent = durLabel;   // back to the planned label
         }
     }
@@ -1081,11 +1090,11 @@
     /* ---- invites feed (merged from Plans) ---- */
     const RANK = { host: 0, going: 1, maybe: 2, cant: 3, invited: 9 };
     let HANGOUTS = [
-        { id: '1', emoji: '☕', title: 'Coffee run', host: 'Helen', place: 'Berry Café', when: 'now', going: ['HY', 'SC'], you: 'invited' },
-        { id: '2', emoji: '🍜', title: 'Late dinner', host: 'Ansh', place: 'Kenny Rd', when: 'today 8pm', going: ['AG', 'TW'], you: 'invited' },
-        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Nik', place: 'RPAC Gym', when: 'now', going: ['NL', 'JE'], you: 'maybe' },
-        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'now', going: ['JE', 'TW'], you: 'host' },
-        { id: '5', emoji: '🥪', title: 'Union lunch', host: 'Shashank', place: 'The Union', when: 'now', going: ['SC'], you: 'cant' },
+        { id: '1', emoji: '☕', title: 'Coffee run', host: 'Emily', place: 'Berry Café', when: 'now', going: ['EC', 'AT'], you: 'invited' },
+        { id: '2', emoji: '🍜', title: 'Late dinner', host: 'Michael', place: 'Kenny Rd', when: 'today 8pm', going: ['MB', 'SB'], you: 'invited' },
+        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob', place: 'RPAC Gym', when: 'now', going: ['JM', 'DF'], you: 'maybe' },
+        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'now', going: ['DF', 'SB'], you: 'host' },
+        { id: '5', emoji: '🥪', title: 'Union lunch', host: 'Ashley', place: 'The Union', when: 'now', going: ['AT'], you: 'cant' },
     ];
     function flash(msg) {
         const t = document.getElementById('toast');
@@ -1190,10 +1199,26 @@
         if (!list) return;
         const num = (r, a) => parseFloat(r.dataset[a]);
         [...list.querySelectorAll(cfg.sel)]
-            .sort((a, b) => mode === 'dist' ? num(a, 'dist') - num(b, 'dist')
-                          : mode === 'time' ? num(a, 'free') - num(b, 'free')
-                          : num(a, 'rec') - num(b, 'rec'))
+            .sort((a, b) => {
+                // starred friends always pinned on top, then the chosen sort within each group
+                const fa = a.querySelector('.fav-star') ? 0 : 1, fb = b.querySelector('.fav-star') ? 0 : 1;
+                if (fa !== fb) return fa - fb;
+                return mode === 'dist' ? num(a, 'dist') - num(b, 'dist')
+                     : mode === 'time' ? num(a, 'free') - num(b, 'free')
+                     : num(a, 'rec') - num(b, 'rec');
+            })
             .forEach(r => list.appendChild(r));
+        if (scope === 'home') capFriends();
+    }
+    /* Home shows a tight "quick" list — first N friends after sorting, with a See-all link. */
+    const QUICK_LIMIT = 4;
+    function capFriends() {
+        const list = document.getElementById('friendList');
+        if (!list) return;
+        const rows = [...list.querySelectorAll('.friend')];
+        rows.forEach((r, i) => { r.style.display = i < QUICK_LIMIT ? '' : 'none'; });
+        const link = document.getElementById('seeAllFriends');
+        if (link) { link.style.display = rows.length > QUICK_LIMIT ? '' : 'none'; list.appendChild(link); }
     }
     function toggleSort(scope, ev) {
         ev.stopPropagation();
@@ -1442,8 +1467,8 @@
     }
 </script>
 <script src="nav.js"></script>
-<script src="notif.js"></script>
-<script src="profile.js"></script>
+<script src="notif.js?v=11"></script>
+<script src="profile.js?v=11"></script>
 <script>applySort('home','rec');</script>
 </body>
 </html>

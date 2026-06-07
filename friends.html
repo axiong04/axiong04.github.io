@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pling — Friends</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=11">
     <style>
         /* Friends-only styles */
         .add-bar {
@@ -96,46 +96,76 @@
             <div class="section-label anim" style="margin-top:14px; animation-delay:0.08s">REQUESTS</div>
 
             <div class="invite anim" style="animation-delay:0.10s">
-                <div class="avatar">CM</div>
-                <div class="f-info"><div class="f-name">Colin Ma</div><div class="f-loc">From your contacts</div></div>
+                <div class="avatar">TH</div>
+                <div class="f-info"><div class="f-name">Tyler Hughes</div><div class="f-loc">From your contacts</div></div>
                 <div class="invite-btns">
                     <button class="pill-btn decline">✕</button>
                     <button class="pill-btn accept">Add</button>
                 </div>
             </div>
 
-            <div class="section-label anim" style="animation-delay:0.12s">YOUR FRIENDS · 6</div>
+            <div class="section-label anim" style="animation-delay:0.12s">YOUR FRIENDS · 12</div>
             <input class="fr-search anim" id="frSearch" style="animation-delay:0.13s" placeholder="🔍  Search your friends" oninput="filterFriends()" />
 
             <div id="circleList">
-            <div class="friend anim" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
-                <div class="avatar">HY</div>
-                <div class="f-info"><div class="f-name">Helen Yan</div><div class="f-loc">+1 614 555 0182</div></div>
+            <div class="friend anim" style="animation-delay:0.16s" onclick="openProfile('Emily Carter')">
+                <div class="avatar">EC</div>
+                <div class="f-info"><div class="f-name">Emily Carter<span class="fav-star">★</span></div><div class="f-loc">+1 614 555 0182</div></div>
                 <div class="loc-toggle-wrap"><div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
             </div>
-            <div class="friend anim" style="animation-delay:0.20s" onclick="openProfile('Nik Lako')">
-                <div class="avatar">NL</div>
-                <div class="f-info"><div class="f-name">Nik Lako</div><div class="f-loc">+1 614 555 0147</div></div>
+            <div class="friend anim" style="animation-delay:0.20s" onclick="openProfile('Jacob Miller')">
+                <div class="avatar">JM</div>
+                <div class="f-info"><div class="f-name">Jacob Miller</div><div class="f-loc">+1 614 555 0147</div></div>
                 <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
             </div>
-            <div class="friend anim" style="animation-delay:0.24s" onclick="openProfile('Ansh Gupta')">
-                <div class="avatar">AG</div>
-                <div class="f-info"><div class="f-name">Ansh Gupta</div><div class="f-loc">+1 614 555 0193</div></div>
+            <div class="friend anim" style="animation-delay:0.24s" onclick="openProfile('Michael Brooks')">
+                <div class="avatar">MB</div>
+                <div class="f-info"><div class="f-name">Michael Brooks</div><div class="f-loc">+1 614 555 0193</div></div>
                 <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
             </div>
-            <div class="friend anim" style="animation-delay:0.28s" onclick="openProfile('Shashank Chanomulu')">
-                <div class="avatar">SC</div>
-                <div class="f-info"><div class="f-name">Shashank Chanomulu</div><div class="f-loc">+1 614 555 0166</div></div>
+            <div class="friend anim" style="animation-delay:0.28s" onclick="openProfile('Ashley Turner')">
+                <div class="avatar">AT</div>
+                <div class="f-info"><div class="f-name">Ashley Turner<span class="fav-star">★</span></div><div class="f-loc">+1 614 555 0166</div></div>
                 <div class="loc-toggle-wrap"><div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
             </div>
-            <div class="friend anim" style="animation-delay:0.32s" onclick="openProfile('Jeffery Epstein')">
-                <div class="avatar">JE</div>
-                <div class="f-info"><div class="f-name">Jeffery Epstein</div><div class="f-loc">+1 614 555 0120</div></div>
+            <div class="friend anim" style="animation-delay:0.32s" onclick="openProfile('Daniel Foster')">
+                <div class="avatar">DF</div>
+                <div class="f-info"><div class="f-name">Daniel Foster</div><div class="f-loc">+1 614 555 0120</div></div>
                 <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
             </div>
-            <div class="friend anim" style="animation-delay:0.36s" onclick="openProfile('Tara Whitfield')">
-                <div class="avatar">TW</div>
-                <div class="f-info"><div class="f-name">Tara Whitfield</div><div class="f-loc">+1 614 555 0108</div></div>
+            <div class="friend anim" style="animation-delay:0.36s" onclick="openProfile('Sarah Bennett')">
+                <div class="avatar">SB</div>
+                <div class="f-info"><div class="f-name">Sarah Bennett</div><div class="f-loc">+1 614 555 0108</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.40s" onclick="openProfile('Kayla Yeung')">
+                <div class="avatar">KY</div>
+                <div class="f-info"><div class="f-name">Kayla Yeung</div><div class="f-loc">+1 614 555 0201</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.44s" onclick="openProfile('Grace Nguyen')">
+                <div class="avatar">GN</div>
+                <div class="f-info"><div class="f-name">Grace Nguyen</div><div class="f-loc">+1 614 555 0214</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.48s" onclick="openProfile('Jisoo Park')">
+                <div class="avatar">JP</div>
+                <div class="f-info"><div class="f-name">Jisoo Park</div><div class="f-loc">+1 614 555 0228</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.52s" onclick="openProfile('Camila Reyes')">
+                <div class="avatar">CR</div>
+                <div class="f-info"><div class="f-name">Camila Reyes</div><div class="f-loc">+1 614 555 0233</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.56s" onclick="openProfile('Diego Morales')">
+                <div class="avatar">DM</div>
+                <div class="f-info"><div class="f-name">Diego Morales</div><div class="f-loc">+1 614 555 0247</div></div>
+                <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
+            </div>
+            <div class="friend anim" style="animation-delay:0.60s" onclick="openProfile('Kevin Zhang')">
+                <div class="avatar">KZ</div>
+                <div class="f-info"><div class="f-name">Kevin Zhang</div><div class="f-loc">+1 614 555 0255</div></div>
                 <div class="loc-toggle-wrap"><div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div><span class="lbl">Location</span></div>
             </div>
             </div>
@@ -161,9 +191,17 @@
         });
         document.getElementById('frNoMatch').style.display = shown ? 'none' : '';
     }
+    /* pin starred (favorite) friends to the top, rest keep their order (stable sort) */
+    function pinFavorites() {
+        const list = document.getElementById('circleList');
+        [...list.querySelectorAll('.friend')]
+            .sort((a, b) => (a.querySelector('.fav-star') ? 0 : 1) - (b.querySelector('.fav-star') ? 0 : 1))
+            .forEach(r => list.appendChild(r));
+    }
+    pinFavorites();
 </script>
-<script src="profile.js"></script>
+<script src="profile.js?v=11"></script>
 <script src="nav.js"></script>
-<script src="notif.js"></script>
+<script src="notif.js?v=11"></script>
 </body>
 </html>

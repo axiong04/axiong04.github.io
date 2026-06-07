@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pling — Plans</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=11">
     <style>
         /* Plans-only: coordination dashboard for FUTURE activities */
 
@@ -405,28 +405,28 @@
             <div class="section-label anim" style="animation-delay:0.10s">SUGGESTED TO INVITE</div>
             <div class="carousel anim" id="suggCarousel" style="animation-delay:0.12s">
                 <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">CM</div><button class="sugg-add" onclick="toggleSugg(this,'Colin Ma')">+</button></div>
-                    <div class="nm">Colin Ma</div>
+                    <div class="sugg-av"><div class="avatar">TH</div><button class="sugg-add" onclick="toggleSugg(this,'Tyler Hughes')">+</button></div>
+                    <div class="nm">Tyler Hughes</div>
                     <div class="sub">2 wks quiet</div>
                 </div>
                 <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">TW</div><button class="sugg-add" onclick="toggleSugg(this,'Tara Whitfield')">+</button></div>
-                    <div class="nm">Tara W.</div>
+                    <div class="sugg-av"><div class="avatar">SB</div><button class="sugg-add" onclick="toggleSugg(this,'Sarah Bennett')">+</button></div>
+                    <div class="nm">Sarah B.</div>
                     <div class="sub">10 days</div>
                 </div>
                 <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">PN</div><button class="sugg-add" onclick="toggleSugg(this,'Priya Nair')">+</button></div>
-                    <div class="nm">Priya N.</div>
+                    <div class="sugg-av"><div class="avatar">EW</div><button class="sugg-add" onclick="toggleSugg(this,'Ethan Ward')">+</button></div>
+                    <div class="nm">Ethan W.</div>
                     <div class="sub">new here</div>
                 </div>
                 <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">MD</div><button class="sugg-add" onclick="toggleSugg(this,'Marco Diaz')">+</button></div>
-                    <div class="nm">Marco D.</div>
+                    <div class="sugg-av"><div class="avatar">OP</div><button class="sugg-add" onclick="toggleSugg(this,'Olivia Parker')">+</button></div>
+                    <div class="nm">Olivia P.</div>
                     <div class="sub">3 wks</div>
                 </div>
                 <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">JE</div><button class="sugg-add" onclick="toggleSugg(this,'Jeffery Epstein')">+</button></div>
-                    <div class="nm">Jeffery E.</div>
+                    <div class="sugg-av"><div class="avatar">DF</div><button class="sugg-add" onclick="toggleSugg(this,'Daniel Foster')">+</button></div>
+                    <div class="nm">Daniel F.</div>
                     <div class="sub">1 wk</div>
                 </div>
             </div>
@@ -482,9 +482,9 @@
             <div class="pa-group">
                 <div class="pa-label">WHO'S COMING?</div>
                 <div class="pa-chips">
-                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Colin M.</button>
-                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tara W.</button>
-                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Priya N.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tyler H.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Sarah B.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Ethan W.</button>
                     <button class="pa-pill" onclick="this.classList.toggle('on')">Lifting Monkeys</button>
                     <button class="pa-pill" onclick="this.classList.toggle('on')">Study Crew</button>
                 </div>
@@ -504,15 +504,15 @@
                         </div>
                     </div>
                     <div id="paFriendList">
-                        <div class="pa-frow" data-name="Helen Yan" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">HY</div><div class="who"><div class="n">Helen Yan</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Nik Lako" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">NL</div><div class="who"><div class="n">Nik Lako</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Ansh Gupta" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">AG</div><div class="who"><div class="n">Ansh Gupta</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Shashank Chanomulu" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">SC</div><div class="who"><div class="n">Shashank Chanomulu</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Jeffery Epstein" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">JE</div><div class="who"><div class="n">Jeffery Epstein</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Tara Whitfield" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">TW</div><div class="who"><div class="n">Tara Whitfield</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Marco Diaz" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">MD</div><div class="who"><div class="n">Marco Diaz</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Priya Nair" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">PN</div><div class="who"><div class="n">Priya Nair</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Colin Ma" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">CM</div><div class="who"><div class="n">Colin Ma</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Emily Carter" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">EC</div><div class="who"><div class="n">Emily Carter</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Jacob Miller" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">JM</div><div class="who"><div class="n">Jacob Miller</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Michael Brooks" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">MB</div><div class="who"><div class="n">Michael Brooks</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ashley Turner" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">AT</div><div class="who"><div class="n">Ashley Turner</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Daniel Foster" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">DF</div><div class="who"><div class="n">Daniel Foster</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Sarah Bennett" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">SB</div><div class="who"><div class="n">Sarah Bennett</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Olivia Parker" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">OP</div><div class="who"><div class="n">Olivia Parker</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ethan Ward" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">EW</div><div class="who"><div class="n">Ethan Ward</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Tyler Hughes" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">TH</div><div class="who"><div class="n">Tyler Hughes</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
                     </div>
                     <div class="pa-nomatch" id="paNoMatch" style="display:none">No friends match</div>
                 </div>
@@ -572,45 +572,45 @@
 <script>
     /* Plans = long-lead coordination. Each plan tracks an RSVP headcount. */
     let PLANS = [
-        { id: 'p0', emoji: '🎮', name: 'Smash night', when: 'Tonight · 8:00 PM', loc: 'My place', invited: ['ME','NL','JE'], going: 3, maybe: 1, mine: true, day: 0,
+        { id: 'p0', emoji: '🎮', name: 'Smash night', when: 'Tonight · 8:00 PM', loc: 'My place', invited: ['ME','JM','DF'], going: 3, maybe: 1, mine: true, day: 0,
           note: 'BYO controller. Pizza at 8:30 — Venmo me $6.',
           people: [
             { i: 'ME', name: 'You', st: 'going', circle: 'Host' },
-            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'JE', name: 'Jeffery Epstein', st: 'going', circle: 'Individual Friend' },
-            { i: 'TW', name: 'Tara Whitfield', st: 'maybe', circle: 'Individual Friend' },
-            { i: 'SC', name: 'Shashank Chanomulu', st: 'invited', circle: 'Study Crew' },
-            { i: 'AG', name: 'Ansh Gupta', st: 'cant', circle: 'Lifting Monkeys' },
+            { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'DF', name: 'Daniel Foster', st: 'going', circle: 'Individual Friend' },
+            { i: 'SB', name: 'Sarah Bennett', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'AT', name: 'Ashley Turner', st: 'invited', circle: 'Study Crew' },
+            { i: 'MB', name: 'Michael Brooks', st: 'cant', circle: 'Lifting Monkeys' },
           ] },
-        { id: 'p1', emoji: '🍽️', name: 'Birthday dinner', when: 'Fri · 7:00 PM', loc: 'Marshall', invited: ['HY','NL','SC','AG','TW'], going: 4, maybe: 2, day: 5,
+        { id: 'p1', emoji: '🍽️', name: 'Birthday dinner', when: 'Fri · 7:00 PM', loc: 'Marshall', invited: ['EC','JM','AT','MB','SB'], going: 4, maybe: 2, day: 5,
           people: [
             { i: 'ME', name: 'You', st: 'going', circle: 'You' },
-            { i: 'HY', name: 'Helen Yan', st: 'going', circle: 'Individual Friend' },
-            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'SC', name: 'Shashank Chanomulu', st: 'going', circle: 'Study Crew' },
-            { i: 'AG', name: 'Ansh Gupta', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'TW', name: 'Tara Whitfield', st: 'maybe', circle: 'Individual Friend' },
-            { i: 'MD', name: 'Marco Diaz', st: 'maybe', circle: 'Individual Friend' },
-            { i: 'JE', name: 'Jeffery Epstein', st: 'invited', circle: 'Study Crew' },
+            { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Individual Friend' },
+            { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'AT', name: 'Ashley Turner', st: 'going', circle: 'Study Crew' },
+            { i: 'MB', name: 'Michael Brooks', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'SB', name: 'Sarah Bennett', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'OP', name: 'Olivia Parker', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'DF', name: 'Daniel Foster', st: 'invited', circle: 'Study Crew' },
           ] },
-        { id: 'p2', emoji: '🎬', name: 'Movie night', when: 'Sat · 9:00 PM', loc: 'Union Theater', invited: ['NL','JE','SC'], going: 3, maybe: 1, day: 6,
+        { id: 'p2', emoji: '🎬', name: 'Movie night', when: 'Sat · 9:00 PM', loc: 'Union Theater', invited: ['JM','DF','AT'], going: 3, maybe: 1, day: 6,
           people: [
             { i: 'ME', name: 'You', st: 'maybe', circle: 'You' },
-            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'JE', name: 'Jeffery Epstein', st: 'going', circle: 'Individual Friend' },
-            { i: 'SC', name: 'Shashank Chanomulu', st: 'going', circle: 'Study Crew' },
-            { i: 'TW', name: 'Tara Whitfield', st: 'maybe', circle: 'Individual Friend' },
-            { i: 'HY', name: 'Helen Yan', st: 'invited', circle: 'Individual Friend' },
+            { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'DF', name: 'Daniel Foster', st: 'going', circle: 'Individual Friend' },
+            { i: 'AT', name: 'Ashley Turner', st: 'going', circle: 'Study Crew' },
+            { i: 'SB', name: 'Sarah Bennett', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'EC', name: 'Emily Carter', st: 'invited', circle: 'Individual Friend' },
           ] },
-        { id: 'p3', emoji: '🏀', name: 'Weekend pickup', when: 'Sun · 2:00 PM', loc: 'RPAC Court 3', invited: ['NL','AG','MD','JE'], going: 5, maybe: 0, day: 7,
+        { id: 'p3', emoji: '🏀', name: 'Weekend pickup', when: 'Sun · 2:00 PM', loc: 'RPAC Court 3', invited: ['JM','MB','OP','DF'], going: 5, maybe: 0, day: 7,
           people: [
             { i: 'ME', name: 'You', st: 'invited', circle: 'You' },
-            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'AG', name: 'Ansh Gupta', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'MD', name: 'Marco Diaz', st: 'going', circle: 'Individual Friend' },
-            { i: 'JE', name: 'Jeffery Epstein', st: 'going', circle: 'Individual Friend' },
-            { i: 'HY', name: 'Helen Yan', st: 'going', circle: 'Individual Friend' },
-            { i: 'SC', name: 'Shashank Chanomulu', st: 'invited', circle: 'Study Crew' },
+            { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'MB', name: 'Michael Brooks', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'OP', name: 'Olivia Parker', st: 'going', circle: 'Individual Friend' },
+            { i: 'DF', name: 'Daniel Foster', st: 'going', circle: 'Individual Friend' },
+            { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Individual Friend' },
+            { i: 'AT', name: 'Ashley Turner', st: 'invited', circle: 'Study Crew' },
           ] },
     ];
     let paEmoji = '🍽️';
@@ -929,6 +929,6 @@
     renderUpcoming();
 </script>
 <script src="nav.js"></script>
-<script src="notif.js"></script>
+<script src="notif.js?v=11"></script>
 </body>
 </html>

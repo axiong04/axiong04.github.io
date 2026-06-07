@@ -6,33 +6,57 @@
 /* week: 7 rows (Mon→Sun) × 4 slots (Morn/Aft/Eve/Night).
    each char: f = free, m = maybe, b = busy */
 const FRIENDS = {
-    'Helen Yan': {
+    'Emily Carter': {
         status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library',
         week: ['bbff', 'bmff', 'fbbm', 'bbff', 'fffm', 'mffb', 'bffb'],
     },
-    'Nik Lako': {
+    'Jacob Miller': {
         status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym',
         week: ['ffbb', 'fmbf', 'bbff', 'ffmb', 'fbff', 'ffff', 'bbmf'],
     },
-    'Ansh Gupta': {
+    'Michael Brooks': {
         status: 'busy', statusText: 'In class until 3:30', loc: 'Hitchcock Hall',
         week: ['bbmf', 'bbff', 'mbbf', 'bfff', 'bbmf', 'ffbb', 'bfmb'],
     },
-    'Shashank Chanomulu': {
-        status: 'free', statusText: 'Free for 15 min', loc: 'Hunza Valley, Pakistan',
+    'Ashley Turner': {
+        status: 'free', statusText: 'Free for 15 min', loc: 'Caffe Apropos',
         week: ['fbbf', 'fmbf', 'bffb', 'fbmf', 'ffbb', 'mffb', 'bffm'],
     },
     'J.E.': {
         status: 'busy', statusText: 'Studying · do not disturb', loc: 'Hagerty Hall',
         week: ['bbff', 'bmbf', 'fbbm', 'bbff', 'ffmb', 'mffb', 'bffb'],
     },
-    'Tara Whitfield': {
+    'Sarah Bennett': {
         status: 'offline', statusText: 'Offline', loc: 'Last seen 2h ago',
         week: ['bbbb', 'bbbm', 'bbbb', 'bbmb', 'bbbb', 'bmbb', 'bbbb'],
     },
+    'Kayla Yeung': {
+        status: 'free', statusText: 'Free for 45 min', loc: 'Caffe Apropos',
+        week: ['fbff', 'ffbm', 'bffb', 'ffmf', 'fbff', 'mffb', 'bffm'],
+    },
+    'Grace Nguyen': {
+        status: 'busy', statusText: 'In lab until 5', loc: 'Caldwell Lab',
+        week: ['bbmf', 'bfbf', 'mbbf', 'bbff', 'fbmb', 'ffbb', 'bbmf'],
+    },
+    'Jisoo Park': {
+        status: 'free', statusText: 'Free · no timer', loc: 'Oxley Hall',
+        week: ['ffbf', 'fmff', 'bffb', 'fbff', 'ffbb', 'fffb', 'mffb'],
+    },
+    'Camila Reyes': {
+        status: 'free', statusText: 'Free for 20 min', loc: 'Sullivant Hall',
+        week: ['fbbf', 'ffbm', 'bffm', 'fbbf', 'ffbb', 'mffb', 'bffb'],
+    },
+    'Diego Morales': {
+        status: 'busy', statusText: 'At work until 6', loc: 'Hudson St',
+        week: ['bbmf', 'bbff', 'mbbf', 'bbmf', 'bbff', 'fbbb', 'bfmb'],
+    },
+    'Kevin Zhang': {
+        status: 'offline', statusText: 'Offline', loc: 'Last seen 1h ago',
+        week: ['bbbb', 'bbmb', 'bbbb', 'bbbm', 'bbbb', 'bmbb', 'bbbb'],
+    },
 };
 /* alias: Home shows "J.E.", Friends shows full name — same person */
-FRIENDS['Jeffery Epstein'] = FRIENDS['J.E.'];
+FRIENDS['Daniel Foster'] = FRIENDS['J.E.'];
 
 function initials(name) {
     const parts = name.replace(/[^A-Za-z .]/g, '').split(/[ .]+/).filter(Boolean);
@@ -52,6 +76,10 @@ function buildSheet() {
     sheet.id = 'profileSheet';
     sheet.innerHTML = `
         <div class="sheet-handle"></div>
+        <button class="sheet-fav" id="pfFav" onclick="toggleFav()" aria-label="Favorite">
+            <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+        </button>
+        <div class="sheet-scroll">
         <div class="sheet-head">
             <div class="sheet-avatar" id="pfAvatar"></div>
             <div class="sheet-name" id="pfName"></div>
@@ -77,10 +105,9 @@ function buildSheet() {
                 <span class="act-lbl">FaceTime</span>
             </div>
         </div>
-        <div class="sheet-section">LOCATION</div>
-        <div class="info-card"><span class="ic">📍</span><span class="tx" id="pfLoc"></span></div>
         <div class="sheet-section">THIS WEEK</div>
         <div id="pfSchedule"></div>
+        </div>
         <button class="sheet-pling" id="pfPling"></button>
     `;
     const screen = document.querySelector('.screen');
@@ -109,16 +136,30 @@ function renderWeek(week) {
     return html;
 }
 
+/* favorites (per friend) — demo-local; persist to the friend graph later */
+let currentProfile = null;
+const FAVORITES = new Set(['Emily Carter', 'Ashley Turner']);
+function toggleFav() {
+    if (!currentProfile) return;
+    const on = !FAVORITES.has(currentProfile);
+    if (on) FAVORITES.add(currentProfile); else FAVORITES.delete(currentProfile);
+    const fav = document.getElementById('pfFav');
+    fav.classList.toggle('on', on);
+    const svg = fav.querySelector('svg');          // replay grow+spin on every tap
+    svg.classList.remove('spin'); void svg.offsetWidth; svg.classList.add('spin');
+}
+
 function openProfile(name) {
     const data = FRIENDS[name];
     if (!data) return;
     buildSheet();
 
+    currentProfile = name;
+    document.getElementById('pfFav').classList.toggle('on', FAVORITES.has(name));
     document.getElementById('pfAvatar').textContent = initials(name);
     document.getElementById('pfName').textContent = name;
     document.getElementById('pfStatus').innerHTML =
-        `<span class="dot ${data.status}"></span> ${data.statusText}`;
-    document.getElementById('pfLoc').textContent = data.loc;
+        `<span class="dot ${data.status}"></span> ${data.statusText} · ${data.loc}`;
 
     document.getElementById('pfSchedule').innerHTML = renderWeek(data.week);
 

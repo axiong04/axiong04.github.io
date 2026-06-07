@@ -3,10 +3,12 @@
    are reachable from any tab, not just Home. */
 (function () {
     const NOTIFS = [
-        { emoji: '👋', html: '<b>Helen Yan</b> plinged you — free for 30 min', time: '2 min ago', action: 'Reply' },
-        { emoji: '☕', html: '<b>Shashank Chanomulu</b> wants to grab coffee', time: '8 min ago', action: 'Join' },
-        { emoji: '🏀', html: '<b>Nik Lako</b> started a pickup game at RPAC', time: '15 min ago', action: 'Join' },
+        { emoji: '👋', name: 'Emily Carter', html: '<b>Emily Carter</b> plinged you — free for 30 min', time: '2 min ago', action: 'Reply', done: false },
+        { emoji: '☕', name: 'Ashley Turner', html: '<b>Ashley Turner</b> wants to grab coffee', time: '8 min ago', action: 'Join', done: false },
+        { emoji: '🏀', name: 'Jacob Miller', html: '<b>Jacob Miller</b> started a pickup game at RPAC', time: '15 min ago', action: 'Join', done: false },
     ];
+    const PAST = { Reply: 'Replied', Join: 'Joined', Add: 'Added' };
+    const TOAST = { Reply: '💬 Replied to', Join: '🎉 Joined', Add: '✅ Added' };
 
     const slot = document.getElementById('headerRight');
     const screen = document.querySelector('.screen');
@@ -42,16 +44,94 @@
     const empty = card.querySelector('#notifEmpty');
 
     function render() {
-        badge.textContent = NOTIFS.length;
-        badge.style.display = NOTIFS.length ? '' : 'none';
+        const pending = NOTIFS.filter(n => !n.done).length;
+        badge.textContent = pending;
+        badge.style.display = pending ? '' : 'none';
         empty.style.display = NOTIFS.length ? 'none' : '';
-        list.innerHTML = NOTIFS.map(n => `
-            <div class="notif-item">
-                <div class="notif-emoji">${n.emoji}</div>
-                <div class="notif-info"><div class="notif-tx">${n.html}</div><div class="notif-time">${n.time}</div></div>
-                <button class="notif-btn">${n.action}</button>
-            </div>`).join('');
+        list.innerHTML = NOTIFS.map((n, i) => {
+            const trailing = n.done
+                ? `<span class="notif-done">✓ ${PAST[n.action] || 'Done'}</span>`
+                : n.mode ? '' /* expanded → hide the Reply button */
+                : `<button class="notif-btn" data-i="${i}">${n.action}</button>`;
+            const reply = n.mode
+                ? `<div class="notif-reply" data-i="${i}">${n.mode === 'custom' ? customHTML() : pillsHTML(i)}</div>`
+                : '';
+            return `<div class="notif-item${n.done ? ' done' : ''}">
+                <div class="notif-row">
+                    <div class="notif-emoji">${n.emoji}</div>
+                    <div class="notif-info"><div class="notif-tx">${n.html}</div><div class="notif-time">${n.time}</div></div>
+                    ${trailing}
+                </div>${reply}
+            </div>`;
+        }).join('');
+        wireList();
     }
+
+    const pillsHTML = (i) =>
+        `<button class="np-pill" data-i="${i}" data-act="coffee">☕ Coffee?</button>` +
+        `<button class="np-pill" data-i="${i}" data-act="study">📚 Study?</button>` +
+        `<button class="np-pill custom" data-i="${i}" data-act="custom">✏️ Custom</button>`;
+    const customHTML = () =>
+        `<input class="np-input" placeholder="What do you want to do? (e.g., take a walk)" />` +
+        `<button class="np-send">Send ⚡</button>`;
+
+    function wireList() {
+        list.querySelectorAll('.notif-btn[data-i]').forEach(b =>
+            b.addEventListener('click', () => onAction(+b.dataset.i)));
+        list.querySelectorAll('.np-pill[data-i]').forEach(b =>
+            b.addEventListener('click', () => onPill(+b.dataset.i, b.dataset.act)));
+        list.querySelectorAll('.notif-reply').forEach(area => wireCustom(area, +area.dataset.i));
+    }
+    function wireCustom(area, i) {
+        const send = area.querySelector('.np-send');
+        if (!send) return;
+        const input = area.querySelector('.np-input');
+        send.addEventListener('click', () => sendCustom(i, input.value));
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') sendCustom(i, input.value); });
+    }
+
+    /* Reply → inline quick-choices; Join/Add → confirm directly. No in-app chat (CLAUDE.md):
+       a real build wires the choice to iMessage / the activity; here we confirm the pling. */
+    function onAction(i) {
+        const n = NOTIFS[i];
+        if (!n || n.done) return;
+        if (n.action === 'Reply') { n.mode = 'pills'; render(); }
+        else fire(i, TOAST[n.action] || 'Done', n.name.split(' ')[0]);
+    }
+    function onPill(i, act) {
+        if (act === 'custom') return goCustom(i);
+        const label = act === 'coffee' ? 'coffee ☕' : 'study sesh 📚';
+        fire(i, '💬 Plinged', `${NOTIFS[i].name.split(' ')[0]} · ${label}`);
+    }
+    function goCustom(i) {
+        NOTIFS[i].mode = 'custom';
+        const area = list.querySelector(`.notif-reply[data-i="${i}"]`);
+        if (!area) return render();
+        area.innerHTML = customHTML();   // swap pills→input in place (no collapse/re-expand)
+        wireCustom(area, i);
+        area.querySelector('.np-input').focus();
+    }
+    function sendCustom(i, value) {
+        const v = (value || '').trim();
+        fire(i, '💬 Plinged', `${NOTIFS[i].name.split(' ')[0]}${v ? ' · ' + v : ''}`);
+    }
+    function fire(i, verb, detail) {
+        const n = NOTIFS[i];
+        if (!n || n.done) return;
+        n.done = true; n.mode = null;
+        toast(`${verb} ${detail}`);
+        render();
+    }
+
+    let toastEl;
+    function toast(msg) {
+        if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'notif-toast'; screen.appendChild(toastEl); }
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastEl._t);
+        toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 1800);
+    }
+
     function open() { scrim.classList.add('open'); card.classList.add('open'); }
     function close() { scrim.classList.remove('open'); card.classList.remove('open'); }
 
