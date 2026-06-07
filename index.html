@@ -215,6 +215,29 @@
         .ch-chip { flex: 1; text-align: center; background: #fff; border: 1.5px solid transparent; border-radius: 12px; padding: 10px 4px; font-size: 13px; font-weight: 600; color: var(--text-dark); cursor: pointer; box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
         .ch-chip.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); color: var(--accent); }
 
+        /* WHO'S COMING? — ported from Plans create form */
+        .pa-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+        .pa-pill { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1.5px solid #e7e9f3; color: var(--text-dark); border-radius: 11px; padding: 7px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; transition: background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s; }
+        .pa-pill::before { content: '+'; font-weight: 800; color: var(--accent); }
+        .pa-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: none; }
+        .pa-pill.on::before { content: '✓'; color: #fff; }
+        .pa-pill.near { border-color: rgba(34,197,94,0.45); box-shadow: 0 0 0 2px rgba(34,197,94,0.16), 0 2px 8px rgba(34,197,94,0.14); }
+        .pa-allbtn { width: 100%; margin-top: 13px; background: #fff; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 14px; padding: 15px; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; transition: background 0.2s, transform 0.15s; }
+        .pa-allbtn:active { background: rgba(91,97,232,0.07); transform: scale(0.99); }
+        .pa-allwrap { margin-top: 10px; }
+        .pa-frow { display: flex; align-items: center; gap: 11px; background: #fff; border: 1px solid #eef0f7; border-radius: 14px; padding: 9px 12px; margin-bottom: 8px; }
+        .pa-frow .avatar { width: 38px; height: 38px; font-size: 13px; }
+        .pa-frow .who { flex: 1; min-width: 0; }
+        .pa-frow .who .n { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .pa-frow .who .s { font-size: 12px; color: var(--text-gray); margin-top: 1px; }
+        .pa-frow .who .s.free { color: var(--free); font-weight: 600; }
+        .pa-addb { background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; transition: transform 0.15s, background 0.2s, color 0.2s; }
+        .pa-addb:active { transform: scale(0.93); }
+        .pa-addb.added { background: #e9ecf5; color: var(--free); }
+        .pa-nomatch { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
+        .f-loc .dist { color: var(--accent); font-weight: 600; }
+        .frow-dist { color: var(--text-gray); font-weight: 500; }
+
         /* taller sheet w/ sticky footer */
         #chSheet { max-height: 96%; min-height: 70%; display: flex; flex-direction: column; }
         #chScroll { overflow-y: auto; flex: 1; }
@@ -395,34 +418,45 @@
                     </div>
                     <div class="counter-faces"><div class="avatar">HY</div><div class="avatar">NL</div><div class="avatar">SC</div></div>
                 </div>
-                <div class="friend anim" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
+                <div class="sort-row" style="margin:2px 2px 12px">
+                    <span class="section-label" style="margin:0">FRIENDS</span>
+                    <div class="sort-chip" id="homeSortChip" onclick="toggleSort('home', event)">
+                        <span id="homeSortLabel">Recommended</span><span class="tri">▾</span>
+                        <div class="sort-menu">
+                            <div class="sort-opt sel" onclick="pickSort('home','rec',this)">Recommended <span class="tick">✓</span></div>
+                            <div class="sort-opt" onclick="pickSort('home','dist',this)">Distance <span class="tick">✓</span></div>
+                            <div class="sort-opt" onclick="pickSort('home','time',this)">Time free <span class="tick">✓</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="friend anim" data-dist="0.3" data-free="30" data-rec="1" style="animation-delay:0.16s" onclick="openProfile('Helen Yan')">
                     <div class="f-dot free"></div>
-                    <div class="f-info"><div class="f-name">Helen Yan</div><div class="f-loc">Thompson Library</div></div>
+                    <div class="f-info"><div class="f-name">Helen Yan</div><div class="f-loc">Thompson Library · <span class="dist">0.3 mi</span></div></div>
                     <div class="f-timer">free 30m</div>
                 </div>
-                <div class="friend anim" style="animation-delay:0.20s" onclick="openProfile('Nik Lako')">
+                <div class="friend anim" data-dist="0.8" data-free="60" data-rec="2" style="animation-delay:0.20s" onclick="openProfile('Nik Lako')">
                     <div class="f-dot free"></div>
-                    <div class="f-info"><div class="f-name">Nik Lako</div><div class="f-loc">RPAC Gym</div></div>
+                    <div class="f-info"><div class="f-name">Nik Lako</div><div class="f-loc">RPAC Gym · <span class="dist">0.8 mi</span></div></div>
                     <div class="f-timer">free 1h</div>
                 </div>
-                <div class="friend anim" style="animation-delay:0.24s" onclick="openProfile('Ansh Gupta')">
+                <div class="friend anim" data-dist="1.2" data-free="9999" data-rec="4" style="animation-delay:0.24s" onclick="openProfile('Ansh Gupta')">
                     <div class="f-dot busy"></div>
-                    <div class="f-info"><div class="f-name">Ansh Gupta</div><div class="f-loc">Class until 3:30</div></div>
+                    <div class="f-info"><div class="f-name">Ansh Gupta</div><div class="f-loc">Class until 3:30 · <span class="dist">1.2 mi</span></div></div>
                     <div class="f-timer away">away</div>
                 </div>
-                <div class="friend anim" style="animation-delay:0.28s" onclick="openProfile('Shashank Chanomulu')">
+                <div class="friend anim" data-dist="6800" data-free="15" data-rec="3" style="animation-delay:0.28s" onclick="openProfile('Shashank Chanomulu')">
                     <div class="f-dot free"></div>
-                    <div class="f-info"><div class="f-name">Shashank Chanomulu</div><div class="f-loc">Hunza Valley, Pakistan</div></div>
+                    <div class="f-info"><div class="f-name">Shashank Chanomulu</div><div class="f-loc">Hunza Valley, Pakistan · <span class="dist">6800 mi</span></div></div>
                     <div class="f-timer">free 15m</div>
                 </div>
-                <div class="friend anim" style="animation-delay:0.32s" onclick="openProfile('J.E.')">
+                <div class="friend anim" data-dist="0.6" data-free="9999" data-rec="5" style="animation-delay:0.32s" onclick="openProfile('J.E.')">
                     <div class="f-dot busy"></div>
-                    <div class="f-info"><div class="f-name">Jeffery Epstein</div><div class="f-loc">Studying · Hagerty</div></div>
+                    <div class="f-info"><div class="f-name">Jeffery Epstein</div><div class="f-loc">Studying · Hagerty · <span class="dist">0.6 mi</span></div></div>
                     <div class="f-timer away">away</div>
                 </div>
-                <div class="friend anim" style="animation-delay:0.36s" onclick="openProfile('Tara Whitfield')">
+                <div class="friend anim" data-dist="2.1" data-free="9999" data-rec="6" style="animation-delay:0.36s" onclick="openProfile('Tara Whitfield')">
                     <div class="f-dot offline"></div>
-                    <div class="f-info"><div class="f-name">Tara Whitfield</div><div class="f-loc">Offline</div></div>
+                    <div class="f-info"><div class="f-name">Tara Whitfield</div><div class="f-loc">Offline · <span class="dist">2.1 mi</span></div></div>
                 </div>
             </div>
 
@@ -500,7 +534,7 @@
                 <input class="ch-input" id="chName" placeholder="Name it (e.g. Coffee run)" style="margin-top:9px" maxlength="28" />
                 <div class="ch-label">WHERE?</div>
                 <input class="ch-input" id="chPlace" placeholder="Add a place" maxlength="32" />
-                <div class="ch-label">WHEN? · SPONTANEOUS ONLY</div>
+                <div class="ch-label">WHEN?</div>
                 <div class="ch-chips" id="chWhen">
                     <div class="ch-chip sel" onclick="pickCh('when', this, 'Now')">Now</div>
                     <div class="ch-chip" onclick="pickCh('when', this, '+30 min')">+30 min</div>
@@ -511,6 +545,41 @@
                     <div class="ch-chip" onclick="pickCh('dur', this, '30 min')">30 min</div>
                     <div class="ch-chip sel" onclick="pickCh('dur', this, '1 hr')">1 hr</div>
                     <div class="ch-chip" onclick="pickCh('dur', this, '2 hr')">2 hr</div>
+                </div>
+                <div class="ch-label">WHO'S COMING?</div>
+                <div class="pa-chips">
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Colin M.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tara W.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Priya N.</button>
+                    <button class="pa-pill" onclick="this.classList.toggle('on')">Lifting Monkeys</button>
+                    <button class="pa-pill" onclick="this.classList.toggle('on')">Study Crew</button>
+                </div>
+                <button class="pa-allbtn" id="chAllBtn" onclick="chToggleAll()">Search all friends</button>
+                <div class="pa-allwrap" id="chAllWrap" style="display:none">
+                    <input class="ch-input" id="chSearch" placeholder="🔍  Search friends" oninput="chFilter()" style="margin-bottom:10px" />
+                    <div class="sort-row" style="margin:2px 2px 10px">
+                        <span class="section-label" style="margin:0">ALL FRIENDS</span>
+                        <div class="sort-chip" id="chsSortChip" onclick="toggleSort('chs', event)">
+                            <span id="chsSortLabel">Recommended</span><span class="tri">▾</span>
+                            <div class="sort-menu">
+                                <div class="sort-opt sel" onclick="pickSort('chs','rec',this)">Recommended <span class="tick">✓</span></div>
+                                <div class="sort-opt" onclick="pickSort('chs','dist',this)">Distance <span class="tick">✓</span></div>
+                                <div class="sort-opt" onclick="pickSort('chs','time',this)">Time free <span class="tick">✓</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="chFriendList">
+                        <div class="pa-frow" data-name="Helen Yan" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">HY</div><div class="who"><div class="n">Helen Yan</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Nik Lako" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">NL</div><div class="who"><div class="n">Nik Lako</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ansh Gupta" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">AG</div><div class="who"><div class="n">Ansh Gupta</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Shashank Chanomulu" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">SC</div><div class="who"><div class="n">Shashank Chanomulu</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Jeffery Epstein" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">JE</div><div class="who"><div class="n">Jeffery Epstein</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Tara Whitfield" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">TW</div><div class="who"><div class="n">Tara Whitfield</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Marco Diaz" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">MD</div><div class="who"><div class="n">Marco Diaz</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Priya Nair" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">PN</div><div class="who"><div class="n">Priya Nair</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Colin Ma" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">CM</div><div class="who"><div class="n">Colin Ma</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                    </div>
+                    <div class="pa-nomatch" id="chNoMatch" style="display:none">No friends match</div>
                 </div>
             </div>
             <div class="ch-footer">
@@ -1000,6 +1069,67 @@
         document.getElementById('chScrim').classList.remove('open');
         document.getElementById('chSheet').classList.remove('open');
     }
+    /* ---- generic list sort: Distance / Time free / Recommended ---- */
+    const SORT_CFG = {
+        home: { list: 'friendList', sel: '.friend' },
+        chs:  { list: 'chFriendList', sel: '.pa-frow' },
+    };
+    const SORT_LABEL = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
+    function applySort(scope, mode) {
+        const cfg = SORT_CFG[scope];
+        const list = document.getElementById(cfg.list);
+        if (!list) return;
+        const num = (r, a) => parseFloat(r.dataset[a]);
+        [...list.querySelectorAll(cfg.sel)]
+            .sort((a, b) => mode === 'dist' ? num(a, 'dist') - num(b, 'dist')
+                          : mode === 'time' ? num(a, 'free') - num(b, 'free')
+                          : num(a, 'rec') - num(b, 'rec'))
+            .forEach(r => list.appendChild(r));
+    }
+    function toggleSort(scope, ev) {
+        ev.stopPropagation();
+        const chip = document.getElementById(scope + 'SortChip');
+        const menu = chip.querySelector('.sort-menu');
+        const open = !chip.classList.contains('open');
+        document.querySelectorAll('.sort-chip.open').forEach(c => { c.classList.remove('open'); c.querySelector('.sort-menu').classList.remove('open'); });
+        if (open) { chip.classList.add('open'); menu.classList.add('open'); }
+    }
+    function pickSort(scope, mode, el) {
+        const menu = el.parentElement;
+        menu.querySelectorAll('.sort-opt').forEach(o => o.classList.remove('sel'));
+        el.classList.add('sel');
+        document.getElementById(scope + 'SortLabel').textContent = SORT_LABEL[mode];
+        applySort(scope, mode);
+        document.getElementById(scope + 'SortChip').classList.remove('open');
+        menu.classList.remove('open');
+    }
+    document.addEventListener('click', e => {
+        if (!e.target.closest('.sort-chip')) document.querySelectorAll('.sort-chip.open').forEach(c => { c.classList.remove('open'); c.querySelector('.sort-menu').classList.remove('open'); });
+    });
+
+    /* WHO'S COMING? friend search (ported from Plans) */
+    function chToggleAll() {
+        const w = document.getElementById('chAllWrap');
+        const open = w.style.display === 'none';
+        w.style.display = open ? '' : 'none';
+        document.getElementById('chAllBtn').textContent = open ? 'Close friend search' : 'Search all friends';
+        if (open) document.getElementById('chSearch').focus();
+    }
+    function chFilter() {
+        const q = document.getElementById('chSearch').value.trim().toLowerCase();
+        let shown = 0;
+        document.querySelectorAll('#chFriendList .pa-frow').forEach(row => {
+            const match = row.dataset.name.toLowerCase().includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
+        });
+        document.getElementById('chNoMatch').style.display = shown ? 'none' : '';
+    }
+    function chAdd(btn) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? 'Added ✓' : 'Add';
+        if (on) flash('Inviting ' + btn.closest('.pa-frow').dataset.name);
+    }
     function pickCh(kind, el, val) {
         el.parentElement.querySelectorAll(kind === 'emoji' ? '.ch-emoji' : '.ch-chip').forEach(c => c.classList.remove('sel'));
         el.classList.add('sel');
@@ -1182,6 +1312,6 @@
 <script src="nav.js"></script>
 <script src="notif.js"></script>
 <script src="profile.js"></script>
-<script>sortFriends('avail');</script>
+<script>applySort('home','rec');</script>
 </body>
 </html>

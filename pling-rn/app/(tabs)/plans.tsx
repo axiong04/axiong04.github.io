@@ -155,7 +155,7 @@ export default function Plans() {
         <SectionLabel>WHERE?</SectionLabel>
         <TextInput value={cPlace} onChangeText={setCPlace} placeholder="Add a place" placeholderTextColor={colors.textGray} style={[st.input, shadow.card]} />
 
-        <SectionLabel>WHEN? · SPONTANEOUS ONLY</SectionLabel>
+        <SectionLabel>WHEN?</SectionLabel>
         <Chips options={['Now', '+30 min', '+1 hr']} value={cWhen} onPick={setCWhen} />
 
         <SectionLabel>HOW LONG?</SectionLabel>

@@ -212,6 +212,7 @@
         .pa-addb:active { transform: scale(0.93); }
         .pa-addb.added { background: #e9ecf5; color: var(--free); }
         .pa-nomatch { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
+        .frow-dist { color: var(--text-gray); font-weight: 500; }
 
         /* premium AI suggestion banner */
         .pa-sugg {
@@ -491,16 +492,27 @@
                 <button class="pa-allbtn" id="paAllBtn" onclick="toggleAllFriends()">Search all friends</button>
                 <div class="pa-allwrap" id="paAllWrap" style="display:none">
                     <input class="pa-input" id="paSearch" placeholder="🔍  Search friends" oninput="filterPaFriends()" style="margin-bottom:10px" />
+                    <div class="sort-row" style="margin:2px 2px 10px">
+                        <span class="section-label" style="margin:0">ALL FRIENDS</span>
+                        <div class="sort-chip" id="paSortChip" onclick="toggleSort('pa', event)">
+                            <span id="paSortLabel">Recommended</span><span class="tri">▾</span>
+                            <div class="sort-menu">
+                                <div class="sort-opt sel" onclick="pickSort('pa','rec',this)">Recommended <span class="tick">✓</span></div>
+                                <div class="sort-opt" onclick="pickSort('pa','dist',this)">Distance <span class="tick">✓</span></div>
+                                <div class="sort-opt" onclick="pickSort('pa','time',this)">Time free <span class="tick">✓</span></div>
+                            </div>
+                        </div>
+                    </div>
                     <div id="paFriendList">
-                        <div class="pa-frow" data-name="Helen Yan"><div class="avatar">HY</div><div class="who"><div class="n">Helen Yan</div><div class="s free">free 30m</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Nik Lako"><div class="avatar">NL</div><div class="who"><div class="n">Nik Lako</div><div class="s free">free 1h</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Ansh Gupta"><div class="avatar">AG</div><div class="who"><div class="n">Ansh Gupta</div><div class="s">in class · until 3:30</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Shashank Chanomulu"><div class="avatar">SC</div><div class="who"><div class="n">Shashank Chanomulu</div><div class="s free">free 15m</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Jeffery Epstein"><div class="avatar">JE</div><div class="who"><div class="n">Jeffery Epstein</div><div class="s">studying · Hagerty</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Tara Whitfield"><div class="avatar">TW</div><div class="who"><div class="n">Tara Whitfield</div><div class="s">offline</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Marco Diaz"><div class="avatar">MD</div><div class="who"><div class="n">Marco Diaz</div><div class="s">offline</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Priya Nair"><div class="avatar">PN</div><div class="who"><div class="n">Priya Nair</div><div class="s free">free 45m</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
-                        <div class="pa-frow" data-name="Colin Ma"><div class="avatar">CM</div><div class="who"><div class="n">Colin Ma</div><div class="s">offline</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Helen Yan" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">HY</div><div class="who"><div class="n">Helen Yan</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Nik Lako" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">NL</div><div class="who"><div class="n">Nik Lako</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ansh Gupta" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">AG</div><div class="who"><div class="n">Ansh Gupta</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Shashank Chanomulu" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">SC</div><div class="who"><div class="n">Shashank Chanomulu</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Jeffery Epstein" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">JE</div><div class="who"><div class="n">Jeffery Epstein</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Tara Whitfield" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">TW</div><div class="who"><div class="n">Tara Whitfield</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Marco Diaz" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">MD</div><div class="who"><div class="n">Marco Diaz</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Priya Nair" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">PN</div><div class="who"><div class="n">Priya Nair</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Colin Ma" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">CM</div><div class="who"><div class="n">Colin Ma</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
                     </div>
                     <div class="pa-nomatch" id="paNoMatch" style="display:none">No friends match</div>
                 </div>
@@ -748,6 +760,38 @@
         btn.textContent = on ? 'Added ✓' : 'Add';
         if (on) flash('Inviting ' + btn.closest('.pa-frow').dataset.name);
     }
+    /* ---- all-friends sort: Distance / Time free / Recommended ---- */
+    const SORT_LABEL = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
+    function applySort(scope, mode) {
+        const list = document.getElementById('paFriendList');
+        if (!list) return;
+        const num = (r, a) => parseFloat(r.dataset[a]);
+        [...list.querySelectorAll('.pa-frow')]
+            .sort((a, b) => mode === 'dist' ? num(a, 'dist') - num(b, 'dist')
+                          : mode === 'time' ? num(a, 'free') - num(b, 'free')
+                          : num(a, 'rec') - num(b, 'rec'))
+            .forEach(r => list.appendChild(r));
+    }
+    function toggleSort(scope, ev) {
+        ev.stopPropagation();
+        const chip = document.getElementById(scope + 'SortChip');
+        const menu = chip.querySelector('.sort-menu');
+        const open = !chip.classList.contains('open');
+        document.querySelectorAll('.sort-chip.open').forEach(c => { c.classList.remove('open'); c.querySelector('.sort-menu').classList.remove('open'); });
+        if (open) { chip.classList.add('open'); menu.classList.add('open'); }
+    }
+    function pickSort(scope, mode, el) {
+        const menu = el.parentElement;
+        menu.querySelectorAll('.sort-opt').forEach(o => o.classList.remove('sel'));
+        el.classList.add('sel');
+        document.getElementById(scope + 'SortLabel').textContent = SORT_LABEL[mode];
+        applySort(scope, mode);
+        document.getElementById(scope + 'SortChip').classList.remove('open');
+        menu.classList.remove('open');
+    }
+    document.addEventListener('click', e => {
+        if (!e.target.closest('.sort-chip')) document.querySelectorAll('.sort-chip.open').forEach(c => { c.classList.remove('open'); c.querySelector('.sort-menu').classList.remove('open'); });
+    });
     // smart auto-schedule — "check" everyone's availability, pick best common window
     function autoTime() {
         const btn = event.currentTarget;
