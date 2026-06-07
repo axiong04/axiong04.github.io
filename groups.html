@@ -7,12 +7,14 @@
     <link rel="stylesheet" href="styles.css">
     <style>
         /* ---- dashboard ---- */
+        /* floating bottom CTA — matches Home / Plans FAB */
         .create-group-btn {
-            width: 100%;
-            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            position: absolute; bottom: 100px; left: 22px; right: 22px; z-index: 20;
+            background: var(--accent);
             color: #fff; border: none; border-radius: 18px; padding: 16px;
-            font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit;
-            box-shadow: 0 10px 24px rgba(106,111,232,0.35); transition: transform 0.15s;
+            font-size: 16px; font-weight: 800; letter-spacing: -0.2px;
+            cursor: pointer; font-family: inherit;
+            box-shadow: 0 12px 30px rgba(91,97,232,0.5); transition: transform 0.15s;
         }
         .create-group-btn:active { transform: scale(0.98); }
 
@@ -148,11 +150,13 @@
             <div class="header-right" id="headerRight"></div>
         </div>
         <div class="content">
-            <button class="create-group-btn anim" style="animation-delay:0.05s" onclick="openCreate()">+ Create a Group</button>
-            <div class="section-label anim" style="animation-delay:0.10s">YOUR GROUPS</div>
+            <div class="section-label anim" style="animation-delay:0.05s; margin-top:8px">YOUR GROUPS</div>
             <div id="groupList"></div>
-            <div class="bottom-pad"></div>
+            <div class="bottom-pad" style="height:150px"></div>
         </div>
+
+        <!-- floating bottom CTA -->
+        <button class="create-group-btn" onclick="openCreate()">+ Create a Group</button>
 
         <!-- ===== WORKSPACE ===== -->
         <div class="ws" id="wsView">

@@ -117,6 +117,8 @@ Format: `YYYY-MM-DD — <html change> — RN action: <todo / done>`
 
 - 2026-06-06 — **Chooser sheet spacing + Custom outline**: `#startSheet` dropped `min-height` (now hugs content — no dead space); padding `4px 22px 22px` so the **bottom gap matches the 22px side margins**; `.cat-divider` margin 18/12 → 12/10 (closer to suggested card); cat-grid gap 10. Custom button = **white bg + 1.5px `#DCD6F7` (light-purple) outline** contrasting the gray category tiles — RN action: chooser sheet hugs content, equal side/bottom insets, outlined Custom button
 
+- 2026-06-06 — **Groups: Create-a-Group → bottom FAB**: moved the top "+ Create a Group" button to a floating bottom CTA (`position:absolute; bottom:100px; left/right:22; z-index:20`, solid `--accent`, same as Home/Plans FABs); YOUR GROUPS feed now scrolls from the top, bottom-pad 150px — RN action: Circles create button as bottom FAB (solid accent), not top button
+
 ### Net RN catch-up queue (HTML is ahead)
 1. Condense Home status card.
 2. Home now hosts: counter + Start-a-hangout (spontaneous) + Friends/Invites/Recent segment + **Settings sheet (gear) with calendar sync + recurring routines** (ported from Schedule).
