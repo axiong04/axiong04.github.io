@@ -125,7 +125,7 @@ body {
     border-radius: 20px;
     padding: 14px 16px;
     display: flex; align-items: center; gap: 14px;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
     box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06);
     transition: transform 0.18s;
 }

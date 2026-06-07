@@ -33,7 +33,7 @@ export default function Groups() {
   const createGroup = () => {
     const id = 'g' + Date.now();
     const members = cgPicked.map((i) => ({ i, n: NAMES[i] || i, s: 'offline' as const, st: 'no status yet' }));
-    setGroups((a) => [...a, { id, name: cgName.trim() || 'New Group', emoji: '✨', members, best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+    setGroups((a) => [...a, { id, name: cgName.trim() || 'New Circle', emoji: '✨', members, best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
     setCreateOpen(false); setCgName(''); setCgPicked([]);
   };
 
@@ -57,10 +57,10 @@ export default function Groups() {
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
-      <View style={st.header}><Text style={st.title}>Groups</Text></View>
+      <View style={st.header}><Text style={st.title}>Circles</Text></View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 22 }} showsVerticalScrollIndicator={false}>
-        <Pressable style={st.createBtn} onPress={() => setCreateOpen(true)}><Text style={st.createTxt}>+ Create a Group</Text></Pressable>
-        <SectionLabel>YOUR GROUPS</SectionLabel>
+        <Pressable style={st.createBtn} onPress={() => setCreateOpen(true)}><Text style={st.createTxt}>+ Create a Circle</Text></Pressable>
+        <SectionLabel>YOUR CIRCLES</SectionLabel>
         {groups.map((gr) => {
           const active = gr.events.some((e) => /today/i.test(e.time));
           return (
@@ -128,7 +128,7 @@ export default function Groups() {
               </View>
 
               <SectionLabel>EVENTS</SectionLabel>
-              <Pressable style={st.proposeBtn} onPress={() => setPropose(true)}><Text style={st.proposeTxt}>+ Propose Group Event</Text></Pressable>
+              <Pressable style={st.proposeBtn} onPress={() => setPropose(true)}><Text style={st.proposeTxt}>+ Propose Circle Event</Text></Pressable>
               {g.events.map((e) => {
                 const cnt = (a: string[], k: You) => a.length + (e.me === k ? 1 : 0);
                 const sel: Record<string, any> = { going: { backgroundColor: colors.accent, borderColor: colors.accent }, maybe: { backgroundColor: colors.busy, borderColor: colors.busy }, cant: { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a' } };
@@ -181,14 +181,14 @@ export default function Groups() {
           </View>
         ) : <Text style={{ color: colors.textGray, fontSize: 12.5 }}>No fully-free blocks yet — type a time below.</Text>}
         <TextInput value={peSlot} onChangeText={setPeSlot} placeholder="Or type a time" placeholderTextColor={colors.textGray} style={[st.input, shadow.card, { marginTop: 10 }]} />
-        <Pressable style={[st.proposeBtn, { marginTop: 22 }]} onPress={proposeEvent}><Text style={st.proposeTxt}>Propose to group</Text></Pressable>
+        <Pressable style={[st.proposeBtn, { marginTop: 22 }]} onPress={proposeEvent}><Text style={st.proposeTxt}>Propose to circle</Text></Pressable>
         <View style={{ height: 10 }} />
       </Sheet>
 
       {/* create group */}
       <Sheet visible={createOpen} onClose={() => setCreateOpen(false)}>
-        <Text style={st.dTitle}>Create a group</Text>
-        <SectionLabel>GROUP NAME</SectionLabel>
+        <Text style={st.dTitle}>Create a circle</Text>
+        <SectionLabel>CIRCLE NAME</SectionLabel>
         <TextInput value={cgName} onChangeText={setCgName} placeholder="e.g. The Gym Crew" placeholderTextColor={colors.textGray} style={[st.input, shadow.card]} />
         <SectionLabel>ADD FRIENDS</SectionLabel>
         {FRIENDS.map((f) => {
@@ -203,7 +203,7 @@ export default function Groups() {
             </View>
           );
         })}
-        <Pressable style={[st.createBtn, { marginTop: 16 }]} onPress={createGroup}><Text style={st.createTxt}>Create group</Text></Pressable>
+        <Pressable style={[st.createBtn, { marginTop: 16 }]} onPress={createGroup}><Text style={st.createTxt}>Create circle</Text></Pressable>
         <View style={{ height: 10 }} />
       </Sheet>
     </SafeAreaView>

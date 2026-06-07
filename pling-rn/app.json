@@ -11,6 +11,17 @@
     "android": { "adaptiveIcon": { "backgroundColor": "#eef0fb" } },
     "web": { "bundler": "metro", "output": "single" },
     "plugins": ["expo-router"],
-    "experiments": { "typedRoutes": true }
+    "experiments": { "typedRoutes": true },
+    "extra": {
+      "firebase": {
+        "apiKey": "AIzaSyC1MStRrvJeAyvGIkABx49wwVZiHCq_zr4",
+        "authDomain": "pling-bb7d3.firebaseapp.com",
+        "projectId": "pling-bb7d3",
+        "storageBucket": "pling-bb7d3.firebasestorage.app",
+        "messagingSenderId": "628925671623",
+        "appId": "1:628925671623:web:fd9be6b725e6d69f5176e2",
+        "measurementId": "G-D61HEFRC3N"
+      }
+    }
   }
 }

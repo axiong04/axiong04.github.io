@@ -6,310 +6,378 @@
     <title>Pling — Plans</title>
     <link rel="stylesheet" href="styles.css">
     <style>
-        /* Plans-only styles */
-        .free-hero {
-            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
-            border-radius: 28px;
-            padding: 20px 22px;
-            color: #fff;
-            box-shadow: 0 16px 36px rgba(106, 111, 232, 0.4);
-            position: relative; overflow: hidden;
-        }
-        .free-hero::after {
-            content: ''; position: absolute;
-            top: -40px; right: -30px;
-            width: 160px; height: 160px;
-            background: rgba(255,255,255,0.08); border-radius: 50%;
-        }
-        .free-hero .big { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; }
-        .free-hero .sub { font-size: 14px; opacity: 0.88; margin-top: 2px; }
-        .face-stack { display: flex; margin-top: 16px; }
-        .face-stack .avatar {
-            width: 38px; height: 38px; font-size: 13px;
-            border: 2.5px solid #6a6fe8;
-            margin-left: -10px;
-            background: #fff; color: var(--accent);
-        }
-        .face-stack .avatar:first-child { margin-left: 0; }
+        /* Plans-only: coordination dashboard for FUTURE activities */
 
-        .plan-card {
-            background: var(--card-white);
-            border-radius: 20px;
+        /* primary CTA — solid brand-purple FAB, floats above the nav (like Home) */
+        .plan-primary {
+            position: absolute;
+            bottom: 100px; left: 22px; right: 22px;
+            z-index: 20;
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            border-radius: 18px;
             padding: 16px;
-            margin-bottom: 10px;
-            box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06);
+            font-size: 16px; font-weight: 800;
+            letter-spacing: -0.2px;
+            cursor: pointer; font-family: inherit;
+            box-shadow: 0 12px 30px rgba(91,97,232,0.5);
+            transition: transform 0.15s;
         }
-        .plan-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-        .plan-icon {
-            width: 44px; height: 44px; border-radius: 14px;
+        .plan-primary:active { transform: scale(0.98); }
+
+        /* tighter, even vertical rhythm */
+        .section-label { margin: 18px 4px 10px; }
+        .content > .section-label:first-child { margin-top: 8px; }
+
+        /* "Suggested to Invite" horizontal carousel */
+        .carousel {
+            display: flex; gap: 10px;
+            overflow-x: auto;
+            margin: 0;                /* flush with cards below — same gutters */
+            padding: 2px 1px 4px;
+            scroll-snap-type: x proximity;
+        }
+        .carousel::-webkit-scrollbar { display: none; }
+        .sugg-chip {
+            flex: 0 0 auto;
+            width: 86px;
+            background: var(--card-white);
+            border-radius: 18px;
+            padding: 13px 8px 11px;
+            display: flex; flex-direction: column; align-items: center; gap: 7px;
+            box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+            scroll-snap-align: start;
+        }
+        .sugg-av { position: relative; flex-shrink: 0; }
+        .sugg-chip .avatar { width: 48px; height: 48px; font-size: 16px; }
+        .sugg-chip .nm { font-size: 12px; font-weight: 600; color: var(--text-dark); text-align: center; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+        .sugg-chip .sub { font-size: 10px; color: var(--text-gray); margin-top: -3px; }
+        /* + sits as a badge on the avatar corner, white ring — no overlap */
+        .sugg-add {
+            position: absolute; top: -3px; right: -3px;
+            width: 21px; height: 21px; border-radius: 50%;
+            background: var(--accent); color: #fff;
+            border: 2px solid #fff; font-size: 14px; line-height: 1; font-weight: 700;
+            cursor: pointer; font-family: inherit;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 2px 6px rgba(91,97,232,0.4);
+            transition: background 0.2s, transform 0.15s;
+        }
+        .sugg-add:active { transform: scale(0.85); }
+        .sugg-add.added { background: var(--free); box-shadow: 0 2px 6px rgba(34,197,94,0.4); }
+
+        /* "Upcoming" activity cards */
+        .up-card {
+            background: var(--card-white);
+            border-radius: 22px;
+            padding: 16px;
+            margin-bottom: 12px;
+            box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+            cursor: pointer;
+            transition: transform 0.16s;
+        }
+        .up-card:active { transform: scale(0.99); }
+        /* cards you host get a soft green accent */
+        .up-card.mine { border: 1.5px solid rgba(34,197,94,0.35); box-shadow: 0 4px 16px rgba(34,197,94,0.1); }
+        .up-namerow { display: flex; align-items: center; gap: 8px; }
+        .host-pill {
+            display: inline-flex; align-items: center; gap: 5px;
+            font-size: 10.5px; font-weight: 800; letter-spacing: 0.2px;
+            color: var(--free); background: rgba(34,197,94,0.14);
+            padding: 3px 9px 3px 7px; border-radius: 8px; flex-shrink: 0;
+        }
+        .host-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--free); }
+        .up-top { display: flex; align-items: center; gap: 13px; }
+        .up-icon {
+            width: 48px; height: 48px; border-radius: 15px;
             background: rgba(91,97,232,0.1);
             display: flex; align-items: center; justify-content: center;
-            font-size: 22px; flex-shrink: 0;
+            font-size: 23px; flex-shrink: 0;
         }
-        .plan-title { font-size: 16px; font-weight: 700; color: var(--text-dark); }
-        .plan-meta { font-size: 13px; color: var(--text-gray); margin-top: 1px; }
-        .plan-row { display: flex; align-items: center; justify-content: space-between; }
-        .joiners { display: flex; align-items: center; }
-        .joiners .avatar { width: 30px; height: 30px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
-        .joiners .avatar:first-child { margin-left: 0; }
-        .join-btn {
-            background: var(--accent); color: #fff; border: none;
-            border-radius: 12px; padding: 9px 18px;
-            font-size: 14px; font-weight: 600; cursor: pointer;
-            font-family: inherit; transition: transform 0.15s;
+        .up-head { flex: 1; min-width: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .up-textcol { min-width: 0; flex: 1; }
+        .up-name { font-size: 16.5px; font-weight: 700; color: var(--text-dark); }
+        .up-when { font-size: 13px; font-weight: 600; color: var(--accent); margin-top: 2px; }
+        .up-loc { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .up-bottom {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; margin-top: 13px;
         }
-        .join-btn:active { transform: scale(0.94); }
-        .join-btn.ghost { background: #f0f1f6; color: var(--accent); }
+        .up-faces { display: flex; }
+        .up-faces .avatar {
+            width: 30px; height: 30px; font-size: 11px;
+            border: 2.5px solid #fff; margin-left: -9px;
+        }
+        .up-faces .avatar:first-child { margin-left: 0; }
+        .up-faces .avatar.more { background: #e6e8f2; color: var(--text-gray); font-weight: 800; }
+        .up-bottom { gap: 8px; }
+        /* RSVP headcount readout pill */
+        .rsvp-readout {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: rgba(91,97,232,0.07);
+            border-radius: 10px; padding: 6px 10px;
+            font-size: 11.5px; font-weight: 700; color: var(--text-gray);
+            flex-shrink: 0; white-space: nowrap;
+        }
+        .rsvp-readout .go { color: var(--free); }
+        .rsvp-readout .my { color: #c98a00; }
+        .rsvp-readout .sepdot { color: var(--offline); font-weight: 700; }
 
-        .start-btn {
-            width: 100%;
-            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
-            color: #fff; border: none;
-            border-radius: 18px; padding: 17px;
-            font-size: 16px; font-weight: 700; cursor: pointer;
-            font-family: inherit;
-            box-shadow: 0 10px 24px rgba(106,111,232,0.35);
-            margin-bottom: 6px;
-            transition: transform 0.15s;
+        /* current-user RSVP status badge — sits top-right, opposite the title */
+        .user-rsvp-badge {
+            display: inline-flex; align-items: center; gap: 5px;
+            font-size: 11.5px; font-weight: 800; letter-spacing: 0.1px;
+            padding: 6px 10px; border-radius: 10px; white-space: nowrap;
+            flex-shrink: 0; margin-top: 1px;
         }
-        .start-btn:active { transform: scale(0.98); }
+        .user-rsvp-badge::before { content: '•'; font-size: 13px; line-height: 0; }
+        .user-rsvp-badge.host  { color: var(--free); background: rgba(34,197,94,0.13); }
+        .user-rsvp-badge.going { color: var(--free); background: rgba(34,197,94,0.13); }
+        .user-rsvp-badge.maybe { color: #c98a00; background: rgba(255,204,51,0.2); }
+        .user-rsvp-badge.cant  { color: #d9534f; background: rgba(217,83,79,0.12); }
+        /* not-responded — looks tappable */
+        .user-rsvp-badge.respond {
+            color: #fff; background: var(--accent);
+            box-shadow: 0 4px 12px rgba(91,97,232,0.35);
+            cursor: pointer; animation: respondPulse 2.4s ease-in-out infinite;
+        }
+        @keyframes respondPulse { 0%,100% { box-shadow: 0 4px 12px rgba(91,97,232,0.32); } 50% { box-shadow: 0 4px 18px rgba(91,97,232,0.55); } }
+        .user-rsvp-badge.respond:active { transform: scale(0.94); }
 
-        /* join by code */
-        .join-card {
-            display: flex; gap: 10px; align-items: center;
-            background: var(--card-white);
-            border-radius: 16px; padding: 6px 6px 6px 16px;
-            box-shadow: 0 4px 16px rgba(91,97,232,0.06);
-        }
-        .join-card input {
-            flex: 1; min-width: 0; border: none; outline: none; background: transparent;
-            font-size: 16px; font-family: inherit; color: var(--text-dark);
-            letter-spacing: 3px; text-transform: uppercase; font-weight: 700;
-        }
-        .join-card input::placeholder { letter-spacing: normal; text-transform: none; font-weight: 500; color: var(--text-gray); }
-        .join-go {
-            background: var(--accent); color: #fff; border: none;
-            border-radius: 12px; padding: 0 18px; height: 40px;
+        .up-empty { text-align: center; font-size: 13.5px; color: var(--text-gray); padding: 22px; line-height: 1.5; }
+
+        /* create-activity sheet */
+        .pa-title { font-size: 20px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 10px; }
+        .pa-group { margin-bottom: 16px; }   /* breathing room between form controls */
+        .pa-label { font-size: 12px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 0 2px 9px; }
+        /* side-by-side name + location */
+        .pa-duo { display: flex; gap: 10px; }
+        .pa-field { flex: 1; min-width: 0; }
+        /* smart auto-schedule button */
+        .pa-auto {
+            width: 100%; margin-top: 9px;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            background: rgba(91,97,232,0.07); border: 1.5px solid rgba(91,97,232,0.28);
+            color: var(--accent); border-radius: 13px; padding: 12px;
             font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit;
-            flex-shrink: 0; transition: transform 0.15s;
+            transition: transform 0.15s, background 0.2s;
         }
-        .join-go:active { transform: scale(0.94); }
-
-        /* hangout create sheet */
-        .hu-title { font-size: 22px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 4px; letter-spacing: -0.4px; }
-        .hu-sub { font-size: 13.5px; color: var(--text-gray); text-align: center; }
-        .hu-label { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 18px 2px 9px; }
-        .hu-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-        .hu-chip {
-            display: flex; flex-direction: column; align-items: center; gap: 5px;
-            background: #fff; border: 1.5px solid transparent;
-            border-radius: 16px; padding: 13px 6px; cursor: pointer;
-            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
-            transition: transform 0.12s, border-color 0.15s, background 0.15s;
-        }
-        .hu-chip .e { font-size: 24px; }
-        .hu-chip .n { font-size: 12px; font-weight: 600; color: var(--text-dark); }
-        .hu-chip.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); }
-        .hu-chip:active { transform: scale(0.95); }
-
-        .hu-input {
-            width: 100%; border: none; outline: none;
-            background: #fff; border-radius: 14px; padding: 14px 16px;
-            font-size: 15px; font-family: inherit; color: var(--text-dark);
+        .pa-auto:active { transform: scale(0.98); }
+        .pa-auto span { font-size: 16px; }
+        .pa-input {
+            width: 100%; border: none; outline: none; background: #fff;
+            border-radius: 13px; padding: 13px 15px; font-size: 15px;
+            font-family: inherit; color: var(--text-dark);
             box-shadow: 0 3px 12px rgba(91,97,232,0.05);
         }
-        .hu-durs { display: flex; gap: 8px; }
-        .hu-dur {
-            flex: 1; text-align: center;
-            background: #fff; border: 1.5px solid transparent; border-radius: 13px;
-            padding: 11px 4px; font-size: 13.5px; font-weight: 600; color: var(--text-dark);
-            cursor: pointer; box-shadow: 0 3px 12px rgba(91,97,232,0.05);
-            transition: border-color 0.15s, background 0.15s, color 0.15s;
+        /* five core category icons on one even row */
+        .pa-acts { display: flex; gap: 8px; }
+        .pa-emoji {
+            flex: 1; height: 50px; border-radius: 14px; background: #fff;
+            display: flex; align-items: center; justify-content: center; font-size: 22px;
+            cursor: pointer; border: 1.5px solid transparent;
+            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+            transition: border-color 0.15s, background 0.15s;
         }
-        .hu-dur.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); color: var(--accent); }
+        .pa-emoji.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); }
+        /* custom-icon tile on the right */
+        .pa-emoji.custom { border: 1.5px dashed var(--offline); color: var(--accent); }
+        .pa-emoji.custom.sel { border-style: solid; border-color: var(--accent); }
 
-        .hu-create {
-            width: 100%; margin-top: 24px;
-            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
-            color: #fff; border: none; border-radius: 18px; padding: 16px;
-            font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit;
-            box-shadow: 0 10px 24px rgba(106,111,232,0.35);
-            transition: transform 0.15s;
+        /* search-all-friends picker */
+        .pa-allbtn {
+            width: 100%; margin-top: 13px;
+            background: #fff; color: var(--accent); border: 1.5px solid var(--accent);
+            border-radius: 14px; padding: 15px; font-size: 15px; font-weight: 800;
+            cursor: pointer; font-family: inherit; transition: background 0.2s, transform 0.15s;
         }
-        .hu-create:active { transform: scale(0.98); }
-
-        /* created / code pane */
-        .hu-done-icon {
-            width: 64px; height: 64px; border-radius: 50%;
-            background: rgba(52,199,89,0.14); color: var(--free);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 32px; margin: 6px auto 12px;
-        }
-        .hu-code-box {
-            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
-            border-radius: 22px; padding: 22px; text-align: center; color: #fff;
-            box-shadow: 0 12px 30px rgba(106,111,232,0.4);
-        }
-        .hu-code-box .lab { font-size: 12.5px; opacity: 0.85; font-weight: 600; letter-spacing: 0.4px; }
-        .hu-code {
-            font-family: 'SF Mono', ui-monospace, Menlo, monospace;
-            font-size: 46px; font-weight: 800; letter-spacing: 10px;
-            margin: 8px 0 2px; padding-left: 10px;
-        }
-        .hu-share-row { display: flex; gap: 10px; margin-top: 14px; }
-        .hu-share-btn {
-            flex: 1; background: #fff; color: var(--accent); border: none;
-            border-radius: 14px; padding: 14px; font-size: 14.5px; font-weight: 700;
-            cursor: pointer; font-family: inherit;
-            box-shadow: 0 4px 14px rgba(91,97,232,0.1);
-            transition: transform 0.15s;
-        }
-        .hu-share-btn:active { transform: scale(0.96); }
-        .hu-notified {
-            display: flex; align-items: center; gap: 12px;
-            background: #fff; border-radius: 16px; padding: 13px 15px; margin-top: 8px;
-            box-shadow: 0 4px 14px rgba(91,97,232,0.05);
-        }
-        .hu-notified .tx { font-size: 13.5px; font-weight: 600; color: var(--text-dark); flex: 1; }
-        .hu-notified .joiners .avatar { width: 30px; height: 30px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
-        .hu-notified .joiners .avatar:first-child { margin-left: 0; }
-        .hu-done-btn {
-            width: 100%; margin-top: 18px;
-            background: #f0f1f6; color: var(--text-dark); border: none;
-            border-radius: 16px; padding: 15px; font-size: 15px; font-weight: 700;
-            cursor: pointer; font-family: inherit;
-        }
-
-        /* custom activity + when reveal inputs */
-        .hu-reveal { margin-top: 9px; display: none; }
-        .hu-reveal.show { display: block; }
-        .hu-input[type="datetime-local"] { color: var(--text-dark); }
-
-        /* invite free friends (live screen) */
-        .hu-friend {
-            display: flex; align-items: center; gap: 12px;
-            background: #fff; border-radius: 16px; padding: 11px 13px; margin-bottom: 8px;
-            box-shadow: 0 4px 14px rgba(91,97,232,0.05);
-        }
-        .hu-friend .avatar { width: 38px; height: 38px; font-size: 13px; }
-        .hu-friend .nm { flex: 1; min-width: 0; }
-        .hu-friend .nm .a { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
-        .hu-friend .nm .b { font-size: 12px; color: var(--free); font-weight: 600; margin-top: 1px; }
-        .hu-friend .nm .b.muted { color: var(--text-gray); }
-        .hu-search { margin-bottom: 10px; }
-        .hu-empty { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
-        .hu-pling-btn {
-            background: var(--accent); color: #fff; border: none;
-            border-radius: 11px; padding: 8px 16px; font-size: 13.5px; font-weight: 700;
-            cursor: pointer; font-family: inherit; flex-shrink: 0;
-            transition: transform 0.15s, background 0.2s, color 0.2s;
-        }
-        .hu-pling-btn:active { transform: scale(0.93); }
-        .hu-pling-btn.sent { background: #e9ecf5; color: var(--free); cursor: default; }
-
-        /* Now / Upcoming segmented control */
-        .plan-seg-row { display: flex; justify-content: center; margin: 2px 0 16px; }
-        .segmented { display: inline-flex; background: #e6e8f5; border-radius: 13px; padding: 3px; gap: 3px; }
-        .seg-btn { border: none; background: transparent; font-family: inherit; font-size: 13.5px; font-weight: 700; color: var(--text-gray); padding: 7px 22px; border-radius: 10px; cursor: pointer; transition: color 0.2s, background 0.2s, box-shadow 0.2s; }
-        .seg-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
-        /* transition-based fade — resting state is always opacity:1 (Safari-safe) */
-        #nowView, #upcomingView { transition: opacity 0.22s ease; }
-
-        /* Upcoming (group) event cards */
-        .grp-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--accent); background: rgba(91,97,232,0.1); padding: 3px 9px; border-radius: 8px; margin-bottom: 10px; }
-        .up-roster { font-size: 12.5px; font-weight: 700; margin: 2px 2px 11px; }
-        .up-roster .go { color: var(--free); }
-        .up-roster .mb { color: #c98a00; }
-        .up-roster .no { color: var(--text-gray); }
-        .up-rsvp { display: flex; gap: 8px; }
-        .up-btn { flex: 1; border: 1.5px solid #e3e5ee; background: #fff; border-radius: 12px; padding: 10px 4px; font-size: 13.5px; font-weight: 700; color: var(--text-gray); cursor: pointer; font-family: inherit; transition: all 0.15s; }
-        .up-btn:active { transform: scale(0.95); }
-        .up-btn.going { background: var(--accent); border-color: var(--accent); color: #fff; }
-        .up-btn.going.sel { box-shadow: 0 0 0 2.5px rgba(91,97,232,0.3); }
-        .up-btn.maybe.sel { background: var(--busy); border-color: var(--busy); color: #5b4b00; }
-        .up-btn.cant.sel { background: #ff5a5a; border-color: #ff5a5a; color: #fff; }
-        .up-empty { text-align: center; color: var(--text-gray); font-size: 13px; padding: 24px 10px; }
-
-        /* your plans / badges */
-        .plan-card.tappable { cursor: pointer; transition: transform 0.15s; }
-        .plan-card.tappable:active { transform: scale(0.99); }
-        .plan-title-row { display: flex; align-items: center; gap: 8px; }
-        .plan-badge {
-            font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 7px;
-            background: rgba(91,97,232,0.1); color: var(--accent);
-            letter-spacing: 0.3px; text-transform: uppercase; flex-shrink: 0;
-        }
-        .plan-badge.host { background: rgba(52,199,89,0.14); color: var(--free); }
-        .plan-code-mini {
-            font-family: 'SF Mono', ui-monospace, Menlo, monospace;
-            font-weight: 800; letter-spacing: 2px; color: var(--accent); font-size: 13px;
-        }
-        .manage-btn {
-            background: #f0f1f6; color: var(--text-dark); border: none;
-            border-radius: 12px; padding: 9px 16px; font-size: 14px; font-weight: 600;
-            cursor: pointer; font-family: inherit; transition: transform 0.15s;
-        }
-        .manage-btn:active { transform: scale(0.94); }
-        .empty-plans {
-            text-align: center; color: var(--text-gray); font-size: 13px;
-            background: rgba(255,255,255,0.5); border: 1.5px dashed var(--offline);
-            border-radius: 16px; padding: 16px;
-        }
-
-        /* keep plan rows from overflowing the card */
-        .plan-row { gap: 12px; }
-        .plan-row .join-btn, .plan-row .manage-btn { flex-shrink: 0; white-space: nowrap; }
-        .joiners { flex: 1; min-width: 0; }
-
-        /* join sheet */
-        .jn-icon { font-size: 30px; }
-        .jn-person {
+        .pa-allbtn:active { background: rgba(91,97,232,0.07); transform: scale(0.99); }
+        .pa-allwrap { margin-top: 10px; }
+        .pa-frow {
             display: flex; align-items: center; gap: 11px;
-            background: #fff; border-radius: 14px; padding: 10px 13px; margin-bottom: 7px;
-            box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+            background: #fff; border: 1px solid #eef0f7; border-radius: 14px;
+            padding: 9px 12px; margin-bottom: 8px;
         }
-        .jn-person .avatar { width: 36px; height: 36px; font-size: 12.5px; flex-shrink: 0; }
-        .jn-person .nm { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
-        .jn-person .tag { font-size: 10.5px; font-weight: 700; color: var(--accent); background: rgba(91,97,232,0.1); padding: 3px 9px; border-radius: 7px; flex-shrink: 0; }
-        .jn-person .tag.host { color: var(--free); background: rgba(52,199,89,0.14); }
-        /* invite / RSVP cards (Now feed) */
-        .plan-card.dim { opacity: 0.58; }
-        .plan-sub { font-size: 12.5px; color: var(--text-gray); margin-top: 2px; }
-        .status-pill { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 7px; flex-shrink: 0; }
-        .status-pill.going { color: var(--free); background: rgba(34,197,94,0.14); }
-        .status-pill.maybe { color: #c98a00; background: rgba(255,204,51,0.2); }
-        .status-pill.cant  { color: #e23b3b; background: rgba(255,90,90,0.14); }
-        .status-pill.host  { color: var(--accent); background: rgba(91,97,232,0.12); }
-        .pl-rsvp { display: flex; gap: 8px; margin-top: 12px; }
-        .pl-rsvp-btn { flex: 1; border: 1.5px solid #e3e5ee; background: #fff; border-radius: 11px; padding: 9px 4px; font-size: 13px; font-weight: 700; color: var(--text-gray); cursor: pointer; font-family: inherit; transition: all 0.15s; }
-        .pl-rsvp-btn:active { transform: scale(0.95); }
-        .pl-rsvp-btn.going.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
-        .pl-rsvp-btn.maybe.sel { background: var(--busy); border-color: var(--busy); color: #5b4b00; }
-        .pl-rsvp-btn.cant.sel  { background: #ff5a5a; border-color: #ff5a5a; color: #fff; }
-        .add-friend-btn { background: none; border: none; color: var(--accent); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; padding: 9px 2px 2px; }
-        .now-empty { text-align: center; color: var(--text-gray); font-size: 13px; padding: 18px; }
+        .pa-frow .avatar { width: 38px; height: 38px; font-size: 13px; }
+        .pa-frow .who { flex: 1; min-width: 0; }
+        .pa-frow .who .n { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .pa-frow .who .s { font-size: 12px; color: var(--text-gray); margin-top: 1px; }
+        .pa-frow .who .s.free { color: var(--free); font-weight: 600; }
+        .pa-addb {
+            background: var(--accent); color: #fff; border: none; border-radius: 10px;
+            padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
+            font-family: inherit; flex-shrink: 0; transition: transform 0.15s, background 0.2s, color 0.2s;
+        }
+        .pa-addb:active { transform: scale(0.93); }
+        .pa-addb.added { background: #e9ecf5; color: var(--free); }
+        .pa-nomatch { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
 
-        /* hangout detail sheet */
-        .hd-action { width: 100%; margin-top: 10px; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; background: #f0f1f6; color: var(--text-dark); transition: transform 0.15s; }
-        .hd-action:active { transform: scale(0.98); }
-        .hd-action.add { background: rgba(91,97,232,0.1); color: var(--accent); }
-        .hd-action.danger { background: #fff; color: #ff3b30; box-shadow: 0 3px 12px rgba(255,59,48,0.1); }
-        .hd-member { display: flex; align-items: center; gap: 11px; background: #fff; border-radius: 14px; padding: 10px 13px; margin-bottom: 7px; box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
-        .hd-member .avatar { width: 34px; height: 34px; font-size: 12px; }
-        .hd-member .nm { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text-dark); }
-        .hd-member .tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 7px; flex-shrink: 0; color: var(--free); background: rgba(34,197,94,0.14); }
-        .hd-member .tag.host { color: var(--accent); background: rgba(91,97,232,0.12); }
+        /* premium AI suggestion banner */
+        .pa-sugg {
+            width: 100%; display: flex; align-items: center; gap: 12px;
+            margin: 11px 0; padding: 13px 15px; border-radius: 16px;
+            background: linear-gradient(135deg, rgba(124,131,240,0.2), rgba(91,97,232,0.1));
+            border: 1.5px solid rgba(91,97,232,0.28);
+            cursor: pointer; font-family: inherit; text-align: left;
+            transition: transform 0.15s;
+        }
+        .pa-sugg:active { transform: scale(0.98); }
+        .pa-sugg-ic { font-size: 22px; flex-shrink: 0; }
+        .pa-sugg-tx { display: flex; flex-direction: column; min-width: 0; }
+        .pa-sugg .t1 { font-size: 10.5px; font-weight: 800; letter-spacing: 0.5px; color: var(--accent); }
+        .pa-sugg .t2 { font-size: 14.5px; font-weight: 700; color: var(--text-dark); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-        /* toast */
+        /* WHO'S COMING quick cross-circle pills — compact */
+        .pa-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+        .pa-pill {
+            display: inline-flex; align-items: center; gap: 5px;
+            background: #fff; border: 1.5px solid #e7e9f3; color: var(--text-dark);
+            border-radius: 11px; padding: 7px 11px; font-size: 12.5px; font-weight: 700;
+            cursor: pointer; font-family: inherit;
+            transition: background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
+        }
+        .pa-pill::before { content: '+'; font-weight: 800; color: var(--accent); }
+        .pa-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: none; }
+        .pa-pill.on::before { content: '✓'; color: #fff; }
+        /* distant best friends — subtle green glow instead of a star */
+        .pa-pill.near { border-color: rgba(34,197,94,0.45); box-shadow: 0 0 0 2px rgba(34,197,94,0.16), 0 2px 8px rgba(34,197,94,0.14); }
+        .pa-create {
+            width: 100%; margin-top: 20px; background: var(--accent);
+            color: #fff; border: none; border-radius: 16px; padding: 15px;
+            font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit;
+            box-shadow: 0 10px 24px rgba(91,97,232,0.32);
+        }
+
         .toast {
-            position: absolute; left: 50%; bottom: 108px;
-            transform: translateX(-50%) translateY(20px);
+            position: absolute; bottom: 108px; left: 50%;
+            transform: translateX(-50%) translateY(16px);
             background: var(--text-dark); color: #fff; font-size: 13px; font-weight: 600;
-            padding: 11px 18px; border-radius: 14px; max-width: 80%; text-align: center;
-            opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
-            z-index: 60; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+            padding: 11px 18px; border-radius: 14px;
+            opacity: 0; pointer-events: none;
+            transition: opacity 0.25s, transform 0.25s;
+            z-index: 60; max-width: 80%; text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.25);
         }
         .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* ---- Event Detail modal (slide-up, full-screen white) ---- */
+        .ev-modal {
+            position: absolute; inset: 0;
+            background: #fff; border-radius: 46px;
+            display: flex; flex-direction: column;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+            z-index: 70; overflow: hidden;
+        }
+        .ev-modal.open { transform: translateY(0); }
+        .ev-top { padding: 50px 22px 4px; flex-shrink: 0; }
+        .ev-back {
+            width: 40px; height: 40px; border-radius: 13px;
+            background: #f4f5fa; border: none; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            color: var(--text-dark); transition: transform 0.15s, background 0.2s;
+        }
+        .ev-back:active { transform: scale(0.9); background: #e9ebf5; }
+        .ev-back svg { width: 22px; height: 22px; }
+        .ev-scroll { flex: 1; overflow-y: auto; padding: 8px 22px 30px; }
+        .ev-scroll::-webkit-scrollbar { display: none; }
+
+        .ev-iconlg {
+            width: 64px; height: 64px; border-radius: 20px;
+            background: rgba(91,97,232,0.1);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 32px; margin-bottom: 12px;
+        }
+        .ev-title { font-size: 27px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.6px; line-height: 1.1; }
+        .ev-when { font-size: 15px; font-weight: 700; color: var(--accent); margin-top: 7px; }
+        .ev-loc { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; color: var(--text-gray); margin-top: 4px; text-decoration: none; }
+        .ev-loc u { text-decoration: underline; text-underline-offset: 2px; }
+        .ev-statuspill {
+            display: inline-flex; align-items: center; gap: 6px;
+            font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px;
+            padding: 5px 11px 5px 9px; border-radius: 9px; margin-top: 13px;
+        }
+        .ev-statuspill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+        .ev-statuspill.host { color: var(--free); background: rgba(34,197,94,0.14); }
+        .ev-statuspill.host::before { background: var(--free); }
+        .ev-statuspill.att { color: var(--accent); background: rgba(91,97,232,0.12); }
+        .ev-statuspill.att::before { background: var(--accent); }
+
+        /* your-RSVP iOS-style segmented control (attendee view) */
+        .myrsvp-label { font-size: 11.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 14px 2px 8px; }
+        .myrsvp { display: flex; background: #f0f1f6; border-radius: 13px; padding: 3px; gap: 3px; }
+        .myrsvp-btn {
+            flex: 1; border: none; background: transparent; font-family: inherit;
+            font-size: 13.5px; font-weight: 700;
+            padding: 9px 4px; border-radius: 10px; cursor: pointer;
+            transition: opacity 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+        }
+        /* each option carries its own status color (green / muted orange / muted red) */
+        .myrsvp-btn[data-r="going"] { color: var(--free); }
+        .myrsvp-btn[data-r="maybe"] { color: #c98a00; }
+        .myrsvp-btn[data-r="cant"]  { color: #d9534f; }
+        .myrsvp-btn:not(.active) { opacity: 0.5; }   /* mute the unselected */
+        .myrsvp-btn.active { background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .myrsvp-btn:active { transform: scale(0.97); }
+
+        /* 3-way RSVP splitter */
+        .ev-tabs { display: flex; background: #e6e8f5; border-radius: 14px; padding: 3px; gap: 3px; margin: 22px 0 14px; }
+        .ev-tab {
+            flex: 1; border: none; background: transparent; font-family: inherit;
+            font-size: 13px; font-weight: 700; color: var(--text-gray);
+            padding: 9px 4px; border-radius: 11px; cursor: pointer;
+            transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+        }
+        .ev-tab.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
+        .ev-tab .ct { opacity: 0.6; font-weight: 800; }
+
+        .ev-row {
+            display: flex; align-items: center; gap: 12px;
+            background: #fff; border: 1px solid #eef0f7; border-radius: 16px;
+            padding: 11px 13px; margin-bottom: 9px;
+            animation: evRowIn 0.26s ease both;   /* rows animate in as the list updates */
+        }
+        @keyframes evRowIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+        .ev-row.you { border-color: rgba(91,97,232,0.35); background: rgba(91,97,232,0.04); }
+        .ev-row .avatar { width: 42px; height: 42px; font-size: 14px; }
+        .ev-row .who { flex: 1; min-width: 0; }
+        .ev-row .who .n { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+        .ev-circle-pill { font-size: 10.5px; font-weight: 700; color: var(--text-gray); background: #f0f1f6; padding: 3px 9px; border-radius: 8px; margin-top: 3px; display: inline-block; }
+        .ev-empty { text-align: center; font-size: 13.5px; color: var(--text-gray); padding: 26px; }
+
+        /* host-only privileges */
+        .ev-host { margin-top: 26px; border-top: 1px solid #eef0f7; padding-top: 22px; }
+        .ev-host-label { font-size: 12px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin-bottom: 10px; }
+        .ev-nudge {
+            width: 100%; background: rgba(91,97,232,0.1); color: var(--accent);
+            border: none; border-radius: 15px; padding: 14px; font-size: 15px; font-weight: 800;
+            cursor: pointer; font-family: inherit; transition: transform 0.15s, background 0.25s, color 0.25s;
+        }
+        .ev-nudge:active { transform: scale(0.98); }
+        .ev-nudge.done { background: var(--free); color: #fff; }
+        .ev-pin { margin-top: 22px; }
+        .ev-pin textarea {
+            width: 100%; min-height: 84px; resize: none;
+            border: 1.5px solid #e7e9f3; outline: none; background: #fbfbfe;
+            border-radius: 15px; padding: 13px 15px; font-size: 14.5px; line-height: 1.4;
+            font-family: inherit; color: var(--text-dark);
+            transition: border-color 0.2s;
+        }
+        .ev-pin textarea:focus { border-color: var(--accent); }
+        .ev-pin-save {
+            margin-top: 10px; background: var(--accent); color: #fff; border: none;
+            border-radius: 13px; padding: 11px 20px; font-size: 14px; font-weight: 700;
+            cursor: pointer; font-family: inherit; transition: transform 0.15s;
+        }
+        .ev-pin-save:active { transform: scale(0.96); }
+        .ev-delete {
+            width: 100%; margin-top: 22px;
+            background: #fff; color: #ff3b30; border: 1.5px solid rgba(255,59,48,0.25);
+            border-radius: 15px; padding: 14px; font-size: 15px; font-weight: 700;
+            cursor: pointer; font-family: inherit; transition: transform 0.15s, background 0.2s;
+        }
+        .ev-delete:active { transform: scale(0.98); background: rgba(255,59,48,0.06); }
     </style>
 </head>
 <body>
@@ -333,658 +401,488 @@
 
         <div class="content">
 
-            <div class="plan-seg-row anim" style="animation-delay:0.04s">
-                <div class="segmented">
-                    <button class="seg-btn active" data-seg="now" onclick="setPlanSeg('now')">Now</button>
-                    <button class="seg-btn" data-seg="upcoming" onclick="setPlanSeg('upcoming')">Upcoming</button>
+            <div class="section-label anim" style="animation-delay:0.10s">SUGGESTED TO INVITE</div>
+            <div class="carousel anim" id="suggCarousel" style="animation-delay:0.12s">
+                <div class="sugg-chip">
+                    <div class="sugg-av"><div class="avatar">CM</div><button class="sugg-add" onclick="toggleSugg(this,'Colin Ma')">+</button></div>
+                    <div class="nm">Colin Ma</div>
+                    <div class="sub">2 wks quiet</div>
+                </div>
+                <div class="sugg-chip">
+                    <div class="sugg-av"><div class="avatar">TW</div><button class="sugg-add" onclick="toggleSugg(this,'Tara Whitfield')">+</button></div>
+                    <div class="nm">Tara W.</div>
+                    <div class="sub">10 days</div>
+                </div>
+                <div class="sugg-chip">
+                    <div class="sugg-av"><div class="avatar">PN</div><button class="sugg-add" onclick="toggleSugg(this,'Priya Nair')">+</button></div>
+                    <div class="nm">Priya N.</div>
+                    <div class="sub">new here</div>
+                </div>
+                <div class="sugg-chip">
+                    <div class="sugg-av"><div class="avatar">MD</div><button class="sugg-add" onclick="toggleSugg(this,'Marco Diaz')">+</button></div>
+                    <div class="nm">Marco D.</div>
+                    <div class="sub">3 wks</div>
+                </div>
+                <div class="sugg-chip">
+                    <div class="sugg-av"><div class="avatar">JE</div><button class="sugg-add" onclick="toggleSugg(this,'Jeffery Epstein')">+</button></div>
+                    <div class="nm">Jeffery E.</div>
+                    <div class="sub">1 wk</div>
                 </div>
             </div>
 
-            <div id="nowView">
+            <div id="upcomingList"></div>
 
-            <div class="free-hero anim" style="animation-delay:0.05s">
-                <div class="big">3 friends free</div>
-                <div class="sub">right now · good time to link up</div>
-                <div class="face-stack">
-                    <div class="avatar">HY</div>
-                    <div class="avatar">NL</div>
-                    <div class="avatar">SC</div>
-                </div>
-            </div>
-
-            <button class="start-btn anim" style="animation-delay:0.10s; margin-top:18px" onclick="openHangout()">+ Start a hangout</button>
-
-            <div class="join-card anim" style="margin-top:10px; animation-delay:0.12s">
-                <input id="joinInput" maxlength="4" placeholder="Got a code? Join a hangout" />
-                <button class="join-go" onclick="joinByCode()">Join</button>
-            </div>
-
-            <!-- invites + happening-now rendered here (private, invite-only) -->
-            <div id="nowFeed"></div>
-
-            </div><!-- /nowView -->
-
-            <div id="upcomingView" style="display:none"></div>
-
-            <div class="bottom-pad"></div>
+            <div class="bottom-pad" style="height:150px"></div>
         </div>
+
+        <!-- floating action button -->
+        <button class="plan-primary anim" style="animation-delay:0.05s" onclick="openPlan()">+ Plan Activity</button>
 
         <div class="nav" id="nav"></div>
 
-        <!-- Hangout sheet -->
-        <div class="sheet-scrim" id="huScrim" onclick="closeHangout()"></div>
-        <div class="sheet" id="huSheet">
+        <!-- Plan-an-activity sheet -->
+        <div class="sheet-scrim" id="paScrim" onclick="closePlan()"></div>
+        <div class="sheet" id="paSheet">
             <div class="sheet-handle"></div>
+            <div class="pa-title">Plan an activity</div>
 
-            <div id="huSetup">
-                <div class="hu-title">Start a hangout</div>
-                <div class="hu-sub">Get a code to share · ping free friends after</div>
-
-                <div class="hu-label">WHAT ARE YOU DOING?</div>
-                <div class="hu-acts">
-                    <div class="hu-chip sel" onclick="pickAct(this,'Coffee','☕')"><span class="e">☕</span><span class="n">Coffee</span></div>
-                    <div class="hu-chip" onclick="pickAct(this,'Sports','🏀')"><span class="e">🏀</span><span class="n">Pickup</span></div>
-                    <div class="hu-chip" onclick="pickAct(this,'Food','🍜')"><span class="e">🍜</span><span class="n">Food</span></div>
-                    <div class="hu-chip" onclick="pickAct(this,'Study','📚')"><span class="e">📚</span><span class="n">Study</span></div>
-                    <div class="hu-chip" onclick="pickAct(this,'Games','🎮')"><span class="e">🎮</span><span class="n">Games</span></div>
-                    <div class="hu-chip" onclick="pickAct(this,'Custom','✨')"><span class="e">✨</span><span class="n">Custom</span></div>
+            <div class="pa-group">
+                <div class="pa-label">WHAT'S THE PLAN?</div>
+                <div class="pa-acts">
+                    <div class="pa-emoji sel" onclick="pickPa(this,'🍽️')">🍽️</div>
+                    <div class="pa-emoji" onclick="pickPa(this,'🎬')">🎬</div>
+                    <div class="pa-emoji" onclick="pickPa(this,'🏀')">🏀</div>
+                    <div class="pa-emoji" onclick="pickPa(this,'📚')">📚</div>
+                    <div class="pa-emoji" onclick="pickPa(this,'🎉')">🎉</div>
+                    <div class="pa-emoji custom" id="paCustomIcon" title="Custom icon" onclick="pickCustomIcon(this)">➕</div>
                 </div>
-                <div class="hu-reveal" id="huCustomWrap">
-                    <input class="hu-input" id="huCustom" placeholder="Name your hangout…" maxlength="24" />
-                </div>
-
-                <div class="hu-label">WHERE?</div>
-                <input class="hu-input" id="huPlace" placeholder="Add a place (optional)" />
-
-                <div class="hu-label">WHEN? · SPONTANEOUS ONLY</div>
-                <div class="hu-durs">
-                    <div class="hu-dur sel" onclick="pickWhen(this,0)">Now</div>
-                    <div class="hu-dur" onclick="pickWhen(this,30)">+30 min</div>
-                    <div class="hu-dur" onclick="pickWhen(this,60)">+1 hr</div>
-                </div>
-
-                <div class="hu-label">HOW LONG IS THE HANGOUT?</div>
-                <div class="hu-durs">
-                    <div class="hu-dur" onclick="pickDur(this,'30 min')">30 min</div>
-                    <div class="hu-dur sel" onclick="pickDur(this,'1 hr')">1 hr</div>
-                    <div class="hu-dur" onclick="pickDur(this,'2 hr')">2 hr</div>
-                </div>
-
-                <button class="hu-create" onclick="createHangout()">Create hangout</button>
+                <button class="pa-sugg" onclick="applySuggestion()">
+                    <span class="pa-sugg-ic">⚡</span>
+                    <span class="pa-sugg-tx">
+                        <span class="t1">SUGGESTED</span>
+                        <span class="t2">Smash &amp; Subs at your place</span>
+                    </span>
+                </button>
             </div>
 
-            <div id="huCreated" style="display:none">
-                <div class="hu-done-icon">✓</div>
-                <div class="hu-title" id="huHeadline">Hangout is live</div>
-                <div class="hu-sub" id="huRecap">Coffee · now · 1 hr long</div>
-
-                <div class="hu-code-box" style="margin-top:18px">
-                    <div class="lab">JOIN CODE</div>
-                    <div class="hu-code" id="huCode">KQ72</div>
-                    <div class="hu-share-row">
-                        <button class="hu-share-btn" onclick="copyCode()" id="huCopyBtn">Copy code</button>
-                        <button class="hu-share-btn" onclick="shareHangout()">Share</button>
+            <div class="pa-group">
+                <div class="pa-duo">
+                    <div class="pa-field">
+                        <div class="pa-label">THE MOVE</div>
+                        <input class="pa-input" id="paName" placeholder="Name it" maxlength="32" />
+                    </div>
+                    <div class="pa-field">
+                        <div class="pa-label">WHERE?</div>
+                        <input class="pa-input" id="paWhere" placeholder="Add a place" maxlength="32" />
                     </div>
                 </div>
-
-                <div class="hu-label">FREE RIGHT NOW · TAP TO PLING</div>
-                <div class="hu-friend">
-                    <div class="avatar">HY</div>
-                    <div class="nm"><div class="a">Helen Yan</div><div class="b">free 30m</div></div>
-                    <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                </div>
-                <div class="hu-friend">
-                    <div class="avatar">NL</div>
-                    <div class="nm"><div class="a">Nik Lako</div><div class="b">free 1h</div></div>
-                    <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                </div>
-                <div class="hu-friend">
-                    <div class="avatar">SC</div>
-                    <div class="nm"><div class="a">Shashank Chanomulu</div><div class="b">free 15m</div></div>
-                    <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                </div>
-
-                <div class="hu-label">INVITE ANYONE</div>
-                <input class="hu-input hu-search" id="huSearch" placeholder="🔍  Search friends" oninput="filterInvite()" />
-                <div id="huInviteList">
-                    <div class="hu-friend" data-name="Helen Yan">
-                        <div class="avatar">HY</div>
-                        <div class="nm"><div class="a">Helen Yan</div><div class="b">free 30m</div></div>
-                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                    </div>
-                    <div class="hu-friend" data-name="Nik Lako">
-                        <div class="avatar">NL</div>
-                        <div class="nm"><div class="a">Nik Lako</div><div class="b">free 1h</div></div>
-                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                    </div>
-                    <div class="hu-friend" data-name="Ansh Gupta">
-                        <div class="avatar">AG</div>
-                        <div class="nm"><div class="a">Ansh Gupta</div><div class="b muted">in class · until 3:30</div></div>
-                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                    </div>
-                    <div class="hu-friend" data-name="Shashank Chanomulu">
-                        <div class="avatar">SC</div>
-                        <div class="nm"><div class="a">Shashank Chanomulu</div><div class="b">free 15m</div></div>
-                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                    </div>
-                    <div class="hu-friend" data-name="Jeffery Epstein">
-                        <div class="avatar">JE</div>
-                        <div class="nm"><div class="a">Jeffery Epstein</div><div class="b muted">studying · Hagerty</div></div>
-                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                    </div>
-                    <div class="hu-friend" data-name="Tara Whitfield">
-                        <div class="avatar">TW</div>
-                        <div class="nm"><div class="a">Tara Whitfield</div><div class="b muted">offline</div></div>
-                        <button class="hu-pling-btn" onclick="sendPling(this)">Pling</button>
-                    </div>
-                </div>
-                <div class="hu-empty" id="huNoMatch" style="display:none">No friends match</div>
-
-                <button class="hu-done-btn" onclick="closeHangout()">Done</button>
-            </div>
-        </div>
-
-        <!-- Join event sheet -->
-        <div class="sheet-scrim" id="joinScrim" onclick="closeJoin()"></div>
-        <div class="sheet" id="joinSheet">
-            <div class="sheet-handle"></div>
-            <div class="hu-done-icon jn-icon" id="jnIcon" style="background:rgba(91,97,232,0.12); color:var(--accent)">☕</div>
-            <div class="hu-title" id="jnTitle">Coffee run</div>
-            <div class="hu-sub" id="jnMeta">Helen Yan · Berry Café · started 5 min ago</div>
-
-            <div class="hu-code-box" style="margin-top:18px">
-                <div class="lab">JOIN CODE</div>
-                <div class="hu-code" id="jnCode">K7Q2</div>
             </div>
 
-            <div class="hu-label">DETAILS</div>
-            <div class="info-card"><span class="ic">🕑</span><span class="tx" id="jnWhen">Today · now</span></div>
-            <div class="info-card"><span class="ic">⏳</span><span class="tx" id="jnDur">1 hr</span></div>
-            <div class="info-card"><span class="ic">📍</span><span class="tx" id="jnPlace">Berry Café</span></div>
+            <div class="pa-group">
+                <div class="pa-label">WHO'S COMING?</div>
+                <div class="pa-chips">
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Colin M.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tara W.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Priya N.</button>
+                    <button class="pa-pill" onclick="this.classList.toggle('on')">Lifting Monkeys</button>
+                    <button class="pa-pill" onclick="this.classList.toggle('on')">Study Crew</button>
+                </div>
 
-            <div class="hu-label" id="jnWhoLabel">WHO'S GOING</div>
-            <div id="jnWho"></div>
-
-            <button class="hu-create" id="jnConfirm" onclick="confirmJoin()">Join hangout</button>
-            <button class="hu-done-btn" onclick="closeJoin()">Cancel</button>
-        </div>
-
-        <!-- Hangout detail sheet -->
-        <div class="sheet-scrim" id="hdScrim" onclick="closeHd()"></div>
-        <div class="sheet" id="hdSheet">
-            <div class="sheet-handle"></div>
-            <div class="hu-done-icon" id="hdIcon" style="background:rgba(91,97,232,0.12); color:var(--accent)">☕</div>
-            <div class="hu-title" id="hdTitle">Hangout</div>
-            <div class="hu-sub" id="hdSub"></div>
-
-            <div class="hu-label">DETAILS</div>
-            <div class="info-card"><span class="ic">🕑</span><span class="tx" id="hdWhen"></span></div>
-            <div class="info-card"><span class="ic">⏳</span><span class="tx" id="hdDur"></span></div>
-            <div class="info-card"><span class="ic">📍</span><span class="tx" id="hdPlace"></span></div>
-
-            <div class="hu-label" id="hdMembersLabel">MEMBERS</div>
-            <div id="hdMembers"></div>
-
-            <div id="hdRsvpWrap">
-                <div class="hu-label">YOUR RSVP</div>
-                <div class="pl-rsvp" id="hdRsvp"></div>
+                <button class="pa-allbtn" id="paAllBtn" onclick="toggleAllFriends()">Search all friends</button>
+                <div class="pa-allwrap" id="paAllWrap" style="display:none">
+                    <input class="pa-input" id="paSearch" placeholder="🔍  Search friends" oninput="filterPaFriends()" style="margin-bottom:10px" />
+                    <div id="paFriendList">
+                        <div class="pa-frow" data-name="Helen Yan"><div class="avatar">HY</div><div class="who"><div class="n">Helen Yan</div><div class="s free">free 30m</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Nik Lako"><div class="avatar">NL</div><div class="who"><div class="n">Nik Lako</div><div class="s free">free 1h</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ansh Gupta"><div class="avatar">AG</div><div class="who"><div class="n">Ansh Gupta</div><div class="s">in class · until 3:30</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Shashank Chanomulu"><div class="avatar">SC</div><div class="who"><div class="n">Shashank Chanomulu</div><div class="s free">free 15m</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Jeffery Epstein"><div class="avatar">JE</div><div class="who"><div class="n">Jeffery Epstein</div><div class="s">studying · Hagerty</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Tara Whitfield"><div class="avatar">TW</div><div class="who"><div class="n">Tara Whitfield</div><div class="s">offline</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Marco Diaz"><div class="avatar">MD</div><div class="who"><div class="n">Marco Diaz</div><div class="s">offline</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Priya Nair"><div class="avatar">PN</div><div class="who"><div class="n">Priya Nair</div><div class="s free">free 45m</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Colin Ma"><div class="avatar">CM</div><div class="who"><div class="n">Colin Ma</div><div class="s">offline</div></div><button class="pa-addb" onclick="paToggleAdd(this)">Add</button></div>
+                    </div>
+                    <div class="pa-nomatch" id="paNoMatch" style="display:none">No friends match</div>
+                </div>
             </div>
 
-            <button class="hd-action add" onclick="addFriendCur()">+ Add a friend</button>
-            <button class="hd-action" id="hdManage" onclick="manageCur()">Manage members</button>
-            <button class="hd-action danger" id="hdDelete" onclick="deleteCur()">Delete hangout</button>
-            <button class="hd-action danger" id="hdLeave" onclick="leaveCur()">Leave hangout</button>
+            <div class="pa-group">
+                <div class="pa-label">WHEN?</div>
+                <input class="pa-input" id="paWhen" placeholder="e.g. Fri 7:00 PM" maxlength="28" />
+                <button class="pa-auto" onclick="autoTime()"><span>⚡</span> Auto-choose best time</button>
+            </div>
+
+            <button class="pa-create" onclick="createPlan()">Create plan</button>
+            <div style="height:10px"></div>
         </div>
 
         <div class="toast" id="toast"></div>
 
+        <!-- Event Detail modal -->
+        <div class="ev-modal" id="eventModal">
+            <div class="ev-top">
+                <button class="ev-back" onclick="closeEvent()" aria-label="Back">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+                </button>
+            </div>
+            <div class="ev-scroll">
+                <div class="ev-iconlg" id="evIcon">🎮</div>
+                <div class="ev-title" id="evTitle">Event</div>
+                <div class="ev-when" id="evWhen">When</div>
+                <a class="ev-loc" id="evLoc" href="#" target="_blank" rel="noopener">
+                    <span>📍</span><u id="evLocText">Place</u>
+                </a>
+                <div id="evMyRsvp"></div>
+
+                <div class="ev-tabs" id="evTabs">
+                    <button class="ev-tab active" data-tab="going" onclick="setEvTab('going')">Going <span class="ct" id="evCtGoing"></span></button>
+                    <button class="ev-tab" data-tab="maybe" onclick="setEvTab('maybe')">Maybe <span class="ct" id="evCtMaybe"></span></button>
+                    <button class="ev-tab" data-tab="other" onclick="setEvTab('other')">Invited <span class="ct" id="evCtOther"></span></button>
+                </div>
+                <div id="evList"></div>
+
+                <div class="ev-host" id="evHostBlock" style="display:none">
+                    <div class="ev-host-label">HOST TOOLS</div>
+                    <button class="ev-nudge" id="evNudge" onclick="nudgeInvites()">⚡ Nudge Pending Invites</button>
+                    <div class="ev-pin">
+                        <div class="ev-host-label" style="margin-top:4px">HOST ANNOUNCEMENT PINBOARD</div>
+                        <textarea id="evPinText" placeholder="Pin a note for attendees — logistics, what to bring, where to meet…"></textarea>
+                        <button class="ev-pin-save" onclick="savePinboard()">Save note</button>
+                    </div>
+                    <button class="ev-delete" onclick="deleteEvent()">Delete event</button>
+                </div>
+            </div>
+        </div>
+
         <div class="home-bar"></div>
     </div>
 </div>
-<script src="groups-data.js"></script>
 <script>
-    let huAct = 'Coffee', huEmoji = '☕', huDur = '1 hr', huWhen = 0, huCode = '';
+    /* Plans = long-lead coordination. Each plan tracks an RSVP headcount. */
+    let PLANS = [
+        { id: 'p0', emoji: '🎮', name: 'Smash night', when: 'Tonight · 8:00 PM', loc: 'My place', invited: ['ME','NL','JE'], going: 3, maybe: 1, mine: true, day: 0,
+          note: 'BYO controller. Pizza at 8:30 — Venmo me $6.',
+          people: [
+            { i: 'ME', name: 'You', st: 'going', circle: 'Host' },
+            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'JE', name: 'Jeffery Epstein', st: 'going', circle: 'Individual Friend' },
+            { i: 'TW', name: 'Tara Whitfield', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'SC', name: 'Shashank Chanomulu', st: 'invited', circle: 'Study Crew' },
+            { i: 'AG', name: 'Ansh Gupta', st: 'cant', circle: 'Lifting Monkeys' },
+          ] },
+        { id: 'p1', emoji: '🍽️', name: 'Birthday dinner', when: 'Fri · 7:00 PM', loc: 'Marshall', invited: ['HY','NL','SC','AG','TW'], going: 4, maybe: 2, day: 5,
+          people: [
+            { i: 'ME', name: 'You', st: 'going', circle: 'You' },
+            { i: 'HY', name: 'Helen Yan', st: 'going', circle: 'Individual Friend' },
+            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'SC', name: 'Shashank Chanomulu', st: 'going', circle: 'Study Crew' },
+            { i: 'AG', name: 'Ansh Gupta', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'TW', name: 'Tara Whitfield', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'MD', name: 'Marco Diaz', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'JE', name: 'Jeffery Epstein', st: 'invited', circle: 'Study Crew' },
+          ] },
+        { id: 'p2', emoji: '🎬', name: 'Movie night', when: 'Sat · 9:00 PM', loc: 'Union Theater', invited: ['NL','JE','SC'], going: 3, maybe: 1, day: 6,
+          people: [
+            { i: 'ME', name: 'You', st: 'maybe', circle: 'You' },
+            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'JE', name: 'Jeffery Epstein', st: 'going', circle: 'Individual Friend' },
+            { i: 'SC', name: 'Shashank Chanomulu', st: 'going', circle: 'Study Crew' },
+            { i: 'TW', name: 'Tara Whitfield', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'HY', name: 'Helen Yan', st: 'invited', circle: 'Individual Friend' },
+          ] },
+        { id: 'p3', emoji: '🏀', name: 'Weekend pickup', when: 'Sun · 2:00 PM', loc: 'RPAC Court 3', invited: ['NL','AG','MD','JE'], going: 5, maybe: 0, day: 7,
+          people: [
+            { i: 'ME', name: 'You', st: 'invited', circle: 'You' },
+            { i: 'NL', name: 'Nik Lako', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'AG', name: 'Ansh Gupta', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'MD', name: 'Marco Diaz', st: 'going', circle: 'Individual Friend' },
+            { i: 'JE', name: 'Jeffery Epstein', st: 'going', circle: 'Individual Friend' },
+            { i: 'HY', name: 'Helen Yan', st: 'going', circle: 'Individual Friend' },
+            { i: 'SC', name: 'Shashank Chanomulu', st: 'invited', circle: 'Study Crew' },
+          ] },
+    ];
+    let paEmoji = '🍽️';
 
-    /* ---- Now / Upcoming segment ---- */
-    function setPlanSeg(seg) {
-        document.querySelectorAll('.plan-seg-row .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
-        const now = document.getElementById('nowView');
-        const up = document.getElementById('upcomingView');
-        const showNow = seg === 'now';
-        // freeze entrance animations so hiding/showing can't restart them into opacity:0 (Safari)
-        deAnim(now);
-        if (!showNow) renderUpcoming();
-        showView(showNow ? now : up);
-        (showNow ? up : now).style.display = 'none';
-    }
-    function deAnim(el) {
-        el.querySelectorAll('.anim').forEach(n => {
-            n.classList.remove('anim');
-            n.style.animation = 'none';
-            n.style.opacity = '1';
-            n.style.transform = 'none';
-        });
-    }
-    function showView(el) {
-        el.style.display = '';
-        el.style.opacity = '0';
-        requestAnimationFrame(() => { el.style.opacity = '1'; });   // resting state stays 1
+    function flash(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
     }
 
-    /* aggregate every group's events into one upcoming feed */
-    function upcomingItems() {
-        const G = window.PLING_GROUPS || {};
-        const items = [];
-        Object.keys(G).forEach(gk => (G[gk].events || []).forEach(e => items.push({ gk, gname: G[gk].name, e })));
-        return items;
+    // live counts derived from the roster (people)
+    function countsOf(p) {
+        const ppl = p.people || [];
+        return {
+            going: ppl.filter(x => x.st === 'going').length,
+            maybe: ppl.filter(x => x.st === 'maybe').length,
+            other: ppl.filter(x => x.st === 'invited' || x.st === 'cant').length,
+        };
     }
-    function nameOfMember(gk, i) {
-        const m = (window.PLING_GROUPS[gk].members || []).find(x => x.i === i);
-        return m ? m.n.split(' ')[0] : i;
+    // current user's relationship to a plan
+    function userStatusOf(p) {
+        if (p.mine) return 'host';
+        const me = (p.people || []).find(x => x.i === 'ME');
+        if (!me || me.st === 'invited') return 'none';
+        return me.st;   // going | maybe | cant
+    }
+    function userBadge(p) {
+        const st = userStatusOf(p);
+        const map = {
+            host:  ['host', 'Hosting'],
+            going: ['going', 'Going'], maybe: ['maybe', 'Maybe'], cant: ['cant', "Can't"],
+            none:  ['respond', 'Respond'],
+        };
+        const [cls, label] = map[st];
+        return `<span class="user-rsvp-badge ${cls}">${label}</span>`;
+    }
+    function upCard(p) {
+        const c = countsOf(p);
+        const MAXF = 5;
+        let faces = p.invited.slice(0, MAXF).map(i => `<div class="avatar">${i}</div>`).join('');
+        if (p.invited.length > MAXF) faces += `<div class="avatar more">+${p.invited.length - MAXF}</div>`;
+        const readout = `<span class="rsvp-readout"><span class="go">${c.going} Going</span><span class="sepdot">·</span><span class="my">${c.maybe} Maybe</span></span>`;
+        return `<div class="up-card${p.mine ? ' mine' : ''}" onclick="openEvent('${p.id}')">
+            <div class="up-top">
+                <div class="up-icon">${p.emoji}</div>
+                <div class="up-head">
+                    <div class="up-textcol">
+                        <div class="up-namerow"><div class="up-name">${p.name}</div></div>
+                        <div class="up-when">${p.when}</div>
+                        <div class="up-loc">${p.loc}</div>
+                    </div>
+                    ${userBadge(p)}
+                </div>
+            </div>
+            <div class="up-bottom">
+                <div class="up-faces">${faces}</div>
+                ${readout}
+            </div>
+        </div>`;
     }
     function renderUpcoming() {
-        const items = upcomingItems();
-        const wrap = document.getElementById('upcomingView');
-        if (!items.length) { wrap.innerHTML = '<div class="up-empty">No upcoming group events.<br>Propose one from a group.</div>'; return; }
-        wrap.innerHTML = '<div class="section-label">UPCOMING · FROM YOUR GROUPS</div>' + items.map(({ gk, gname, e }) => {
-            const going = e.going.length + (e.me === 'going' ? 1 : 0);
-            const maybe = e.maybe.length + (e.me === 'maybe' ? 1 : 0);
-            const cant = e.cant.length + (e.me === 'cant' ? 1 : 0);
-            const sel = c => e.me === c ? ' sel' : '';
-            return `
-            <div class="plan-card">
-                <div class="grp-chip">👥 ${gname}</div>
-                <div class="plan-top">
-                    <div class="plan-icon">${e.emoji}</div>
-                    <div style="flex:1">
-                        <div class="plan-title">${e.title}</div>
-                        <div class="plan-meta">📍 ${e.loc} · 🕑 ${e.time}</div>
-                    </div>
-                </div>
-                <div class="up-roster"><span class="go">${going} going</span> · <span class="mb">${maybe} maybe</span> · <span class="no">${cant} can't</span></div>
-                <div class="up-rsvp">
-                    <button class="up-btn going${sel('going')}" onclick="rsvpUp('${gk}',${e.id},'going')">Going</button>
-                    <button class="up-btn maybe${sel('maybe')}" onclick="rsvpUp('${gk}',${e.id},'maybe')">Maybe</button>
-                    <button class="up-btn cant${sel('cant')}" onclick="rsvpUp('${gk}',${e.id},'cant')">Can't</button>
-                </div>
-            </div>`;
-        }).join('');
-    }
-    function rsvpUp(gk, eventId, choice) {
-        const e = window.PLING_GROUPS[gk].events.find(x => x.id === eventId);
-        if (!e) return;
-        e.me = (e.me === choice) ? null : choice;
-        renderUpcoming();
+        const wrap = document.getElementById('upcomingList');
+        if (!PLANS.length) {
+            wrap.innerHTML = '<div class="up-empty">No upcoming plans yet.<br>Tap + Plan Activity to start one.</div>';
+            return;
+        }
+        const byDate = (a, b) => (a.day ?? 99) - (b.day ?? 99);
+        const mine = PLANS.filter(p => p.mine).slice().sort(byDate);  // yours stay pinned on top
+        // others: not-responded first, then by date
+        const others = PLANS.filter(p => !p.mine).slice().sort((a, b) => {
+            const ra = userStatusOf(a) === 'none' ? 0 : 1;
+            const rb = userStatusOf(b) === 'none' ? 0 : 1;
+            return ra !== rb ? ra - rb : byDate(a, b);
+        });
+        let html = '';
+        if (mine.length) html += '<div class="section-label" style="margin-top:8px">YOU\'RE HOSTING</div>' + mine.map(upCard).join('');
+        if (others.length) html += '<div class="section-label">UPCOMING</div>' + others.map(upCard).join('');
+        wrap.innerHTML = html;
     }
 
-    function pickAct(el, name, emoji) {
-        document.querySelectorAll('.hu-chip').forEach(c => c.classList.remove('sel'));
+    /* suggested-to-invite chips */
+    function toggleSugg(btn, name) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? '✓' : '+';
+        if (on) flash('Reminder set to invite ' + name);
+    }
+
+    /* create-activity sheet */
+    function openPlan() {
+        document.getElementById('paScrim').classList.add('open');
+        document.getElementById('paSheet').classList.add('open');
+        document.getElementById('paSheet').scrollTop = 0;
+    }
+    function closePlan() {
+        document.getElementById('paScrim').classList.remove('open');
+        document.getElementById('paSheet').classList.remove('open');
+    }
+    function pickPa(el, e) {
+        document.querySelectorAll('.pa-emoji').forEach(x => x.classList.remove('sel'));
         el.classList.add('sel');
-        huAct = name; huEmoji = emoji;
-        document.getElementById('huCustomWrap').classList.toggle('show', name === 'Custom');
-        if (name === 'Custom') document.getElementById('huCustom').focus();
+        paEmoji = e;
     }
-    /* duration chips and when chips share the .hu-dur class, so scope by row */
-    /* short-term only: durations are fixed chips (30 min / 1 hr / 2 hr) */
-    function pickDur(el, d) {
-        el.parentElement.querySelectorAll('.hu-dur').forEach(c => c.classList.remove('sel'));
+    // AI suggestion banner → autofill name, icon, where
+    function applySuggestion() {
+        paEmoji = '🍽️';
+        document.querySelectorAll('#paSheet .pa-emoji').forEach(x => x.classList.toggle('sel', x.textContent.trim() === '🍽️'));
+        document.getElementById('paName').value = 'Smash & Subs';
+        document.getElementById('paWhere').value = 'Your place';
+        flash('Suggestion applied ✨');
+    }
+    // WHO'S COMING distant-friend chip toggle
+    function paInvite(btn, name) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? '✓' : '+';
+        if (on) flash('Inviting ' + name);
+    }
+    // custom icon — type any emoji
+    function pickCustomIcon(el) {
+        const v = (prompt('Enter an emoji for your plan:', el.textContent === '➕' ? '' : el.textContent) || '').trim();
+        if (!v) return;
+        const e = [...v][0];   // first glyph only
+        el.textContent = e;
+        document.querySelectorAll('#paSheet .pa-emoji').forEach(x => x.classList.remove('sel'));
         el.classList.add('sel');
-        huDur = d;
+        paEmoji = e;
     }
-    /* spontaneous only: Now / +30 / +1 hr */
-    function pickWhen(el, w) {
-        el.parentElement.querySelectorAll('.hu-dur').forEach(c => c.classList.remove('sel'));
-        el.classList.add('sel');
-        huWhen = w;
+    // search-all-friends picker
+    function toggleAllFriends() {
+        const w = document.getElementById('paAllWrap');
+        const open = w.style.display === 'none';
+        w.style.display = open ? '' : 'none';
+        document.getElementById('paAllBtn').textContent = open ? 'Close friend search' : 'Search all friends';
+        if (open) document.getElementById('paSearch').focus();
     }
-    function fmtTime(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
-    function whenText() {
-        if (huWhen === 0) return 'now';
-        const d = new Date();
-        d.setMinutes(d.getMinutes() + huWhen);
-        return 'starts ' + fmtTime(d);
-    }
-
-    function genCode() {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O/0/I/1
-        let s = '';
-        for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
-        return s;
-    }
-
-    function openHangout() {
-        document.getElementById('huSetup').style.display = '';
-        document.getElementById('huCreated').style.display = 'none';
-        document.getElementById('huScrim').classList.add('open');
-        document.getElementById('huSheet').classList.add('open');
-        document.getElementById('huSheet').scrollTop = 0;
-    }
-    function closeHangout() {
-        document.getElementById('huScrim').classList.remove('open');
-        document.getElementById('huSheet').classList.remove('open');
-    }
-
-    function createHangout() {
-        huCode = genCode();
-        const place = document.getElementById('huPlace').value.trim();
-        let label = huAct;
-        if (huAct === 'Custom') label = document.getElementById('huCustom').value.trim() || 'Hangout';
-        const when = whenText();
-
-        document.getElementById('huCode').textContent = huCode;
-        document.getElementById('huHeadline').textContent =
-            huEmoji + ' ' + label + (huWhen === 0 ? ' is live' : ' is set');
-        const dur = huDur + ' long';
-        document.getElementById('huRecap').textContent =
-            (place ? place + ' · ' : '') + when + ' · ' + dur;
-        document.getElementById('huCopyBtn').textContent = 'Copy code';
-        document.getElementById('huSetup').style.display = 'none';
-        document.getElementById('huCreated').style.display = '';
-        document.getElementById('huSheet').scrollTop = 0;
-    }
-
-    function sendPling(btn) {
-        if (btn.classList.contains('sent')) return;
-        btn.classList.add('sent');
-        btn.textContent = 'Plinged ✓';
-    }
-
-    function filterInvite() {
-        const q = document.getElementById('huSearch').value.trim().toLowerCase();
+    function filterPaFriends() {
+        const q = document.getElementById('paSearch').value.trim().toLowerCase();
         let shown = 0;
-        document.querySelectorAll('#huInviteList .hu-friend').forEach(row => {
+        document.querySelectorAll('#paFriendList .pa-frow').forEach(row => {
             const match = row.dataset.name.toLowerCase().includes(q);
             row.style.display = match ? '' : 'none';
             if (match) shown++;
         });
-        document.getElementById('huNoMatch').style.display = shown ? 'none' : '';
+        document.getElementById('paNoMatch').style.display = shown ? 'none' : '';
+    }
+    function paToggleAdd(btn) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? 'Added ✓' : 'Add';
+        if (on) flash('Inviting ' + btn.closest('.pa-frow').dataset.name);
+    }
+    // smart auto-schedule — "check" everyone's availability, pick best common window
+    function autoTime() {
+        const btn = event.currentTarget;
+        const old = btn.innerHTML;
+        btn.innerHTML = '<span>⏳</span> Checking schedules…';
+        setTimeout(() => {
+            // pretend to scan invitees' availability matrices
+            const windows = ['Thu · 6:30 PM', 'Fri · 8:00 PM', 'Sat · 2:00 PM', 'Sun · 7:30 PM'];
+            const pick = windows[(document.querySelectorAll('.pa-add-btn.added, .sugg-add.added, .pa-addb.added, .pa-pill.on').length) % windows.length];
+            document.getElementById('paWhen').value = pick;
+            btn.innerHTML = old;
+            flash('Best window for your crew · ' + pick + ' ✨');
+        }, 650);
+    }
+    function createPlan() {
+        const name = (document.getElementById('paName').value || '').trim() || 'New plan';
+        const when = (document.getElementById('paWhen').value || '').trim() || 'TBD';
+        const loc  = (document.getElementById('paWhere').value || '').trim() || 'TBD';
+        PLANS.unshift({ id: 'p' + Date.now(), emoji: paEmoji, name, when, loc, invited: ['ME'], going: 1, maybe: 0, mine: true, day: 0 });
+        document.getElementById('paName').value = '';
+        document.getElementById('paWhen').value = '';
+        document.getElementById('paWhere').value = '';
+        closePlan();
+        renderUpcoming();
+        flash('Plan created 🎉');
     }
 
-    function copyCode() {
-        const btn = document.getElementById('huCopyBtn');
-        if (navigator.clipboard) navigator.clipboard.writeText(huCode).catch(() => {});
-        btn.textContent = 'Copied ✓';
-        setTimeout(() => { btn.textContent = 'Copy code'; }, 1600);
-    }
-    function shareHangout() {
-        const msg = 'Join my ' + huAct + ' hangout on Pling — code ' + huCode;
-        if (navigator.share) navigator.share({ text: msg }).catch(() => {});
-        else alert(msg); // iOS share sheet later
-    }
+    /* ---- Event Detail modal ---- */
+    let evPlanId = null, evTab = 'going';
 
-    /* ---- Join an event ---- */
-    let currentJoin = null;
-    const joinedCodes = new Set();
-
-    function initials(name) {
-        if (/^you$/i.test(name)) return 'ME';
-        const p = name.replace(/[^A-Za-z .]/g, '').split(/[ .]+/).filter(Boolean);
-        return p.length ? (p[0][0] + (p[1] ? p[1][0] : '')).toUpperCase() : '?';
-    }
-    function avatarsHtml(names) {
-        return names.map(n => `<div class="avatar">${initials(n)}</div>`).join('');
-    }
-
-    function openJoin(el) {
-        const card = el.closest('.plan-card');
-        const d = card.dataset;
-        const people = (d.people || '').split(',').map(s => s.trim()).filter(Boolean);
-        currentJoin = { card, emoji: d.emoji, title: d.title, host: d.host, place: d.place,
-                        time: d.time, code: d.code, when: d.when, duration: d.duration, people };
-        fillJoinSheet(currentJoin);
-        const state = d.host === 'You' ? 'host' : (d.joined === '1' ? 'joined' : 'open');
-        openJoinSheet(state);
-    }
-
-    function fillJoinSheet(j) {
-        document.getElementById('jnIcon').textContent = j.emoji;
-        document.getElementById('jnTitle').textContent = j.title;
-        document.getElementById('jnMeta').textContent = [j.host, j.place, j.time].filter(Boolean).join(' · ');
-        document.getElementById('jnCode').textContent = j.code;
-        document.getElementById('jnWhen').textContent = j.when || 'Now';
-        document.getElementById('jnDur').textContent = j.duration || 'Open-ended';
-        document.getElementById('jnPlace').textContent = j.place || 'Not set';
-
-        const people = j.people;
-        document.getElementById('jnWhoLabel').textContent = 'WHO’S GOING · ' + people.length;
-        document.getElementById('jnWho').innerHTML = people.length
-            ? people.map((name, i) => {
-                const tag = (i === 0 && j.host && j.host !== 'Shared with you')
-                    ? '<span class="tag host">Host</span>'
-                    : '<span class="tag">Going</span>';
-                return `<div class="jn-person"><div class="avatar">${initials(name)}</div><div class="nm">${name}</div>${tag}</div>`;
-              }).join('')
-            : '<div class="jn-person"><div class="nm" style="color:var(--text-gray)">No one yet — be the first</div></div>';
-    }
-
-    function openJoinSheet(state) {
-        const btn = document.getElementById('jnConfirm');
-        if (state === 'host') { btn.textContent = 'You’re hosting'; btn.style.opacity = '0.6'; btn.style.pointerEvents = 'none'; }
-        else if (state === 'joined') { btn.textContent = 'Joined ✓'; btn.style.opacity = '0.6'; btn.style.pointerEvents = 'none'; }
-        else { btn.textContent = 'Join hangout'; btn.style.opacity = ''; btn.style.pointerEvents = ''; }
-        document.getElementById('joinScrim').classList.add('open');
-        document.getElementById('joinSheet').classList.add('open');
-        document.getElementById('joinSheet').scrollTop = 0;
-    }
-    function closeJoin() {
-        document.getElementById('joinScrim').classList.remove('open');
-        document.getElementById('joinSheet').classList.remove('open');
-    }
-
-    function confirmJoin() {
-        if (!currentJoin) return;
-        const j = currentJoin;
-        if (j.host === 'You') { closeJoin(); return; }
-        if (!joinedCodes.has(j.code)) {
-            joinedCodes.add(j.code);
-            addJoinedCard(j);
-            if (j.card) {
-                j.card.dataset.joined = '1';
-                const b = j.card.querySelector('.join-btn');
-                if (b) { b.textContent = 'Joined ✓'; b.classList.add('ghost'); }
-            }
-            document.getElementById('noPlans').style.display = 'none';
+    function openEvent(id) {
+        const p = PLANS.find(x => x.id === id);
+        if (!p) return;
+        evPlanId = id; evTab = 'going';
+        document.getElementById('evIcon').textContent = p.emoji;
+        document.getElementById('evTitle').textContent = p.name;
+        document.getElementById('evWhen').textContent = p.when;
+        document.getElementById('evLocText').textContent = p.loc;
+        document.getElementById('evLoc').href = 'https://maps.google.com/?q=' + encodeURIComponent(p.loc);
+        // your RSVP: host → static pill; attendee → interactive segmented control
+        const myr = document.getElementById('evMyRsvp');
+        if (p.mine) {
+            myr.innerHTML = '<span class="ev-statuspill host">You\'re hosting</span>';
+        } else {
+            const me = (p.people || []).find(x => x.i === 'ME');
+            const mySt = me ? me.st : 'going';
+            myr.innerHTML =
+                '<div class="myrsvp-label">YOUR RSVP</div>' +
+                '<div class="myrsvp" id="myrsvp">' +
+                    ['going', 'maybe', 'cant'].map(r =>
+                        `<button class="myrsvp-btn${r === mySt ? ' active' : ''}" data-r="${r}" onclick="setMyRsvp('${r}')">${{going:'Going',maybe:'Maybe',cant:"Can't"}[r]}</button>`
+                    ).join('') +
+                '</div>';
         }
-        closeJoin();
-    }
-
-    function addJoinedCard(j) {
-        const wrap = document.getElementById('yourPlans');
-        const peopleAll = j.people.concat('You');
-        const card = document.createElement('div');
-        card.className = 'plan-card tappable';
-        card.dataset.emoji = j.emoji; card.dataset.title = j.title; card.dataset.host = j.host;
-        card.dataset.place = j.place; card.dataset.time = j.time; card.dataset.code = j.code;
-        card.dataset.when = j.when || ''; card.dataset.duration = j.duration || '';
-        card.dataset.people = peopleAll.join(','); card.dataset.joined = '1';
-        card.setAttribute('onclick', 'openJoin(this)');
-        card.innerHTML =
-            '<div class="plan-top">' +
-                '<div class="plan-icon">' + j.emoji + '</div>' +
-                '<div style="flex:1">' +
-                    '<div class="plan-title-row"><span class="plan-title">' + j.title + '</span>' +
-                    '<span class="plan-badge">Joined</span></div>' +
-                    '<div class="plan-meta">' + (j.place || j.when || '') + ' · <span class="plan-code-mini">' + j.code + '</span></div>' +
-                '</div>' +
-            '</div>' +
-            '<div class="plan-row">' +
-                '<div class="joiners">' + avatarsHtml(peopleAll) + '</div>' +
-                '<button class="manage-btn" onclick="event.stopPropagation()">Leave</button>' +
-            '</div>';
-        wrap.appendChild(card);
-    }
-
-    /* ====================================================================
-       Now feed — PRIVATE, invite-only hangouts.
-       you: 'invited' (unanswered) | 'going' | 'maybe' | 'cant' | 'host'.
-       Happening Now shows every hangout you're invited to while it's live,
-       regardless of your answer — spontaneity means you can flip in late.
-       ==================================================================== */
-    const hangouts = [
-        { id: 1, emoji: '☕', title: 'Coffee run',     host: 'Helen Yan',          hostI: 'HY', place: 'Berry Café',  when: 'Now',           dur: '1 hr',  going: ['HY', 'SC'], you: 'invited' },
-        { id: 2, emoji: '🍜', title: 'Late dinner',     host: 'Ansh Gupta',         hostI: 'AG', place: 'Kenny Rd',   when: 'Today · 8:00 PM', dur: '2 hr',  going: ['AG', 'TW'], you: 'invited' },
-        { id: 3, emoji: '🏀', title: 'Pickup at RPAC',  host: 'Nik Lako',           hostI: 'NL', place: 'RPAC Gym',   when: 'Now',           dur: '2 hr',  going: ['NL', 'JE'], you: 'maybe' },
-        { id: 4, emoji: '🎮', title: 'Smash night',     host: 'You',                hostI: 'ME', place: 'Your place', when: 'Now',           dur: 'Open',  going: ['JE', 'TW'], you: 'host' },
-        { id: 5, emoji: '🥪', title: 'Union lunch',     host: 'Shashank Chanomulu', hostI: 'SC', place: 'The Union',  when: 'Now',           dur: '45 min', going: ['SC'], you: 'cant' },
-    ];
-    const NAMES = { HY: 'Helen Yan', NL: 'Nik Lako', AG: 'Ansh Gupta', SC: 'Shashank Chanomulu', JE: 'Jeffery Epstein', TW: 'Tara Whitfield', ME: 'You' };
-    const RANK = { host: 0, going: 1, maybe: 2, cant: 3 };
-    const firstName = n => n === 'You' ? 'You' : n.split(' ')[0];
-
-    function toast(msg) {
-        const t = document.getElementById('toast');
-        t.textContent = msg;
-        t.classList.add('show');
-        clearTimeout(t._t);
-        t._t = setTimeout(() => t.classList.remove('show'), 2200);
-    }
-
-    const stop = 'onclick="event.stopPropagation()"';
-    function inviteCardHTML(h) {
-        return `
-        <div class="plan-card tappable" onclick="openHd(${h.id})">
-            <div class="plan-top">
-                <div class="plan-icon">${h.emoji}</div>
-                <div style="flex:1">
-                    <div class="plan-title">${h.title}</div>
-                    <div class="plan-sub">${firstName(h.host)} invited you · ${h.place}</div>
-                </div>
-            </div>
-            <div class="pl-rsvp">
-                <button class="pl-rsvp-btn going" onclick="event.stopPropagation(); setRsvp(${h.id},'going')">Going</button>
-                <button class="pl-rsvp-btn maybe" onclick="event.stopPropagation(); setRsvp(${h.id},'maybe')">Maybe</button>
-                <button class="pl-rsvp-btn cant"  onclick="event.stopPropagation(); setRsvp(${h.id},'cant')">Can't</button>
-            </div>
-        </div>`;
-    }
-    function liveCardHTML(h) {
-        const pillLabel = { going: 'Going', maybe: 'Maybe', cant: "Can't", host: 'Hosting' }[h.you];
-        const sel = c => h.you === c ? ' sel' : '';
-        const avatars = h.going.map(i => `<div class="avatar">${i}</div>`).join('');
-        const controls = h.you === 'host' ? '' :
-            `<div class="pl-rsvp">
-                   <button class="pl-rsvp-btn going${sel('going')}" onclick="event.stopPropagation(); setRsvp(${h.id},'going')">Going</button>
-                   <button class="pl-rsvp-btn maybe${sel('maybe')}" onclick="event.stopPropagation(); setRsvp(${h.id},'maybe')">Maybe</button>
-                   <button class="pl-rsvp-btn cant${sel('cant')}" onclick="event.stopPropagation(); setRsvp(${h.id},'cant')">Can't</button>
-               </div>`;
-        return `
-        <div class="plan-card tappable${h.you === 'cant' ? ' dim' : ''}" onclick="openHd(${h.id})">
-            <div class="plan-top">
-                <div class="plan-icon">${h.emoji}</div>
-                <div style="flex:1">
-                    <div class="plan-title-row"><span class="plan-title">${h.title}</span><span class="status-pill ${h.you}">${pillLabel}</span></div>
-                    <div class="plan-sub">${firstName(h.host)} · ${h.place} · ${h.when.toLowerCase() === 'now' ? 'now' : h.when}</div>
-                </div>
-            </div>
-            <div class="joiners" style="margin-top:4px">${avatars}</div>
-            ${controls}
-        </div>`;
-    }
-
-    function renderNow() {
-        const feed = document.getElementById('nowFeed');
-        const invites = hangouts.filter(h => h.you === 'invited');
-        const live = hangouts.filter(h => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
-        let html = '';
-        if (invites.length) {
-            html += '<div class="section-label">INVITES</div>' + invites.map(inviteCardHTML).join('');
+        // host-only block
+        const host = document.getElementById('evHostBlock');
+        host.style.display = p.mine ? '' : 'none';
+        if (p.mine) {
+            document.getElementById('evPinText').value = p.note || '';
+            const nb = document.getElementById('evNudge');
+            nb.classList.remove('done'); nb.textContent = '⚡ Nudge Pending Invites';
         }
-        html += '<div class="section-label">HAPPENING NOW</div>';
-        html += live.length ? live.map(liveCardHTML).join('') : '<div class="now-empty">Nothing live right now.</div>';
-        feed.innerHTML = html;
+        refreshEvCounts(p);
+        setEvTab('going');
+        document.getElementById('eventModal').classList.add('open');
+        document.querySelector('#eventModal .ev-scroll').scrollTop = 0;
     }
-
-    function setRsvp(id, choice) {
-        const h = hangouts.find(x => x.id === id);
-        if (!h) return;
-        const prev = h.you;
-        h.you = choice;
-        // keep yourself in the going list visually
-        h.going = h.going.filter(i => i !== 'ME');
-        if (choice === 'going') h.going.push('ME');
-        renderNow();
-        // late flip from a 'no' pings the host
-        if (choice === 'going' && prev === 'cant') toast('Pinged ' + firstName(h.host) + " — you're in 🎉");
-        else if (prev === 'invited') toast('Replied · ' + (choice === 'going' ? "you're in" : choice === 'maybe' ? 'tentative' : 'declined'));
+    function closeEvent() {
+        document.getElementById('eventModal').classList.remove('open');
     }
-
-    /* ---- hangout detail sheet ---- */
-    let curHd = null;
-    function openHd(id) {
-        curHd = id;
-        fillHd();
-        document.getElementById('hdScrim').classList.add('open');
-        document.getElementById('hdSheet').classList.add('open');
-        document.getElementById('hdSheet').scrollTop = 0;
+    function setEvTab(tab) {
+        evTab = tab;
+        document.querySelectorAll('#evTabs .ev-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        renderEvList();
     }
-    function closeHd() {
-        document.getElementById('hdScrim').classList.remove('open');
-        document.getElementById('hdSheet').classList.remove('open');
+    function refreshEvCounts(p) {
+        const c = countsOf(p);
+        document.getElementById('evCtGoing').textContent = c.going;
+        document.getElementById('evCtMaybe').textContent = c.maybe;
+        document.getElementById('evCtOther').textContent = c.other;
     }
-    function fillHd() {
-        const h = hangouts.find(x => x.id === curHd);
-        if (!h) { closeHd(); return; }
-        const isHost = h.you === 'host';
-        document.getElementById('hdIcon').textContent = h.emoji;
-        document.getElementById('hdTitle').textContent = h.title;
-        document.getElementById('hdSub').textContent = isHost ? "You're hosting" : firstName(h.host) + ' invited you';
-        document.getElementById('hdWhen').textContent = h.when;
-        document.getElementById('hdDur').textContent = h.dur === 'Open' ? 'Open-ended' : h.dur;
-        document.getElementById('hdPlace').textContent = h.place;
-
-        document.getElementById('hdMembersLabel').textContent = 'MEMBERS · ' + h.going.length;
-        document.getElementById('hdMembers').innerHTML = h.going.map(i => {
-            const tag = i === h.hostI ? '<span class="tag host">Host</span>' : '<span class="tag">Going</span>';
-            return `<div class="hd-member"><div class="avatar">${i}</div><div class="nm">${NAMES[i] || i}</div>${tag}</div>`;
+    function renderEvList() {
+        const p = PLANS.find(x => x.id === evPlanId);
+        const wrap = document.getElementById('evList');
+        if (!p) { wrap.innerHTML = ''; return; }
+        const match = evTab === 'other' ? (x => x.st === 'invited' || x.st === 'cant') : (x => x.st === evTab);
+        const list = (p.people || []).filter(match);
+        if (!list.length) { wrap.innerHTML = '<div class="ev-empty">No one here yet.</div>'; return; }
+        wrap.innerHTML = list.map(x => {
+            const tag = x.st === 'cant' ? "Can't make it" : x.circle;
+            const you = x.i === 'ME' ? ' you' : '';
+            const nm = x.i === 'ME' ? 'You' : x.name;
+            return `<div class="ev-row${you}">
+                <div class="avatar">${x.i}</div>
+                <div class="who"><div class="n">${nm}</div><span class="ev-circle-pill">${tag}</span></div>
+            </div>`;
         }).join('');
-
-        document.getElementById('hdRsvpWrap').style.display = isHost ? 'none' : '';
-        if (!isHost) {
-            const sel = c => h.you === c ? ' sel' : '';
-            document.getElementById('hdRsvp').innerHTML =
-                `<button class="pl-rsvp-btn going${sel('going')}" onclick="hdSetRsvp('going')">Going</button>` +
-                `<button class="pl-rsvp-btn maybe${sel('maybe')}" onclick="hdSetRsvp('maybe')">Maybe</button>` +
-                `<button class="pl-rsvp-btn cant${sel('cant')}" onclick="hdSetRsvp('cant')">Can't</button>`;
-        }
-        document.getElementById('hdManage').style.display = isHost ? '' : 'none';
-        document.getElementById('hdDelete').style.display = isHost ? '' : 'none';
-        document.getElementById('hdLeave').style.display = isHost ? 'none' : '';
     }
-    function hdSetRsvp(choice) { setRsvp(curHd, choice); fillHd(); }
-    function addFriendCur() { const h = hangouts.find(x => x.id === curHd); toast('Pick a friend to add to ' + (h ? h.title : 'the hangout') + ' — coming soon'); }
-    function manageCur() { toast('Manage members — coming soon'); }
-    function removeHangout(msg) {
-        const i = hangouts.findIndex(x => x.id === curHd);
-        const title = i >= 0 ? hangouts[i].title : 'the hangout';
-        if (i >= 0) hangouts.splice(i, 1);
-        closeHd();
-        renderNow();
-        toast(msg.replace('{t}', title));
+    // attendee changes their own RSVP — ME moves between lists live, counts update
+    function setMyRsvp(choice) {
+        const p = PLANS.find(x => x.id === evPlanId);
+        if (!p) return;
+        let me = (p.people = p.people || []).find(x => x.i === 'ME');
+        if (!me) { me = { i: 'ME', name: 'You', circle: 'You', st: choice }; p.people.unshift(me); }
+        me.st = choice;
+        document.querySelectorAll('#myrsvp .myrsvp-btn').forEach(b => b.classList.toggle('active', b.dataset.r === choice));
+        refreshEvCounts(p);
+        // jump the active tab to where you landed so your avatar is visible moving in
+        setEvTab(choice === 'cant' ? 'other' : choice);
+        renderUpcoming();   // keep the dashboard card counts in sync
+        flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
     }
-    function deleteCur() { removeHangout('Deleted {t}'); }
-    function leaveCur() { removeHangout('You left {t}'); }
-
-    function addFriend(id) {
-        const h = hangouts.find(x => x.id === id);
-        toast('Pick a friend to add to ' + (h ? h.title : 'the hangout') + ' — coming soon');
+    function nudgeInvites() {
+        const nb = document.getElementById('evNudge');
+        nb.classList.add('done'); nb.textContent = '✓ Nudged pending invites';
+        flash('Nudged everyone who hasn\'t replied ⚡');
+        setTimeout(() => { nb.classList.remove('done'); nb.textContent = '⚡ Nudge Pending Invites'; }, 2200);
     }
-
-    /* join with a private code someone shared with you → you're in */
-    let nextHid = 100;
-    function joinByCode() {
-        const input = document.getElementById('joinInput');
-        const v = input.value.trim().toUpperCase();
-        if (v.length < 4) { toast('Enter the 4-character code'); return; }
-        hangouts.unshift({
-            id: nextHid++, emoji: '✨', title: 'Hangout ' + v, host: 'Shared with you',
-            hostI: '', place: 'Private · joined by code', going: ['ME'], you: 'going',
-        });
-        input.value = '';
-        renderNow();
-        toast("Joined hangout " + v + " — you're in 🎉");
+    function savePinboard() {
+        const p = PLANS.find(x => x.id === evPlanId);
+        if (!p) return;
+        p.note = document.getElementById('evPinText').value.trim();
+        flash('Announcement pinned 📌');
+    }
+    function deleteEvent() {
+        const p = PLANS.find(x => x.id === evPlanId);
+        if (!p) return;
+        if (!confirm('Delete "' + p.name + '"? This can\'t be undone.')) return;
+        PLANS = PLANS.filter(x => x.id !== evPlanId);
+        closeEvent();
+        renderUpcoming();
+        flash('Event deleted');
     }
 
-    renderNow();
+    renderUpcoming();
 </script>
 <script src="nav.js"></script>
 <script src="notif.js"></script>

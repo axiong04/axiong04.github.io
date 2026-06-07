@@ -18,7 +18,7 @@
 
         .group-card {
             background: var(--card-white); border-radius: 20px; padding: 16px;
-            margin-bottom: 10px; box-shadow: 0 4px 16px rgba(91,97,232,0.06);
+            margin-bottom: 16px; box-shadow: 0 4px 16px rgba(91,97,232,0.06);
             cursor: pointer; transition: transform 0.15s;
         }
         .group-card:active { transform: scale(0.99); }
@@ -26,8 +26,11 @@
         .gc-icon { width: 46px; height: 46px; border-radius: 14px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 23px; flex-shrink: 0; }
         .gc-name { font-size: 16.5px; font-weight: 700; color: var(--text-dark); }
         .gc-meta { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
-        .gc-active { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--free); background: rgba(52,199,89,0.12); padding: 4px 9px; border-radius: 9px; flex-shrink: 0; }
+        /* live active-member status badge (top-right) */
+        .gc-active { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--free); background: rgba(52,199,89,0.12); padding: 4px 9px; border-radius: 9px; flex-shrink: 0; white-space: nowrap; }
         .gc-active .blip { width: 6px; height: 6px; border-radius: 50%; background: var(--free); }
+        .gc-active.idle { color: var(--text-gray); background: #f0f1f6; }
+        .gc-active.idle .blip { background: var(--offline); }
         .gc-bottom { display: flex; align-items: center; justify-content: space-between; }
         .gc-faces { display: flex; align-items: center; }
         .gc-faces .avatar { width: 30px; height: 30px; font-size: 11px; margin-left: -8px; border: 2px solid #fff; }
@@ -255,7 +258,10 @@
         const wrap = document.getElementById('groupList');
         wrap.innerHTML = Object.keys(GROUPS).map((id, idx) => {
             const g = GROUPS[id];
-            const active = g.events.some(e => /today/i.test(e.time));
+            const activeCount = g.members.filter(m => m.s === 'free').length;
+            const badge = activeCount > 0
+                ? `<div class="gc-active"><span class="blip"></span>${activeCount} active now</div>`
+                : '<div class="gc-active idle"><span class="blip"></span>Idle</div>';
             const faces = avatarsHtml(g.members.map(m => m.i), 4);
             return `
             <div class="group-card anim" style="animation-delay:${0.12 + idx * 0.04}s" onclick="openWorkspace('${id}')">
@@ -265,11 +271,11 @@
                         <div class="gc-name">${g.name}</div>
                         <div class="gc-meta">${g.members.length} members</div>
                     </div>
-                    ${active ? '<div class="gc-active"><span class="blip"></span>Active now</div>' : ''}
+                    ${badge}
                 </div>
                 <div class="gc-bottom">
                     <div class="gc-faces">${faces}</div>
-                    <span class="gc-chev">›</span>
+                    <div class="gc-chev">›</div>
                 </div>
             </div>`;
         }).join('');

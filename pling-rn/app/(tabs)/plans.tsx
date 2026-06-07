@@ -94,7 +94,7 @@ export default function Plans() {
           </>
         ) : (
           <>
-            <SectionLabel>UPCOMING · FROM YOUR GROUPS</SectionLabel>
+            <SectionLabel>UPCOMING · FROM YOUR CIRCLES</SectionLabel>
             {GROUPS.flatMap((g) => g.events.map((e) => (
               <View key={g.id + e.id} style={[st.card, shadow.card]}>
                 <View style={st.grpChip}><Text style={st.grpChipTxt}>👥 {g.name}</Text></View>

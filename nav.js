@@ -3,19 +3,17 @@
 (function () {
     const ICONS = {
         friends:  '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16.5 5.2a3 3 0 0 1 0 5.6M19 19.5c0-2.5-1.3-4.3-3.2-5"/>',
-        plans:    '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+        plans:    '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9h18"/><path d="M8 2.5v4M16 2.5v4"/>',
         home:     '<path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/>',
-        schedule: '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 18v-4h4"/><path d="M12 8v4l3 2"/>',
         groups:   '<rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/>',
     };
-    /* order = left → right. Social cluster (Friends+Groups) left, Home center,
-       Plans adjacent to Home (core loop), Schedule at the edge (lowest frequency). */
+    /* 4 tabs. Schedule moved into Home settings; Plans is now a dedicated
+       coordination tab. Order: Home · Groups · Plans · Friends. */
     const ITEMS = [
-        { key: 'friends',  href: 'friends.html',  label: 'Friends' },
-        { key: 'groups',   href: 'groups.html',   label: 'Groups' },
-        { key: 'home',     href: 'index.html',    label: 'Home' },
-        { key: 'plans',    href: 'plans.html',    label: 'Plans' },
-        { key: 'schedule', href: 'schedule.html', label: 'Schedule' },
+        { key: 'home',    href: 'index.html',   label: 'Home' },
+        { key: 'groups',  href: 'groups.html',  label: 'Groups' },
+        { key: 'plans',   href: 'plans.html',   label: 'Plans' },
+        { key: 'friends', href: 'friends.html', label: 'Friends' },
     ];
 
     const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();

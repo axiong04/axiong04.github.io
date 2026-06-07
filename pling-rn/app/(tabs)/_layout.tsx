@@ -27,7 +27,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="groups"
-        options={{ title: 'Groups', tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" size={size} color={color} /> }}
+        options={{ title: 'Circles', tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" size={size} color={color} /> }}
       />
       <Tabs.Screen
         name="index"
