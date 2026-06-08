@@ -108,6 +108,12 @@ function buildSheet() {
         <div class="sheet-section">THIS WEEK</div>
         <div id="pfSchedule"></div>
         </div>
+        <div class="pf-recs-wrap" id="pfRecsWrap">
+            <div class="pf-recs" id="pfRecs"></div>
+            <div class="pf-recs-input" id="pfRecsInput">
+                <input type="text" id="pfCustomInput" placeholder="What do you want to do? (e.g. study, gym, eat)" maxlength="40" />
+            </div>
+        </div>
         <button class="sheet-pling" id="pfPling"></button>
     `;
     const screen = document.querySelector('.screen');
@@ -134,6 +140,71 @@ function renderWeek(week) {
         '<div class="wk-leg"><span class="sw free"></span>Free</div>' +
         '</div>';
     return html;
+}
+
+/* activity recommendation pool — 2 picked at random per profile open */
+const ACTIVITY_POOL = [
+    {emoji:'☕', label:'Coffee'},
+    {emoji:'🚶', label:'Walk'},
+    {emoji:'📚', label:'Study'},
+    {emoji:'🍔', label:'Lunch'},
+    {emoji:'🏋️', label:'Gym'},
+    {emoji:'🍵', label:'Boba'},
+    {emoji:'🏃', label:'Run'},
+    {emoji:'🎮', label:'Games'},
+    {emoji:'🍜', label:'Dinner'},
+    {emoji:'🌳', label:'Park'},
+    {emoji:'🎬', label:'Movie'},
+    {emoji:'🧘', label:'Yoga'},
+    {emoji:'🥗', label:'Salad'},
+    {emoji:'🏀', label:'Hoop'},
+];
+
+function pickTwoActivities() {
+    const pool = ACTIVITY_POOL.slice();
+    const picks = [];
+    for (let i = 0; i < 2 && pool.length; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        picks.push(pool.splice(idx, 1)[0]);
+    }
+    return picks;
+}
+
+let pfSelectedActivity = null;
+
+function renderRecs() {
+    const wrap = document.getElementById('pfRecsWrap');
+    const recs = document.getElementById('pfRecs');
+    const input = document.getElementById('pfCustomInput');
+    if (!wrap || !recs) return;
+    wrap.classList.remove('input-mode');
+    pfSelectedActivity = null;
+    if (input) input.value = '';
+    const picks = pickTwoActivities();
+    recs.innerHTML = picks.map(p =>
+        `<button class="pf-rec-chip" type="button" onclick="pickRec(this, '${p.emoji}', '${p.label}')">${p.emoji} ${p.label}?</button>`
+    ).join('') +
+    `<button class="pf-rec-chip custom" type="button" onclick="openRecCustom()">✏️ Custom</button>`;
+    // restore display in case prior open hard-hid chips
+    recs.style.display = '';
+}
+
+function pickRec(el, emoji, label) {
+    document.querySelectorAll('#pfRecs .pf-rec-chip').forEach(c => c.classList.remove('sel'));
+    el.classList.add('sel');
+    pfSelectedActivity = `${emoji} ${label}`;
+}
+
+function openRecCustom() {
+    const wrap = document.getElementById('pfRecsWrap');
+    const recs = document.getElementById('pfRecs');
+    const input = document.getElementById('pfCustomInput');
+    if (!wrap || !input) return;
+    wrap.classList.add('input-mode');
+    setTimeout(() => {
+        if (recs) recs.style.display = 'none';
+        input.focus({ preventScroll: true });
+    }, 280);
 }
 
 /* favorites (per friend) — demo-local; persist to the friend graph later */
@@ -164,15 +235,29 @@ function openProfile(name) {
     document.getElementById('pfSchedule').innerHTML = renderWeek(data.week);
 
     const pling = document.getElementById('pfPling');
+    const recsWrap = document.getElementById('pfRecsWrap');
     if (data.status === 'free') {
         pling.textContent = `Pling ${name.split(/[ .]/)[0]}`;
         pling.style.display = '';
+        pling.onclick = () => doPling(name);
+        if (recsWrap) recsWrap.style.display = '';
+        renderRecs();
     } else {
         pling.style.display = 'none';
+        if (recsWrap) recsWrap.style.display = 'none';
     }
 
     document.getElementById('profileScrim').classList.add('open');
     document.getElementById('profileSheet').classList.add('open');
+}
+
+function doPling(name) {
+    const wrap = document.getElementById('pfRecsWrap');
+    const input = document.getElementById('pfCustomInput');
+    const isCustom = wrap?.classList.contains('input-mode');
+    const activity = isCustom ? (input?.value.trim() || 'a hang') : (pfSelectedActivity || 'a hang');
+    const first = name.split(/[ .]/)[0];
+    alert(`Plinged ${first} for: ${activity}`);
 }
 
 function closeProfile() {
@@ -229,4 +314,16 @@ let sortIdx = 0;
 function cycleSort() {
     sortIdx = (sortIdx + 1) % SORT_MODES.length;
     sortFriends(SORT_MODES[sortIdx]);
+}
+
+/* Pre-build the profile sheet on page load so the FIRST openProfile call
+   animates cleanly. Without this, the browser batches DOM insert + .open
+   class change into one frame and skips the slide-up transition. */
+function autoBuildProfileSheet() {
+    if (document.querySelector('.screen')) buildSheet();
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', autoBuildProfileSheet);
+} else {
+    autoBuildProfileSheet();
 }

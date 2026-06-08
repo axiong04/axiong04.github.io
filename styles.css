@@ -19,7 +19,7 @@
 
 body {
     font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background: var(--bg-page);
+    background: linear-gradient(160deg, #e9e6ff 0%, #f3effd 50%, #ffe9f3 100%);
     min-height: 100vh;
     display: flex;
     align-items: center;
@@ -34,7 +34,7 @@ body {
     background: #c4cad8;
     border-radius: 58px;
     padding: 12px;
-    box-shadow: 0 0 0 2px #aeb4c6, 0 40px 80px rgba(0,0,0,0.6);
+    box-shadow: 0 0 0 1.5px rgba(174, 180, 198, 0.55), 0 30px 60px rgba(91, 97, 232, 0.18);
 }
 
 .screen {
@@ -300,9 +300,23 @@ body {
     transform: translateY(110%);
     transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
     z-index: 41;
-    box-shadow: 0 -20px 50px rgba(0,0,0,0.2);
+    will-change: transform;
 }
-.sheet.open { transform: translateY(0); }
+/* Open uses a CSS animation (not a transition). Transitions on off-screen
+   elements can stall on first-run and never fire (transform sticks at 110%).
+   Animation reliably plays on class change. Closing falls back to the base
+   `transition` rule above so the slide-down still animates.
+   Shadow only applied while OPEN — otherwise the upward shadow of the
+   off-screen (closed) sheets bleeds up into the bottom of the app. */
+.sheet.open {
+    transform: translateY(0);
+    box-shadow: 0 -20px 50px rgba(0,0,0,0.2);
+    animation: sheetSlideUp 0.4s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+@keyframes sheetSlideUp {
+    from { transform: translateY(110%); }
+    to   { transform: translateY(0); }
+}
 .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .sheet-scroll::-webkit-scrollbar { display: none; }
 .sheet-handle { width: 40px; height: 5px; border-radius: 3px; background: #d3d6e6; margin: 8px auto 16px; }
@@ -374,6 +388,52 @@ body {
 .sched-tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 8px; flex-shrink: 0; }
 .sched-tag.free { color: var(--free); background: rgba(52,199,89,0.12); }
 .sched-tag.busy { color: #b8860b; background: rgba(255,204,51,0.2); }
+
+/* ---- inline activity recommendations (profile sheet) ---- */
+.pf-recs-wrap {
+    position: relative;
+    height: 46px;
+    margin: 14px 0 0;
+    flex-shrink: 0;
+}
+.pf-recs, .pf-recs-input {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 8px;
+    transition: opacity 0.28s ease;
+}
+.pf-recs-input { opacity: 0; pointer-events: none; }
+.pf-recs-wrap.input-mode .pf-recs       { opacity: 0; pointer-events: none; }
+.pf-recs-wrap.input-mode .pf-recs-input { opacity: 1; pointer-events: auto; }
+.pf-rec-chip {
+    flex: 1;
+    padding: 12px 8px;
+    background: #f0f1f6;
+    border: none; border-radius: 14px;
+    font-size: 13.5px; font-weight: 700;
+    color: var(--text-dark);
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.2s, color 0.2s, box-shadow 0.2s;
+    white-space: nowrap;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.pf-rec-chip:active { transform: scale(0.95); }
+.pf-rec-chip.sel { background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(91,97,232,0.32); }
+.pf-recs-input input {
+    flex: 1; min-width: 0;
+    width: 100%;
+    border: none; outline: none;
+    background: #f0f1f6;
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 14px;
+    color: var(--text-dark);
+    font-family: inherit;
+    caret-color: var(--accent);
+}
+.pf-recs-input input::placeholder { color: var(--text-gray); }
 
 /* pinned bottom FAB — same treatment as Home "Start a hangout" */
 .sheet-pling {
