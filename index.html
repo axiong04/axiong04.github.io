@@ -96,18 +96,6 @@
         </div>
       </div>
 
-      <div class="lp-hero-chip lp-hero-chip-free" aria-hidden="true">
-        <span class="lp-hero-chip-dot"></span>
-        <div class="lp-hero-chip-text">
-          <strong>Emily Carter is free</strong>
-          <span>Thompson Library · 38 min left</span>
-        </div>
-      </div>
-
-      <div class="lp-hero-chip lp-hero-chip-timer" aria-hidden="true">
-        <span class="lp-hero-chip-timer-label">You're free for</span>
-        <span class="lp-hero-chip-timer-count">42:00</span>
-      </div>
     </div>
 
   </div>
@@ -725,7 +713,7 @@
       });
     })();
 
-    /* ---------- Signup form (stubbed backend) ---------- */
+    /* ---------- Signup form (writes to Firebase if configured, else local success) ---------- */
     (function signup() {
       var forms = Array.prototype.slice.call(document.querySelectorAll('.lp-signup-form'));
       if (!forms.length) return;
@@ -739,7 +727,7 @@
           var emailInput = form.querySelector('input[type="email"], input[name="email"]');
           var value = emailInput ? String(emailInput.value).trim() : '';
 
-          if (emailInput && !emailRe.test(value)) {
+          if (emailInput && (!emailRe.test(value) || value.length >= 254)) {
             emailInput.setAttribute('aria-invalid', 'true');
             form.classList.add('lp-signup-error');
             if (typeof emailInput.reportValidity === 'function') {
@@ -774,9 +762,14 @@
               }
             }
           }
-          function showError() {
+          function showError(detail) {
             if (btn) { btn.disabled = false; btn.textContent = btnText; }
-            if (errEl) errEl.removeAttribute('hidden');
+            if (errEl) {
+              errEl.textContent = detail
+                ? "Couldn't save (" + detail + "). Try again."
+                : "Hmm, that didn't go through — try again.";
+              errEl.removeAttribute('hidden');
+            }
           }
 
           // Save to Firebase if configured; otherwise local success fallback.
@@ -784,7 +777,10 @@
             if (btn) { btn.disabled = true; btn.textContent = 'Joining…'; }
             Promise.resolve(window.plingSignup(value))
               .then(showSuccess)
-              .catch(function (err) { console.error('Pling: signup write failed', err); showError(); });
+              .catch(function (err) {
+                console.error('Pling: signup write failed', err);
+                showError(err && err.code ? err.code : (err && err.message ? err.message : ''));
+              });
           } else {
             showSuccess();
           }
