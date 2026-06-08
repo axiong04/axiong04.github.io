@@ -165,7 +165,9 @@ Format: `YYYY-MM-DD — <html change> — RN action: <todo / done>`
 
 - 2026-06-07 — **HTML: starred friends pinned to top of both lists** (`index.html` `applySort`, `friends.html` `pinFavorites`). Primary sort key = has-`.fav-star` (favorites first), then the existing order within each group. **Home**: added the fav key to `applySort` so favorites stay pinned across all sort modes (Recommended/Distance/Time) — within-group sort still applies (verified rec/dist/time). **Friends** (no sort before): new `pinFavorites()` stable-sorts `#circleList` so starred rows lead, the rest keep their order; runs on load. Chooser scope (`.pa-frow`, no stars) unaffected. Verified on preview. (Inline scripts — no asset version bump.) **RN catch-up:** make the Home/Friends RN sorts use `isFavorite` as the primary comparator.
 
-### Net RN catch-up queue (HTML is ahead)
+- 2026-06-07 — **RN CAUGHT UP: all post-Phase-5 HTML changes migrated to the RN/TS app** (see `pling-rn/MIGRATION.md` Phase 7). Ported: American names + initials (9 people), +6 friends (12 total), favorites (`fav` flag) with ★ badge + pinned-on-top sort on Home & Friends, Home quick-friends cap-4 + "See all friends →", Start-a-hangout FAB bounce-when-Available, ProfileSheet relayout (status·loc one line, icon-only 52px contacts, bottom-pinned Pling FAB, top-right gold star toggle w/ grow-spin), NotifBell Reply→pills→custom expansion + Join/confirm + toast, localized Ashley. Data spine = `data/mock.ts`; screens/components migrated via a parallel Workflow; `tsc` 0 errors; web-verified all tabs + ProfileSheet + NotifBell. The catch-up queue below is now historical. **Only remaining RN work: Phase 6 Firebase wiring.**
+
+### Net RN catch-up queue (HTML is ahead — now historical, all migrated as of 2026-06-07)
 1. Condense Home status card.
 2. Home now hosts: counter + Start-a-hangout (spontaneous) + Friends/Invites/Recent segment + **Settings sheet (gear) with calendar sync + recurring routines** (ported from Schedule).
 3. **Nav → 4 tabs: Home·Groups·Plans·Friends** (Schedule tab deleted; Plans re-added as a coordination tab — supersedes earlier "merge Plans into Home / drop Plans tab" items).

@@ -105,8 +105,40 @@ Added deps: `react-native-svg`, `expo-blur`, `expo-image-picker`, `@react-native
 
 Verified: `tsc` 0 errors; web screenshots (tab bar, gradient name). **Adversarial 5-agent parity audit** run against the HTML source → bubble-pulse + image-picker rated EXACT; tab-bar/app-name/notif deviations all fixed (nav height, SVG letterSpacing + 120° angle + solid `!`, scrim two-speed). Native-only paths (MaskedView avoided; iOS photo permission; on-device blur/safe-inset) not screenshot-verified here (simctl unavailable) but typecheck-clean and built on proven patterns.
 
-### Phase 6 — Firebase (last)
-Flip `USE_FIREBASE`; phone auth; Firestore listeners for status/friends/circles/hangouts; `firestore.rules`.
+### Phase 7 — HTML feature changes → RN ✅ DONE
+Second migration pass, porting all the post-Phase-5 HTML changes (per `../RN_VS_HTML.md`). Data layer done by hand; screens/components fanned out via a Workflow (parallel, one file each), then verified.
+- **`data/mock.ts`** (spine): renamed all 9 people to American names + initials (Emily Carter/EC, Jacob Miller/JM, Michael Brooks/MB, Ashley Turner/AT, Daniel Foster/DF, Sarah Bennett/SB, Tyler Hughes/TH, Olivia Parker/OP, Ethan Ward/EW); **+6 friends** (Kayla Yeung, Grace Nguyen, Jisoo Park, Camila Reyes, Diego Morales, Kevin Zhang → 12 total in FRIEND_ROWS + PROFILES); added `fav?: boolean` (Emily Carter, Ashley Turner); localized Ashley (Caffe Apropos · 0.4 mi); NAMES/GROUPS/PLANS/NOTIFS all renamed.
+- **Home `index.tsx`**: uses shared `<NotifBell/>` (dropped inline dropdown); quick-friends **capped to 4 + "See all friends →"** (→ Friends tab); favorites **pinned on top** of the sort (all modes) + gold ★ badge in rows; **Start-a-hangout FAB hidden while Busy, bounces up (withSpring) when Available**.
+- **`friends.tsx`**: 12 friends, favorites pinned + ★ badge, request card → Tyler Hughes.
+- **`components/ProfileSheet.tsx`** (rewritten): status + location **one line**, **icon-only 52px** contact row, heatmap body, **Pling = bottom-pinned FAB** (via new `AnimatedSheet` `footer` prop), **favorite star toggle** top-right (`react-native-svg`, gray outline → gold #FFC233 + grow/spin via `withSequence`/`withTiming`; star is an `AnimatedSheet` `overlay`).
+- **`components/NotifBell.tsx`**: Join/Add confirm (chip + toast + badge), **Reply → inline pills** (Coffee/Study/Custom) → custom TextInput + Send.
+- **`components/AnimatedSheet.tsx`**: added optional `footer` (pinned, outside scroll) + `overlay` (absolute) props — backward compatible.
+Verified: `tsc` 0 errors; web-checked Home / Friends / Circles / Plans (names, stars, pins, caps) + opened ProfileSheet (new layout + gold star) + NotifBell (Reply pills + Join). `groups.tsx`/`plans.tsx` were already data-driven (no hardcoded names).
+
+### Phase 6 — Firebase ✅ DONE (code) — manual console steps remain
+Full guide: **`FIREBASE_SETUP.md`**. Everything codable is in:
+- **Backend** (was scaffolded, now complete/verified): `lib/types.ts` (doc model), `firestore.rules`
+  (presence read-if-signed-in, **hangouts private/invite-only**, groups members-only, plings recipient-only),
+  **`firebase.json` + `firestore.indexes.json`** (new — deploy config incl. plings composite index),
+  hooks `useAuth`/`useMyStatus`/`useFriends`/`useGroups`/`useHangouts` (+ mutations).
+- **Live wiring**: Home status read/write (`useMyStatus`, already gated) + **friends list on Home & Friends**
+  now use `useFriends` when `USE_FIREBASE`, else mock — via **`lib/adapters.ts`** (Firestore `Friend` →
+  mock UI shape; UI-only fields dist/rec/week/fav defaulted, documented TODO).
+- **`lib/seed.ts`** rewritten (12 friends + 3 circles + 2 hangouts + plings, American names).
+- **`app/auth.tsx`**: **Phone/SMS sign-in is the primary path** — fully wired via
+  `expo-firebase-recaptcha` + `signInWithPhoneNumber` → code confirm → creates user doc (Email is the
+  fallback toggle). Guards to a friendly message when `USE_FIREBASE=false` (recaptcha needs an inited app).
+  Deps `expo-firebase-recaptcha` + `react-native-webview` installed. (Web sign-in needs the DOM
+  `RecaptchaVerifier`; native/Expo Go is the target.)
+- **Seed trigger**: Settings → Account → "Seed demo data (dev)" (shows only when `USE_FIREBASE` && signed in).
+- `tsc` 0 errors; **mock mode (`USE_FIREBASE=false`) still runs unchanged** (verified on web).
+- `USE_FIREBASE` left **false** on purpose — flipping it is step 6 of the manual checklist (after creating
+  the Firebase project, enabling Auth/Firestore, deploying rules, signing up + seeding).
+
+**Remaining (manual / documented next-steps in `FIREBASE_SETUP.md`):** create/confirm Firebase project +
+paste config, enable Email auth + Firestore, `firebase deploy --only firestore:rules,firestore:indexes`,
+sign up + seed, flip `USE_FIREBASE`. Optional live wiring with ready hooks: Circles (`useGroups`),
+Plans/Invites (`useHangouts`), Plings listener, persisted favorites, real sign-out.
 
 ## Notes
 - Pre-existing type debt in `components/ui.tsx` (web `userSelect`) and `lib/firebase.ts`

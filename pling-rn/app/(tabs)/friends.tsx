@@ -6,8 +6,12 @@ import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { Toggle } from '@/components/Toggle';
 import { Rise } from '@/components/Rise';
-import { colors } from '@/theme/tokens';
+import { colors, gradForColor } from '@/theme/tokens';
 import { FRIEND_ROWS, type FriendRow } from '@/data/mock';
+import { USE_FIREBASE } from '@/lib/config';
+import { useAuth } from '@/lib/hooks/useAuth';
+import { useFriends, addFriendByPhone, useFavorites, toggleFavorite } from '@/lib/hooks/useFriends';
+import { friendToRow } from '@/lib/adapters';
 
 const GRAD = ['#7c83f0', '#6a6fe8'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
@@ -18,10 +22,39 @@ export default function Friends() {
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<string | null>(null);
 
+  // add-by-phone state
+  const [addPhone, setAddPhone] = useState('');
+  const [addBusy, setAddBusy] = useState(false);
+  const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Live friends when USE_FIREBASE, else mock. (uid is null in mock mode → hook no-ops.)
+  const { uid } = useAuth();
+  const live = useFriends(USE_FIREBASE ? uid : null);
+  const favSet = useFavorites(USE_FIREBASE ? uid : null);
+  const rows: FriendRow[] = USE_FIREBASE ? live.map((f) => friendToRow(f, favSet)) : FRIEND_ROWS;
+
+  const onAdd = async () => {
+    if (!addPhone.trim() || addBusy) return;
+    if (!USE_FIREBASE || !uid) {
+      setAddMsg({ ok: false, text: 'Connect the backend (USE_FIREBASE) to add real friends.' });
+      return;
+    }
+    setAddBusy(true); setAddMsg(null);
+    const r = await addFriendByPhone(uid, addPhone);
+    setAddBusy(false);
+    if (r.ok) { setAddMsg({ ok: true, text: `Request sent to ${r.name}` }); setAddPhone(''); }
+    else setAddMsg({ ok: false, text:
+      r.reason === 'notfound' ? 'No Pling user with that number yet.'
+      : r.reason === 'self' ? "That's your own number."
+      : r.reason === 'exists' ? 'Already friends.' : 'Could not send — try again.' });
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return FRIEND_ROWS.filter((f) => f.name.toLowerCase().includes(q));
-  }, [query]);
+    // pin favorites to the top, rest keep their order (stable sort)
+    const pinned = [...rows].sort((a, b) => (a.fav ? 0 : 1) - (b.fav ? 0 : 1));
+    return pinned.filter((f) => f.name.toLowerCase().includes(q));
+  }, [query, rows]);
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
@@ -33,16 +66,25 @@ export default function Friends() {
       <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
         {/* add by phone */}
         <Rise delay={50} style={st.addBar}>
-          <TextInput style={st.addInput} placeholder="Add by phone number" placeholderTextColor={colors.textGray} keyboardType="phone-pad" />
-          <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.addBtn}><Text style={st.addBtnTxt}>+</Text></LinearGradient>
+          <TextInput
+            style={st.addInput} placeholder="Add by phone number" placeholderTextColor={colors.textGray}
+            keyboardType="phone-pad" value={addPhone} onChangeText={setAddPhone}
+            onSubmitEditing={onAdd} returnKeyType="done" editable={!addBusy}
+          />
+          <Pressable onPress={onAdd} disabled={addBusy}>
+            <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={[st.addBtn, addBusy && { opacity: 0.6 }]}>
+              <Text style={st.addBtnTxt}>+</Text>
+            </LinearGradient>
+          </Pressable>
         </Rise>
+        {addMsg && <Text style={[st.addMsg, { color: addMsg.ok ? colors.accent : colors.mutedRed }]}>{addMsg.text}</Text>}
 
         {/* requests */}
         <Rise delay={80}><Text style={[st.sectionLabel, { marginTop: 14 }]}>REQUESTS</Text></Rise>
         <Rise delay={100} style={st.invite}>
-          <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>CM</Text></LinearGradient>
+          <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>TH</Text></LinearGradient>
           <View style={{ flex: 1 }}>
-            <Text style={st.fName}>Colin Ma</Text>
+            <Text style={st.fName}>Tyler Hughes</Text>
             <Text style={st.fLoc}>From your contacts</Text>
           </View>
           <View style={st.inviteBtns}>
@@ -52,7 +94,7 @@ export default function Friends() {
         </Rise>
 
         {/* your friends */}
-        <Rise delay={120}><Text style={st.sectionLabel}>YOUR FRIENDS · {FRIEND_ROWS.length}</Text></Rise>
+        <Rise delay={120}><Text style={st.sectionLabel}>YOUR FRIENDS · {rows.length}</Text></Rise>
         <Rise delay={130}>
           <TextInput style={st.search} placeholder="🔍  Search your friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
         </Rise>
@@ -63,7 +105,15 @@ export default function Friends() {
         <View style={{ height: 110 }} />
       </ScrollView>
 
-      <ProfileSheet name={profile} onClose={() => setProfile(null)} />
+      <ProfileSheet
+        name={profile}
+        onClose={() => setProfile(null)}
+        favorite={USE_FIREBASE ? favSet.has(rows.find((f) => f.name === profile)?.uid ?? '') : undefined}
+        onToggleFavorite={USE_FIREBASE && uid ? (on) => {
+          const fid = rows.find((f) => f.name === profile)?.uid;
+          if (fid) toggleFavorite(uid, fid, on).catch(() => {});
+        } : undefined}
+      />
     </SafeAreaView>
   );
 }
@@ -73,9 +123,12 @@ function FriendRowItem({ f, delay, onOpen }: { f: FriendRow; delay: number; onOp
   return (
     <Rise delay={delay} style={st.friend}>
       <Pressable style={st.friendMain} onPress={onOpen}>
-        <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{f.initials}</Text></LinearGradient>
+        <LinearGradient colors={gradForColor(f.avatarColor)} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{f.initials}</Text></LinearGradient>
         <View style={{ flex: 1 }}>
-          <Text style={st.fName}>{f.name}</Text>
+          <View style={st.nameRow}>
+            <Text style={st.fName}>{f.name}</Text>
+            {f.fav && <Text style={st.favStar}>★</Text>}
+          </View>
           <Text style={st.fLoc}>{f.phone}</Text>
         </View>
       </Pressable>
@@ -98,6 +151,7 @@ const st = StyleSheet.create({
   addInput: { flex: 1, fontSize: 15, color: colors.textDark },
   addBtn: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   addBtnTxt: { color: '#fff', fontSize: 24, lineHeight: 26 },
+  addMsg: { fontSize: 12.5, fontWeight: '600', marginLeft: 6, marginBottom: 2, marginTop: -2 },
 
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 24, marginBottom: 12, marginHorizontal: 4 },
 
@@ -112,7 +166,9 @@ const st = StyleSheet.create({
   friendMain: { flex: 1, flexDirection: 'row', alignItems: 'center', columnGap: 14 },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  nameRow: { flexDirection: 'row', alignItems: 'center' },
   fName: { fontSize: 16, fontWeight: '600', color: colors.textDark },
+  favStar: { color: '#FFC233', fontSize: 13, marginLeft: 6 },
   fLoc: { fontSize: 13, color: colors.textGray, marginTop: 1 },
   locWrap: { alignItems: 'center', rowGap: 3 },
   locLbl: { fontSize: 9.5, fontWeight: '600', color: colors.textGray, letterSpacing: 0.2 },

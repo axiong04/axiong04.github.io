@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,6 +10,12 @@ import { Rise } from '@/components/Rise';
 import { colors } from '@/theme/tokens';
 import { SHEET, D } from '@/theme/easings';
 import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from '@/data/mock';
+import { USE_FIREBASE } from '@/lib/config';
+import { useAuth } from '@/lib/hooks/useAuth';
+import { useGroups, useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
+import { useUsers } from '@/lib/hooks/useUsers';
+import { groupToMock, eventToMock } from '@/lib/adapters';
+import type { Rsvp } from '@/lib/types';
 
 const SCREEN_W = Dimensions.get('window').width;
 const GRAD = ['#7c83f0', '#6a6fe8'] as const;
@@ -23,16 +29,31 @@ const firstName = (i: string) => (NAMES[i] ? NAMES[i].split(' ')[0] : i);
 
 export default function Circles() {
   const insets = useSafeAreaInsets();
-  const [groups, setGroups] = useState<MockGroup[]>(() => SEED.map((g) => ({ ...g, members: [...g.members], events: g.events.map((e) => ({ ...e })) })));
+  const { uid } = useAuth();
+  const [groupsLocal, setGroupsLocal] = useState<MockGroup[]>(() => SEED.map((g) => ({ ...g, members: [...g.members], events: g.events.map((e) => ({ ...e })) })));
   const [curId, setCurId] = useState<string | null>(null);
   const [cgOpen, setCgOpen] = useState(false);
   const [peOpen, setPeOpen] = useState(false);
   let nextId = 100;
 
+  // Live groups when USE_FIREBASE, else mock. Members resolved via useUsers; the open
+  // group's events are streamed from its subcollection.
+  const liveGroups = useGroups(USE_FIREBASE ? uid : null);
+  const memberUids = useMemo(() => [...new Set(liveGroups.flatMap((g) => g.members))], [liveGroups]);
+  const users = useUsers(USE_FIREBASE ? memberUids : []);
+  const liveEvents = useGroupEvents(USE_FIREBASE ? curId : null);
+  const groups = USE_FIREBASE && uid
+    ? liveGroups.map((g) => groupToMock(g, users, g.id === curId ? liveEvents.map((e) => eventToMock(e, users, uid)) : []))
+    : groupsLocal;
+
   const cur = groups.find((g) => g.id === curId) ?? null;
 
   const rsvp = (eventId: string, choice: 'going' | 'maybe' | 'cant') => {
-    setGroups((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: g.events.map((e) => e.id === eventId ? { ...e, me: e.me === choice ? null : choice } : e) }));
+    if (USE_FIREBASE && uid && curId) {
+      setEventRsvp(curId, eventId, uid, choice as Rsvp).catch(() => {});
+    } else {
+      setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: g.events.map((e) => e.id === eventId ? { ...e, me: e.me === choice ? null : choice } : e) }));
+    }
   };
 
   return (
@@ -84,14 +105,23 @@ export default function Circles() {
 
       {/* create group */}
       <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} onCreate={(name, picked) => {
-        const id = 'g' + (nextId++);
-        setGroups((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picked.map((p) => ({ i: p.i, n: p.n, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+        if (USE_FIREBASE && uid) {
+          // host-only create; member-by-contact resolution is a later UX pass
+          createGroup(name || 'New Group', '✨', [uid]).catch(() => {});
+        } else {
+          const id = 'g' + (nextId++);
+          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picked.map((p) => ({ i: p.i, n: p.n, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+        }
         setCgOpen(false);
       }} />
 
       {/* propose event */}
       <ProposeSheet visible={peOpen} group={cur} onClose={() => setPeOpen(false)} onCreate={(ev) => {
-        setGroups((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));
+        if (USE_FIREBASE && uid && curId) {
+          proposeEvent(curId, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' } }).catch(() => {});
+        } else {
+          setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));
+        }
         setPeOpen(false);
       }} />
     </SafeAreaView>

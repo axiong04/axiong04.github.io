@@ -22,6 +22,23 @@ export const colors = {
   heroGradientFree: ['#43c96f', '#2faf5c'] as const,
 } as const;
 
+/* Avatar gradient palette (initials-only avatars). Keys persisted on the user doc
+   (UserDoc.avatarColor). NO availability-green here — green means "free" only. */
+export const AVATAR_GRADIENTS: Record<string, readonly [string, string]> = {
+  indigo: ['#7c83f0', '#6a6fe8'],
+  violet: ['#a78bfa', '#7c3aed'],
+  blue: ['#60a5fa', '#2563eb'],
+  teal: ['#2dd4bf', '#0d9488'],
+  rose: ['#fb7185', '#e11d48'],
+  amber: ['#fbbf24', '#f59e0b'],
+  slate: ['#94a3b8', '#475569'],
+  fuchsia: ['#e879f9', '#c026d3'],
+};
+export const AVATAR_KEYS = Object.keys(AVATAR_GRADIENTS);
+export function gradForColor(key?: string): readonly [string, string] {
+  return (key && AVATAR_GRADIENTS[key]) || AVATAR_GRADIENTS.indigo;
+}
+
 export const radius = {
   sm: 12,
   md: 16,

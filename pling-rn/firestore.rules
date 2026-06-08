@@ -11,8 +11,12 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if isUser(uid);
 
+      // Your own friends list: you manage it. Plus a peer may add THEMSELVES as your
+      // friend (friendUid == their uid) — this is how mutual add-by-phone writes the
+      // reciprocal edge. v1 trusted-contacts model (small phone-vetted groups).
       match /friends/{friendUid} {
-        allow read, write: if isUser(uid);
+        allow read: if isUser(uid);
+        allow write: if isUser(uid) || (signedIn() && friendUid == request.auth.uid);
       }
     }
 
@@ -35,9 +39,11 @@ service cloud.firestore {
       }
     }
 
-    // Plings: only the recipient can read/update (mark read).
+    // Plings: only the recipient can read/update (mark read) or delete (accept/decline a
+    // request, dismiss). Anyone signed in can create one addressed to someone (friend request,
+    // ping, invite).
     match /plings/{id} {
-      allow read, update: if signedIn() && request.auth.uid == resource.data.toUid;
+      allow read, update, delete: if signedIn() && request.auth.uid == resource.data.toUid;
       allow create: if signedIn();
     }
   }

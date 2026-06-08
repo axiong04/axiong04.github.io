@@ -1,7 +1,64 @@
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, doc, query, documentId, where } from 'firebase/firestore';
+import {
+  collection, onSnapshot, doc, getDoc, query, documentId, where, getDocs, addDoc,
+  setDoc, arrayUnion, arrayRemove, serverTimestamp,
+} from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Friend, UserDoc } from '@/lib/types';
+
+/** Live set of your starred friend uids (users/{uid}.favorites). */
+export function useFavorites(uid: string | null) {
+  const [favs, setFavs] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!uid) { setFavs(new Set()); return; }
+    return onSnapshot(doc(db, 'users', uid), (snap) => {
+      setFavs(new Set((snap.data() as Partial<UserDoc>)?.favorites ?? []));
+    });
+  }, [uid]);
+  return favs;
+}
+
+/** Star / unstar a friend (persisted on your user doc). merge: create-or-update. */
+export async function toggleFavorite(uid: string, friendUid: string, on: boolean) {
+  await setDoc(doc(db, 'users', uid), {
+    favorites: on ? arrayUnion(friendUid) : arrayRemove(friendUid),
+  }, { merge: true });
+}
+
+/** normalize to E.164 (default US +1 when no country code) — must match auth.tsx */
+const e164 = (p: string) => { const d = p.replace(/[^\d+]/g, ''); return d.startsWith('+') ? d : '+1' + d; };
+
+export type AddFriendResult =
+  | { ok: true; name: string }
+  | { ok: false; reason: 'self' | 'notfound' | 'exists' | 'error'; message?: string };
+
+/* Send a friend REQUEST by phone number. Looks up the user whose `phone` matches and creates
+   an 'Add' pling addressed to them — it lands in their "New Plings" feed where they Accept
+   (writes the mutual edge) or Decline. No auto-add: requires consent. The reciprocal edge on
+   accept needs the friends rule allowing a user to add THEMSELVES to another's list. */
+export async function addFriendByPhone(myUid: string, rawPhone: string): Promise<AddFriendResult> {
+  const phone = e164(rawPhone);
+  try {
+    const snap = await getDocs(query(collection(db, 'users'), where('phone', '==', phone)));
+    if (snap.empty) return { ok: false, reason: 'notfound' };
+    const target = snap.docs[0];
+    if (target.id === myUid) return { ok: false, reason: 'self' };
+
+    // already friends? (edge exists)
+    const edge = await getDoc(doc(db, 'users', myUid, 'friends', target.id));
+    if (edge.exists()) return { ok: false, reason: 'exists' };
+
+    const me = await getDoc(doc(db, 'users', myUid));
+    const myName = (me.data() as Partial<UserDoc>)?.name ?? 'Someone';
+    await addDoc(collection(db, 'plings'), {
+      toUid: target.id, fromUid: myUid, fromName: myName, emoji: '👋',
+      text: `${myName} wants to be friends`, action: 'Add', read: false, createdAt: serverTimestamp(),
+    });
+    return { ok: true, name: (target.data() as Partial<UserDoc>)?.name ?? 'Friend' };
+  } catch (e: any) {
+    return { ok: false, reason: 'error', message: e?.message };
+  }
+}
 
 /* Friends live under users/{uid}/friends/{friendUid}. We watch that list, then
    watch each friend's user doc for live presence. Two-stage listener.
@@ -35,6 +92,7 @@ export function useFriends(uid: string | null) {
             uid: d.id,
             name: u.name,
             initials: u.initials,
+            avatarColor: u.avatarColor,
             status: u.status,
             location: sharesLoc ? u.location : null,
             freeUntil: u.freeUntil,

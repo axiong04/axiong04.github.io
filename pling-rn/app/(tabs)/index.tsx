@@ -4,7 +4,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import Animated, { interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useRouter } from 'expo-router';
+import Animated, { interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { StatusSlider } from '@/components/StatusSlider';
 import { HeroBubbles } from '@/components/HeroBubbles';
 import { AppName } from '@/components/AppName';
@@ -12,13 +13,19 @@ import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Toggle } from '@/components/Toggle';
 import { Rise, FadeUp } from '@/components/Rise';
 import { Avatar, Dot } from '@/components/ui';
+import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { FRIENDS, HANGOUTS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type You } from '@/data/mock';
 import { colors } from '@/theme/tokens';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { USE_FIREBASE, durToMins } from '@/lib/config';
+import { signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useMyStatus } from '@/lib/hooks/useMyStatus';
+import { useFriends, useFavorites, toggleFavorite } from '@/lib/hooks/useFriends';
+import { friendToMock } from '@/lib/adapters';
+import { seedDemo } from '@/lib/seed';
 
 const AP = Animated.createAnimatedComponent(Pressable);
 const DURS: { label: string; secs: number | null }[] = [
@@ -37,6 +44,7 @@ const fmtCountdown = (s: number) => {
 
 export default function Home() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [feed, setFeed] = useState<'friends' | 'invites'>('friends');
   const [sort, setSort] = useState<SortMode>('rec');
   const [sortOpen, setSortOpen] = useState(false);
@@ -44,7 +52,6 @@ export default function Home() {
   const [durLabel, setDurLabel] = useState('Free for 45 min');
   const [durTotal, setDurTotal] = useState<number | null>(2700);
   const [pill, setPill] = useState('Free for 45 min');
-  const [notifOpen, setNotifOpen] = useState(false);
   const [toast, setToast] = useState('');
 
   const [setOpen, setSetOpen] = useState(false);
@@ -105,11 +112,32 @@ export default function Home() {
 
   const flash = (m: string) => { setToast(m); };
 
+  // ---- Start-a-hangout FAB: hidden while Busy, bounces up from below + settles when Available ----
+  // matches HTML .start-hangout (translateY 220→0, springy back/overshoot; opacity 0→1)
+  const fabP = useSharedValue(available ? 1 : 0);
+  useEffect(() => {
+    if (available) fabP.value = withSpring(1, { damping: 11, stiffness: 120, mass: 0.9 });
+    else fabP.value = withTiming(0, { duration: D.heroCrossfade, easing: EASE });
+  }, [available]); // eslint-disable-line
+  const fabStyle = useAnimatedStyle(() => ({ opacity: fabP.value, transform: [{ translateY: 220 * (1 - fabP.value) }] }));
+
+  // Live friends when USE_FIREBASE, else mock. (uid is null in mock mode → hook no-ops.)
+  const liveFriends = useFriends(USE_FIREBASE ? uid : null);
+  const favSet = useFavorites(USE_FIREBASE ? uid : null);
+  const friendsData = USE_FIREBASE ? liveFriends.map((f, i) => friendToMock(f, i, favSet)) : FRIENDS;
+
   const sortedFriends = useMemo(() => {
-    const arr = [...FRIENDS];
-    arr.sort((a, b) => (sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec));
+    const arr = [...friendsData];
+    // favorites pinned on top, then the chosen sort within each group
+    arr.sort((a, b) => {
+      const fa = a.fav ? 0 : 1, fb = b.fav ? 0 : 1;
+      if (fa !== fb) return fa - fb;
+      return sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec;
+    });
     return arr;
-  }, [sort]);
+  }, [sort, friendsData]);
+  // Home shows a tight "quick" list — first 4 friends after sorting, then a See-all link.
+  const quickFriends = sortedFriends.slice(0, 4);
   const sortedSearch = useMemo(() => {
     const q = query.trim().toLowerCase();
     return [...SEARCH_FRIENDS]
@@ -117,7 +145,7 @@ export default function Home() {
       .filter((f) => f.name.toLowerCase().includes(q));
   }, [query, chSort]);
 
-  const freeFriends = FRIENDS.filter((f) => f.status === 'free');
+  const freeFriends = friendsData.filter((f) => f.status === 'free');
   const invites = hangouts.filter((h) => h.you === 'invited');
   const live = hangouts.filter((h) => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
 
@@ -155,10 +183,7 @@ export default function Home() {
           <Pressable style={st.gear} onPress={() => { setSetView('main'); setSetOpen(true); }}>
             <Ionicons name="settings-outline" size={22} color={colors.accent} />
           </Pressable>
-          <Pressable style={st.gear} onPress={() => setNotifOpen(true)}>
-            <Ionicons name="notifications-outline" size={22} color={colors.accent} />
-            <View style={st.badge}><Text style={st.badgeTxt}>3</Text></View>
-          </Pressable>
+          <NotifBell topInset={insets.top} />
         </View>
       </View>
 
@@ -231,18 +256,24 @@ export default function Home() {
                 ))}
               </View>
             </View>
-            {sortedFriends.map((f, i) => (
+            {quickFriends.map((f, i) => (
               <Rise key={f.id} delay={160 + i * 40}>
                 <Pressable style={[st.friend, st.cardShadow]} onPress={() => setProfile(f.name)}>
                   <Dot status={f.status} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={st.fName}>{f.name}</Text>
+                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                    <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center' }}>
+                      <Text style={st.fName}>{f.name}</Text>
+                      {f.fav && <Text style={{ color: '#FFC233', fontSize: 13, marginLeft: 6 }}>★</Text>}
+                    </View>
                     <Text style={st.fLoc}>{f.loc} · <Text style={st.fDist}>{dist(f.dist)}</Text></Text>
                   </View>
                   {!!f.timer && <Text style={[st.timer, f.status !== 'free' && st.timerAway]}>{f.timer}</Text>}
                 </Pressable>
               </Rise>
             ))}
+            <Pressable onPress={() => router.push('/friends')}>
+              <Text style={st.seeAll}>See all friends →</Text>
+            </Pressable>
           </View>
 
           {/* INVITES */}
@@ -257,18 +288,23 @@ export default function Home() {
         <View style={{ height: 180 }} />
       </ScrollView>
 
-      {/* FAB */}
-      <Pressable style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }]} onPress={() => setChooserOpen(true)}>
+      {/* FAB — hidden while Busy, bounces up when Available */}
+      <AP style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }, fabStyle]} pointerEvents={available ? 'auto' : 'none'} onPress={() => setChooserOpen(true)}>
         <Text style={st.fabTxt}>+ Start a hangout</Text>
-      </Pressable>
+      </AP>
 
       <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
 
-      {/* notifications dropdown */}
-      <NotifDropdown visible={notifOpen} onClose={() => setNotifOpen(false)} topInset={insets.top} />
-
       {/* duration picker */}
-      <ProfileSheet name={profile} onClose={() => setProfile(null)} />
+      <ProfileSheet
+        name={profile}
+        onClose={() => setProfile(null)}
+        favorite={USE_FIREBASE ? favSet.has(friendsData.find((f) => f.name === profile)?.id ?? '') : undefined}
+        onToggleFavorite={USE_FIREBASE && uid ? (on) => {
+          const fid = friendsData.find((f) => f.name === profile)?.id;
+          if (fid) toggleFavorite(uid, fid, on).catch(() => {});
+        } : undefined}
+      />
 
       <AnimatedSheet visible={durOpen} onClose={() => setDurOpen(false)}>
         <Text style={st.sheetTitle}>How long are you free?</Text>
@@ -407,7 +443,16 @@ export default function Home() {
               <Text style={st.chLabel}>DISPLAY NAME</Text>
               <TextInput style={st.input} value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} />
               <SetRow icon="📱" t="Phone number" s="Used to find your contacts" right={<Text style={st.rowVal}>+1 (614) 555-0142</Text>} />
-              <Pressable style={st.signout} onPress={() => flash('Sign out wired later')}><Text style={st.signoutTxt}>Sign out</Text></Pressable>
+              {USE_FIREBASE && uid && (
+                <Pressable style={st.seedBtn} onPress={async () => { try { await seedDemo(uid); flash('Seeded demo data ✓'); } catch (e: any) { flash('Seed failed: ' + (e?.message ?? '')); } }}>
+                  <Text style={st.seedTxt}>Seed demo data (dev)</Text>
+                </Pressable>
+              )}
+              <Pressable style={st.signout} onPress={async () => {
+                if (!USE_FIREBASE) { flash('Sign out works once the backend is on'); return; }
+                try { await signOut(auth); /* useAuth → uid null → _layout redirects to /auth */ }
+                catch (e: any) { flash('Sign out failed: ' + (e?.message ?? '')); }
+              }}><Text style={st.signoutTxt}>Sign out</Text></Pressable>
             </>
           )}
           {setView === 'schedule' && (
@@ -540,48 +585,6 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
   return <Animated.View pointerEvents="none" style={[st.toast, { bottom }, s]}><Text style={st.toastTxt}>{msg}</Text></Animated.View>;
 }
 
-/* ---- notif dropdown (card scale 0.96→1 + ty -12→0 + fade, 260ms; scrim 250ms) ---- */
-const NOTIFS = [
-  { e: '👋', t: 'Helen Yan plinged you — free for 30 min', m: '2 min ago', a: 'Reply' },
-  { e: '☕', t: 'Shashank wants to grab coffee', m: '8 min ago', a: 'Join' },
-  { e: '🏀', t: 'Nik started a pickup game at RPAC', m: '15 min ago', a: 'Join' },
-];
-function NotifDropdown({ visible, onClose, topInset }: { visible: boolean; onClose: () => void; topInset: number }) {
-  const [mounted, setMounted] = useState(visible);
-  const p = useSharedValue(0);
-  const sp = useSharedValue(0);
-  const cw = useSharedValue(0);
-  const ch = useSharedValue(0);
-  useEffect(() => {
-    if (visible) { setMounted(true); sp.value = withTiming(1, { duration: D.notifScrim, easing: EASE }); p.value = withTiming(1, { duration: D.notifCard, easing: SHEET }); }
-    else if (mounted) { sp.value = withTiming(0, { duration: D.notifScrim, easing: EASE }); p.value = withTiming(0, { duration: D.notifCard, easing: SHEET }, (f) => f && runOnJS(setMounted)(false)); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
-  // scrim animates independently of the card (250ms vs 260ms) and reaches full opacity — the two-speed pair.
-  const scrim = useAnimatedStyle(() => ({ opacity: sp.value }));
-  // transform-origin: top right — pin the top-right corner under the bell as the card scales 0.96→1.
-  const card = useAnimatedStyle(() => {
-    const k = 1 - p.value;
-    return { opacity: p.value, transform: [{ translateX: 0.02 * k * cw.value }, { translateY: -0.02 * k * ch.value - 12 * k }, { scale: 0.96 + 0.04 * p.value }] };
-  });
-  if (!mounted) return null;
-  return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <AP style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,18,40,0.32)' }, scrim]} onPress={onClose} />
-      <Animated.View style={[st.notifCard, { top: topInset + 56 }, card]} onLayout={(e) => { cw.value = e.nativeEvent.layout.width; ch.value = e.nativeEvent.layout.height; }}>
-        <View style={st.notifHead}><Text style={st.notifHT}>NEW PLINGS</Text><Pressable onPress={onClose}><Text style={st.notifClear}>Mark all read</Text></Pressable></View>
-        {NOTIFS.map((n, i) => (
-          <View key={i} style={[st.notifItem, st.cardShadowSm]}>
-            <View style={st.notifEmoji}><Text style={{ fontSize: 19 }}>{n.e}</Text></View>
-            <View style={{ flex: 1 }}><Text style={st.notifTx}>{n.t}</Text><Text style={st.notifTime}>{n.m}</Text></View>
-            <View style={st.notifBtn}><Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{n.a}</Text></View>
-          </View>
-        ))}
-      </Animated.View>
-    </Modal>
-  );
-}
-
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
   cardShadow: { shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
@@ -627,6 +630,7 @@ const st = StyleSheet.create({
   fName: { fontSize: 16, fontWeight: '600', color: colors.textDark },
   fLoc: { fontSize: 13, color: colors.textGray, marginTop: 1 },
   fDist: { color: colors.accent, fontWeight: '600' },
+  seeAll: { textAlign: 'center', paddingVertical: 14, marginTop: 2, color: colors.accent, fontWeight: '700', fontSize: 13.5, letterSpacing: 0.1 },
   timer: { fontSize: 12, fontWeight: '600', color: colors.free, backgroundColor: 'rgba(52,199,89,0.1)', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 10, overflow: 'hidden' },
   timerAway: { color: colors.textGray, backgroundColor: '#f0f1f6' },
 
@@ -703,7 +707,9 @@ const st = StyleSheet.create({
   rowVal: { fontSize: 13, fontWeight: '600', color: colors.textGray },
   acctCam: { position: 'absolute', bottom: -2, right: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.appBg, alignItems: 'center', justifyContent: 'center' },
   acctChange: { marginTop: 11, color: colors.accent, fontSize: 14, fontWeight: '700' },
-  signout: { marginTop: 16, backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', shadowColor: '#ff3b30', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  seedBtn: { marginTop: 16, backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center' },
+  seedTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  signout: { marginTop: 12, backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', shadowColor: '#ff3b30', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   signoutTxt: { color: '#ff3b30', fontSize: 15, fontWeight: '700' },
   routine: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10 },
   rIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },

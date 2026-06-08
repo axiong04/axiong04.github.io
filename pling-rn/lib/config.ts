@@ -5,7 +5,7 @@
              2) Auth enabled + a signed-in user
              3) seeded data (see scripts/seed.ts / INTEGRATION.md)
    Flip to true only after those are done. */
-export const USE_FIREBASE = false;
+export const USE_FIREBASE = true;
 
 /** parse a duration label like "45 min" / "1 hr" into minutes (null = open-ended) */
 export function durToMins(label: string): number | null {

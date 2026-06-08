@@ -10,6 +10,14 @@ import { Rise } from '@/components/Rise';
 import { colors } from '@/theme/tokens';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { PLANS as SEED, SUGGESTED_INVITE, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
+import { USE_FIREBASE } from '@/lib/config';
+import { useAuth } from '@/lib/hooks/useAuth';
+import { useHangouts, setRsvp as liveSetRsvp, deleteHangout, createHangout } from '@/lib/hooks/useHangouts';
+import { useUsers } from '@/lib/hooks/useUsers';
+import { hangoutToPlan } from '@/lib/adapters';
+import type { Rsvp } from '@/lib/types';
+
+const shortCode = () => Date.now().toString(36).slice(-4).toUpperCase();
 
 const GRAD = ['#7c83f0', '#6a6fe8'] as const;
 const GS = { x: 0, y: 0 };
@@ -36,12 +44,19 @@ const BADGE: Record<string, { cls: 'host' | 'going' | 'maybe' | 'cant' | 'respon
 
 export default function Plans() {
   const insets = useSafeAreaInsets();
-  const [plans, setPlans] = useState<MockPlan[]>(() => SEED.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
+  const { uid } = useAuth();
+  const [plansLocal, setPlansLocal] = useState<MockPlan[]>(() => SEED.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
   const [evId, setEvId] = useState<string | null>(null);
   const [paOpen, setPaOpen] = useState(false);
   const [added, setAddedSugg] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState('');
   const flash = (m: string) => setToast(m);
+
+  // Live hangouts when USE_FIREBASE, else mock. Resolve member uids → names/initials.
+  const liveHangouts = useHangouts(USE_FIREBASE ? uid : null);
+  const memberUids = useMemo(() => [...new Set(liveHangouts.flatMap((h) => h.members))], [liveHangouts]);
+  const users = useUsers(USE_FIREBASE ? memberUids : []);
+  const plans = USE_FIREBASE && uid ? liveHangouts.map((h) => hangoutToPlan(h, users, uid)) : plansLocal;
 
   const evPlan = plans.find((p) => p.id === evId) ?? null;
 
@@ -55,17 +70,25 @@ export default function Plans() {
   }, [plans]);
 
   const setRsvp = (planId: string, choice: PlanStatus) => {
-    setPlans((ps) => ps.map((p) => {
-      if (p.id !== planId) return p;
-      const people = [...(p.people ?? [])];
-      const i = people.findIndex((x) => x.i === 'ME');
-      if (i >= 0) people[i] = { ...people[i], st: choice };
-      else people.unshift({ i: 'ME', name: 'You', st: choice, circle: 'You' });
-      return { ...p, people };
-    }));
+    if (USE_FIREBASE && uid) {
+      if (choice !== 'invited') liveSetRsvp(planId, uid, choice as Rsvp).catch(() => {});
+    } else {
+      setPlansLocal((ps) => ps.map((p) => {
+        if (p.id !== planId) return p;
+        const people = [...(p.people ?? [])];
+        const i = people.findIndex((x) => x.i === 'ME');
+        if (i >= 0) people[i] = { ...people[i], st: choice };
+        else people.unshift({ i: 'ME', name: 'You', st: choice, circle: 'You' });
+        return { ...p, people };
+      }));
+    }
     flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
   };
-  const deletePlan = (planId: string) => { setPlans((ps) => ps.filter((p) => p.id !== planId)); setEvId(null); flash('Event deleted'); };
+  const deletePlan = (planId: string) => {
+    if (USE_FIREBASE) deleteHangout(planId).catch(() => {});
+    else setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
+    setEvId(null); flash('Event deleted');
+  };
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
@@ -112,7 +135,15 @@ export default function Plans() {
       <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
 
       <CreatePlanSheet visible={paOpen} onClose={() => setPaOpen(false)} flash={flash}
-        onCreate={(plan) => { setPlans((ps) => [{ ...plan, id: 'p' + Date.now() }, ...ps]); setPaOpen(false); flash('Plan created 🎉'); }} />
+        onCreate={(plan) => {
+          if (USE_FIREBASE && uid) {
+            // host-only create; invite-by-contact resolution is a later UX pass
+            createHangout(uid, { emoji: plan.emoji, title: plan.name, place: plan.loc, when: plan.when, durationMins: null, code: shortCode() }).catch(() => {});
+          } else {
+            setPlansLocal((ps) => [{ ...plan, id: 'p' + Date.now() }, ...ps]);
+          }
+          setPaOpen(false); flash('Plan created 🎉');
+        }} />
 
       <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} flash={flash} topInset={insets.top} />
     </SafeAreaView>

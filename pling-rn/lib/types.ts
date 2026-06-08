@@ -10,17 +10,22 @@ export interface UserDoc {
   name: string;
   phone: string;
   initials: string;
+  /** avatar gradient key (theme/tokens AVATAR_GRADIENTS); initials-only avatars */
+  avatarColor?: string;
   status: Availability;
   freeUntil: Timestamp | null; // when the free window ends; null = open/none
   location: string | null;
   /** friend uids allowed to see your location */
   shareLocationWith: string[];
+  /** friend uids you've starred (pinned to top + star badge) */
+  favorites?: string[];
 }
 
 export interface Friend {
   uid: string;
   name: string;
   initials: string;
+  avatarColor?: string;
   status: Availability;
   location: string | null; // null if not shared with you
   freeUntil: Timestamp | null;
