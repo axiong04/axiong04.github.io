@@ -1,3 +1,67 @@
+/* Real mobile device → fill the screen, no phone frame, no page scroll.
+   Adds `pling-mobile` to <html> ONLY when this page is the top window (not a
+   marketing-site embed) on a narrow viewport. styles.css keys the fullscreen
+   layout off that class. Embeds (?demo=1 / iframed) are left framed. */
+(function mobileFullscreen() {
+    try {
+        var params = new URLSearchParams(location.search);
+        var embedded = (window.self !== window.top) || params.get('demo') === '1';
+        if (embedded) return;
+        var mq = window.matchMedia && window.matchMedia('(max-width: 768px)');
+        if (!mq) return;
+        function apply() {
+            document.documentElement.classList.toggle('pling-mobile', mq.matches);
+        }
+        apply();
+        if (mq.addEventListener) mq.addEventListener('change', apply);
+        else if (mq.addListener) mq.addListener(apply); // older Safari
+    } catch (e) { /* no-op */ }
+})();
+
+/* Back-to-site button — persists across ALL prototype tabs once you arrive
+   from the marketing landing (?from=landing). Uses sessionStorage so switching
+   tabs (Circles/Plans/Friends) keeps it. Never shown inside the demo/hero
+   iframes (embedded or ?demo=1). */
+(function backToSite() {
+    try {
+        var params = new URLSearchParams(location.search);
+        if (params.get('from') === 'landing') {
+            sessionStorage.setItem('pling_from_landing', '1');
+        }
+        var embedded = (window.self !== window.top) || params.get('demo') === '1';
+        if (embedded) return;
+        if (sessionStorage.getItem('pling_from_landing') !== '1') return;
+        if (document.getElementById('lpBackToSite')) return;
+
+        var s = document.createElement('style');
+        s.textContent =
+            '#lpBackToSite{position:fixed;top:22px;left:22px;z-index:9999;' +
+            'display:inline-flex;align-items:center;gap:8px;padding:11px 18px 11px 15px;' +
+            'background:rgba(255,255,255,0.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);' +
+            'border:1px solid rgba(91,97,232,0.15);border-radius:999px;color:#5b61e8;font-weight:700;font-size:14px;' +
+            "font-family:'SF Pro Display',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-decoration:none;" +
+            'box-shadow:0 8px 24px rgba(91,97,232,0.18);transition:transform 0.18s ease,box-shadow 0.2s ease;}' +
+            '#lpBackToSite:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(91,97,232,0.24);}' +
+            '#lpBackToSite:active{transform:translateY(0) scale(0.97);}';
+        document.head.appendChild(s);
+
+        var a = document.createElement('a');
+        a.id = 'lpBackToSite';
+        a.href = 'index.html';
+        a.innerHTML =
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+            'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M19 12H5M12 19l-7-7 7-7"/></svg> Back to site';
+        a.addEventListener('click', function () {
+            try { sessionStorage.removeItem('pling_from_landing'); } catch (e) {}
+        });
+
+        function mount() { if (document.body) document.body.appendChild(a); }
+        if (document.body) mount();
+        else document.addEventListener('DOMContentLoaded', mount, { once: true });
+    } catch (e) { /* no-op */ }
+})();
+
 /* Pling — shared bottom nav. Renders into <div id="nav"></div>.
    Home sits in the center. Active tab inferred from the page URL. */
 (function () {

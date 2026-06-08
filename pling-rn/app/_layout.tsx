@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useMyStatus } from '@/lib/hooks/useMyStatus';
+import { registerPush } from '@/lib/push';
 import { colors } from '@/theme/tokens';
 
 function RootNav() {
@@ -26,6 +27,11 @@ function RootNav() {
     if (!USE_FIREBASE || loading) return;
     if ((!uid || needsOnboard) && !inAuth) router.replace('/auth');
   }, [uid, loading, inAuth, needsOnboard]);
+
+  // Register this device for push once signed in (no-op in Expo Go / on simulators).
+  useEffect(() => {
+    if (USE_FIREBASE && uid) registerPush(uid);
+  }, [uid]);
 
   if (USE_FIREBASE && loading) return <View style={{ flex: 1, backgroundColor: colors.appBg }} />;
 

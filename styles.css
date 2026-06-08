@@ -512,3 +512,46 @@ body {
 .np-input::placeholder { color: var(--text-gray); }
 .np-send { flex-shrink: 0; background: var(--accent); color: #fff; border: none; border-radius: 12px; padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; transition: transform 0.15s; }
 .np-send:active { transform: scale(0.93); }
+
+/* ============================================================
+   REAL MOBILE DEVICE — app fills the screen, no phone frame.
+   Applied via the `pling-mobile` class (set by nav.js only when this
+   page is the top window, not an embed, on a narrow viewport). The
+   marketing-site embeds (?demo=1 / iframes) never get this class.
+   ============================================================ */
+html.pling-mobile,
+html.pling-mobile body {
+    height: 100%;
+    overflow: hidden;              /* disable page scroll + rubber-band */
+    overscroll-behavior: none;
+}
+html.pling-mobile body {
+    padding: 0;
+    display: block;                /* drop the centering flexbox */
+    min-height: 0;
+    background: var(--app-bg);
+}
+html.pling-mobile .phone {
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;                /* fill the viewport, no bezel */
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+html.pling-mobile .screen {
+    border-radius: 0;
+}
+html.pling-mobile .notch {
+    display: none;                 /* no fake notch on a real phone */
+}
+/* keep the app clear of the device's real status bar / home indicator */
+html.pling-mobile .status-bar {
+    padding-top: max(16px, env(safe-area-inset-top));
+}
+html.pling-mobile .nav {
+    height: calc(92px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+}

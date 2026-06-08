@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LayoutAnimation, Modal, Platform, Pressable, StyleSheet, Text, TextInput, UIManager, View } from 'react-native';
+import { LayoutAnimation, Modal, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/tokens';
@@ -7,7 +7,9 @@ import { SHEET, EASE, D } from '@/theme/easings';
 import { NOTIFS } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { usePlings, acceptFriendRequest, dismissPling } from '@/lib/hooks/usePlings';
+import { useMyStatus } from '@/lib/hooks/useMyStatus';
+import { usePlings, acceptFriendRequest, dismissPling, sendPling, markAllRead } from '@/lib/hooks/usePlings';
+import { addMember } from '@/lib/hooks/useHangouts';
 import type { Pling } from '@/lib/types';
 
 const AP = Animated.createAnimatedComponent(Pressable);
@@ -24,7 +26,7 @@ const TOAST: Record<string, string> = { Join: '🎉 Joined' };
 // Normalized notification item (mock NOTIFS or live plings).
 type Item = { id: string; e: string; t: string; m: string; a: string; pling?: Pling };
 // Per-item local state: done + result (for the chip) + (for Reply) expansion mode.
-type ItemState = { done: boolean; result?: 'added' | 'declined'; mode?: 'pills' | 'custom' };
+type ItemState = { done: boolean; result?: 'added' | 'declined' | 'accepted'; mode?: 'pills' | 'custom' };
 
 const first = (t: string) => t.split(' ')[0]; // first token of the bold name
 
@@ -58,6 +60,7 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
 
   // Live plings when the backend is on, else the mock feed.
   const { uid } = useAuth();
+  const { me } = useMyStatus(USE_FIREBASE ? uid : null);
   const live = usePlings(USE_FIREBASE ? uid : null);
   const items: Item[] = cleared
     ? []
@@ -67,9 +70,9 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
 
   // Per-item state keyed by stable id (survives list reordering / live updates).
   const [states, setStates] = useState<Record<string, ItemState>>({});
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const stOf = (id: string) => states[id] ?? { done: false };
-  const pending = items.filter((it) => !stOf(it.id).done).length;
+  // unread = not locally actioned AND (mock: always) (live: pling.read is false)
+  const pending = items.filter((it) => !stOf(it.id).done && !it.pling?.read).length;
 
   const p = useSharedValue(0);
   const sp = useSharedValue(0);
@@ -105,9 +108,6 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
     LayoutAnimation.configureNext(LayoutAnimation.create(280, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
     setStates((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { done: false }), ...patch } }));
   }
-  function setDraft(id: string, v: string) {
-    setDrafts((prev) => ({ ...prev, [id]: v }));
-  }
 
   // Friend request: Accept writes the mutual edge (live) + chip; Decline drops it.
   function onAccept(it: Item) {
@@ -122,21 +122,35 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
     setItem(it.id, { done: true, result: 'declined', mode: undefined });
   }
 
-  /* Reply → inline quick-choices; Join → confirm directly. No in-app chat (CLAUDE.md):
-     a real build wires the choice to iMessage / the activity; here we confirm the pling. */
+  /* Join → add yourself to the referenced hangout. (Reply uses inline Accept/Decline below.) */
   function onAction(it: Item) {
     if (stOf(it.id).done) return;
-    if (it.a === 'Reply') setItem(it.id, { mode: 'pills' });
-    else fire(it.id, TOAST[it.a] || 'Done', first(it.t));
+    if (it.a === 'Join') {
+      if (USE_FIREBASE && uid && it.pling) {
+        if (it.pling.hangoutId) addMember(it.pling.hangoutId, uid).catch(() => {});
+        markAllRead([it.id]).catch(() => {});
+      }
+      fire(it.id, TOAST.Join || 'Joined', first(it.t));
+      return;
+    }
+    fire(it.id, TOAST[it.a] || 'Done', first(it.t));
   }
-  function onPill(it: Item, act: 'coffee' | 'study' | 'custom') {
-    if (act === 'custom') { setItem(it.id, { mode: 'custom' }); return; }
-    const label = act === 'coffee' ? 'coffee ☕' : 'study sesh 📚';
-    fire(it.id, '💬 Plinged', `${first(it.t)} · ${label}`);
+  // reply back to the original sender
+  function replyLive(it: Item, activity: string) {
+    if (!(USE_FIREBASE && uid && it.pling)) return;
+    const myName = me?.name ?? 'Someone';
+    sendPling({ toUid: it.pling.fromUid, fromUid: uid, fromName: myName, emoji: '💬', text: `${myName}: ${activity}`, action: null, activity }).catch(() => {});
+    markAllRead([it.id]).catch(() => {});
   }
-  function sendCustom(it: Item) {
-    const v = (drafts[it.id] ?? '').trim();
-    fire(it.id, '💬 Plinged', `${first(it.t)}${v ? ' · ' + v : ''}`);
+  // Reply pling → Accept (green) / Decline (red), shown inline (no extra tap).
+  function onReplyAccept(it: Item) {
+    replyLive(it, "I'm in ✅");
+    setItem(it.id, { done: true, result: 'accepted', mode: undefined });
+    showToast(`✅ Accepted · ${first(it.t)}`);
+  }
+  function onReplyDecline(it: Item) {
+    replyLive(it, "can't make it");
+    setItem(it.id, { done: true, result: 'declined', mode: undefined });
   }
   function fire(id: string, verb: string, detail: string) {
     if (stOf(id).done) return;
@@ -145,6 +159,7 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   }
   function clearAll() {
     LayoutAnimation.configureNext(LayoutAnimation.create(280, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+    if (USE_FIREBASE && uid) markAllRead(items.filter((it) => it.pling && !it.pling.read).map((it) => it.id)).catch(() => {});
     setCleared(true);
   }
 
@@ -171,42 +186,25 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
                     {s.done ? (
                       <View style={[st.done, s.result === 'declined' && st.doneGray]}>
                         <Text style={[st.doneTxt, s.result === 'declined' && st.doneTxtGray]}>
-                          {s.result === 'declined' ? '✕ Declined' : `✓ ${PAST[it.a] || 'Done'}`}
+                          {s.result === 'declined' ? '✕ Declined' : s.result === 'accepted' ? '✓ Accepted' : `✓ ${PAST[it.a] || 'Done'}`}
                         </Text>
                       </View>
-                    ) : s.mode ? null : isReq ? (
+                    ) : isReq ? (
                       <View style={st.reqBtns}>
                         <Pressable style={st.declineBtn} onPress={() => onDecline(it)}><Text style={st.declineTxt}>Decline</Text></Pressable>
                         <Pressable style={st.btn} onPress={() => onAccept(it)}><Text style={st.btnTxt}>Accept</Text></Pressable>
                       </View>
-                    ) : (
+                    ) : it.a === 'Reply' ? (
+                      <View style={st.reqBtns}>
+                        <Pressable style={st.btnRed} onPress={() => onReplyDecline(it)}><Text style={st.btnTxt}>Decline</Text></Pressable>
+                        <Pressable style={st.btnGreen} onPress={() => onReplyAccept(it)}><Text style={st.btnTxt}>Accept</Text></Pressable>
+                      </View>
+                    ) : it.a ? (
                       <Pressable style={st.btn} onPress={() => onAction(it)}>
                         <Text style={st.btnTxt}>{it.a}</Text>
                       </Pressable>
-                    )}
+                    ) : null}
                   </View>
-                  {!s.done && s.mode === 'pills' && (
-                    <View style={st.reply}>
-                      <Pressable style={st.pill} onPress={() => onPill(it, 'coffee')}><Text style={st.pillTxt}>☕ Coffee?</Text></Pressable>
-                      <Pressable style={st.pill} onPress={() => onPill(it, 'study')}><Text style={st.pillTxt}>📚 Study?</Text></Pressable>
-                      <Pressable style={[st.pill, st.pillCustom]} onPress={() => onPill(it, 'custom')}><Text style={[st.pillTxt, st.pillCustomTxt]}>✏️ Custom</Text></Pressable>
-                    </View>
-                  )}
-                  {!s.done && s.mode === 'custom' && (
-                    <View style={st.reply}>
-                      <TextInput
-                        style={st.input}
-                        placeholder="What do you want to do? (e.g., take a walk)"
-                        placeholderTextColor={colors.textGray}
-                        value={drafts[it.id] ?? ''}
-                        onChangeText={(v) => setDraft(it.id, v)}
-                        onSubmitEditing={() => sendCustom(it)}
-                        returnKeyType="send"
-                        autoFocus
-                      />
-                      <Pressable style={st.send} onPress={() => sendCustom(it)}><Text style={st.sendTxt}>Send ⚡</Text></Pressable>
-                    </View>
-                  )}
                 </View>
               );
             })}
@@ -238,6 +236,8 @@ const st = StyleSheet.create({
   tx: { fontSize: 13.5, color: colors.textDark, lineHeight: 18 },
   time: { fontSize: 11.5, color: colors.textGray, marginTop: 2 },
   btn: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
+  btnGreen: { backgroundColor: colors.free, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
+  btnRed: { backgroundColor: '#ff3b30', borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
   btnTxt: { color: '#fff', fontWeight: '700', fontSize: 13 },
   // friend-request Accept / Decline pair
   reqBtns: { flexDirection: 'row', alignItems: 'center', columnGap: 7 },
@@ -247,8 +247,12 @@ const st = StyleSheet.create({
   doneTxt: { fontSize: 13, fontWeight: '700', color: colors.free },
   doneGray: { backgroundColor: '#f0f1f6' },
   doneTxtGray: { color: colors.textGray },
-  // inline quick-reply expansion (pills → custom input)
+  // inline quick-reply expansion (Accept / Decline)
   reply: { flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 12 },
+  acceptReply: { flex: 1, backgroundColor: colors.free, borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
+  acceptReplyTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  declineReply: { flex: 1, backgroundColor: '#ff3b30', borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
+  declineReplyTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
   pill: { backgroundColor: '#f0f1f6', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 13 },
   pillTxt: { fontSize: 13, fontWeight: '600', color: colors.textDark },
   pillCustom: { backgroundColor: 'rgba(91,97,232,0.1)' },

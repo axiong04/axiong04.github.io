@@ -10,8 +10,10 @@ import { colors, gradForColor } from '@/theme/tokens';
 import { FRIEND_ROWS, type FriendRow } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useFriends, addFriendByPhone, useFavorites, toggleFavorite } from '@/lib/hooks/useFriends';
-import { friendToRow } from '@/lib/adapters';
+import { useFriends, addFriendByPhone, useFavorites, toggleFavorite, toggleShareLocationWith, removeFriend } from '@/lib/hooks/useFriends';
+import { useMyStatus } from '@/lib/hooks/useMyStatus';
+import { usePlings, sendPling, acceptFriendRequest, dismissPling } from '@/lib/hooks/usePlings';
+import { friendToRow, profileFromFriend } from '@/lib/adapters';
 
 const GRAD = ['#7c83f0', '#6a6fe8'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
@@ -31,7 +33,16 @@ export default function Friends() {
   const { uid } = useAuth();
   const live = useFriends(USE_FIREBASE ? uid : null);
   const favSet = useFavorites(USE_FIREBASE ? uid : null);
+  const { me } = useMyStatus(USE_FIREBASE ? uid : null);
   const rows: FriendRow[] = USE_FIREBASE ? live.map((f) => friendToRow(f, favSet)) : FRIEND_ROWS;
+
+  // incoming friend requests = 'Add' plings (live); mock keeps a demo card. Hide when none.
+  const plings = usePlings(USE_FIREBASE ? uid : null);
+  const reqInitials = (n: string) => (n.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()) || '?';
+  const requests = plings
+    .filter((p) => p.action === 'Add')
+    .map((p) => ({ id: p.id, name: p.fromName, initials: reqInitials(p.fromName), pling: p }));
+  const reqList = USE_FIREBASE ? requests : [{ id: 'mock', name: 'Tyler Hughes', initials: 'TH', pling: null as null }];
 
   const onAdd = async () => {
     if (!addPhone.trim() || addBusy) return;
@@ -79,19 +90,21 @@ export default function Friends() {
         </Rise>
         {addMsg && <Text style={[st.addMsg, { color: addMsg.ok ? colors.accent : colors.mutedRed }]}>{addMsg.text}</Text>}
 
-        {/* requests */}
-        <Rise delay={80}><Text style={[st.sectionLabel, { marginTop: 14 }]}>REQUESTS</Text></Rise>
-        <Rise delay={100} style={st.invite}>
-          <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>TH</Text></LinearGradient>
-          <View style={{ flex: 1 }}>
-            <Text style={st.fName}>Tyler Hughes</Text>
-            <Text style={st.fLoc}>From your contacts</Text>
-          </View>
-          <View style={st.inviteBtns}>
-            <Pressable style={[st.pillBtn, { backgroundColor: '#f0f1f6' }]}><Text style={[st.pillTxt, { color: colors.textGray }]}>✕</Text></Pressable>
-            <Pressable style={[st.pillBtn, { backgroundColor: colors.accent }]}><Text style={[st.pillTxt, { color: '#fff' }]}>Add</Text></Pressable>
-          </View>
-        </Rise>
+        {/* requests — only shown when there are active requests */}
+        {reqList.length > 0 && <Rise delay={80}><Text style={[st.sectionLabel, { marginTop: 14 }]}>REQUESTS</Text></Rise>}
+        {reqList.map((r) => (
+          <Rise key={r.id} delay={100} style={st.invite}>
+            <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{r.initials}</Text></LinearGradient>
+            <View style={{ flex: 1 }}>
+              <Text style={st.fName}>{r.name}</Text>
+              <Text style={st.fLoc}>wants to be friends</Text>
+            </View>
+            <View style={st.inviteBtns}>
+              <Pressable style={[st.pillBtn, { backgroundColor: '#f0f1f6' }]} onPress={() => r.pling && dismissPling(r.pling.id).catch(() => {})}><Text style={[st.pillTxt, { color: colors.textGray }]}>✕</Text></Pressable>
+              <Pressable style={[st.pillBtn, { backgroundColor: colors.accent }]} onPress={() => { if (r.pling && uid) acceptFriendRequest(uid, r.pling).catch(() => {}); }}><Text style={[st.pillTxt, { color: '#fff' }]}>Add</Text></Pressable>
+            </View>
+          </Rise>
+        ))}
 
         {/* your friends */}
         <Rise delay={120}><Text style={st.sectionLabel}>YOUR FRIENDS · {rows.length}</Text></Rise>
@@ -99,7 +112,10 @@ export default function Friends() {
           <TextInput style={st.search} placeholder="🔍  Search your friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
         </Rise>
 
-        {filtered.map((f, i) => <FriendRowItem key={f.name} f={f} delay={160 + i * 40} onOpen={() => setProfile(f.name)} />)}
+        {filtered.map((f, i) => <FriendRowItem key={f.name} f={f} delay={160 + i * 40} onOpen={() => setProfile(f.name)}
+          shared={USE_FIREBASE ? (me?.shareLocationWith ?? []).includes(f.uid ?? '') : undefined}
+          onShare={USE_FIREBASE && uid && f.uid ? (on) => toggleShareLocationWith(uid, f.uid!, on).catch(() => {}) : undefined}
+        />)}
         {filtered.length === 0 && <Text style={st.empty}>No friends match</Text>}
 
         <View style={{ height: 110 }} />
@@ -108,18 +124,31 @@ export default function Friends() {
       <ProfileSheet
         name={profile}
         onClose={() => setProfile(null)}
+        profileData={USE_FIREBASE ? (() => { const f = live.find((x) => x.name === profile); return f ? profileFromFriend(f) : null; })() : undefined}
         favorite={USE_FIREBASE ? favSet.has(rows.find((f) => f.name === profile)?.uid ?? '') : undefined}
         onToggleFavorite={USE_FIREBASE && uid ? (on) => {
           const fid = rows.find((f) => f.name === profile)?.uid;
           if (fid) toggleFavorite(uid, fid, on).catch(() => {});
+        } : undefined}
+        onPling={USE_FIREBASE && uid ? (activity) => {
+          const fid = rows.find((f) => f.name === profile)?.uid;
+          if (!fid) return;
+          const myName = me?.name ?? 'Someone';
+          sendPling({ toUid: fid, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
+        } : undefined}
+        onRemove={USE_FIREBASE && uid ? () => {
+          const fid = rows.find((f) => f.name === profile)?.uid;
+          if (fid) removeFriend(uid, fid).catch(() => {});
         } : undefined}
       />
     </SafeAreaView>
   );
 }
 
-function FriendRowItem({ f, delay, onOpen }: { f: FriendRow; delay: number; onOpen: () => void }) {
+function FriendRowItem({ f, delay, onOpen, shared, onShare }: { f: FriendRow; delay: number; onOpen: () => void; shared?: boolean; onShare?: (on: boolean) => void }) {
+  const controlled = onShare != null;
   const [on, setOn] = useState(f.locOn);
+  const value = controlled ? !!shared : on;
   return (
     <Rise delay={delay} style={st.friend}>
       <Pressable style={st.friendMain} onPress={onOpen}>
@@ -133,7 +162,7 @@ function FriendRowItem({ f, delay, onOpen }: { f: FriendRow; delay: number; onOp
         </View>
       </Pressable>
       <View style={st.locWrap}>
-        <Toggle on={on} onToggle={() => setOn((v) => !v)} />
+        <Toggle on={value} onToggle={() => (controlled ? onShare!(!value) : setOn((v) => !v))} />
         <Text style={st.locLbl}>Location</Text>
       </View>
     </Rise>

@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { colors } from '@/theme/tokens';
-import { PROFILES } from '@/data/mock';
+import { PROFILES, type Profile } from '@/data/mock';
 
 const GRAD = ['#7c83f0', '#6a6fe8'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
@@ -18,6 +18,22 @@ const STAR_PATH = 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.6
 const BACK = Easing.bezier(0.34, 1.4, 0.5, 1); // overshoot settle
 const FAV_DEFAULT = ['Emily Carter', 'Ashley Turner'];
 
+/* inline activity recommendations (pf-recs) — 2 picked at random per profile open,
+   plus a Custom chip that swaps the row for a free-text input. Mirrors profile.js. */
+const ACTIVITY_POOL = [
+  { emoji: '☕', label: 'Coffee' }, { emoji: '🚶', label: 'Walk' }, { emoji: '📚', label: 'Study' },
+  { emoji: '🍔', label: 'Lunch' }, { emoji: '🏋️', label: 'Gym' }, { emoji: '🍵', label: 'Boba' },
+  { emoji: '🏃', label: 'Run' }, { emoji: '🎮', label: 'Games' }, { emoji: '🍜', label: 'Dinner' },
+  { emoji: '🌳', label: 'Park' }, { emoji: '🎬', label: 'Movie' }, { emoji: '🧘', label: 'Yoga' },
+  { emoji: '🥗', label: 'Salad' }, { emoji: '🏀', label: 'Hoop' },
+];
+function pickTwoActivities() {
+  const pool = ACTIVITY_POOL.slice();
+  const picks: { emoji: string; label: string }[] = [];
+  for (let i = 0; i < 2 && pool.length; i++) picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return picks;
+}
+
 const initials = (name: string) => {
   const parts = name.replace(/[^A-Za-z .]/g, '').split(/[ .]+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
@@ -25,10 +41,16 @@ const initials = (name: string) => {
 
 /* `favorite`/`onToggleFavorite` (live mode) control the star externally + persist it.
    When omitted (mock mode), the star is local-only. */
-export function ProfileSheet({ name, onClose, favorite, onToggleFavorite }: {
+export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPling, onRemove, profileData }: {
   name: string | null; onClose: () => void; favorite?: boolean; onToggleFavorite?: (on: boolean) => void;
+  /* live: send a real pling with the chosen activity. omitted (mock) → local Alert. */
+  onPling?: (activity: string) => void;
+  /* live: remove this friend. omitted (mock) → no remove button. */
+  onRemove?: () => void;
+  /* live: the friend's status/location/week from Firestore (real friends aren't in mock PROFILES). */
+  profileData?: Profile | null;
 }) {
-  const data = name ? PROFILES[name] : null;
+  const data = profileData ?? (name ? PROFILES[name] : null);
   const controlled = onToggleFavorite != null;
   const [favs, setFavs] = useState<Set<string>>(() => new Set(FAV_DEFAULT));
   const isFav = controlled ? !!favorite : (!!name && favs.has(name));
@@ -50,10 +72,59 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite }: {
   };
 
   const first = name ? name.split(/[ .]/)[0] : '';
-  const pling = data?.status === 'free' && name ? (
-    <Pressable onPress={onClose}>
-      <View style={st.pling}><Text style={st.plingTxt}>Pling {first}</Text></View>
-    </Pressable>
+  const isFree = data?.status === 'free' && !!name;
+
+  // activity recs: re-pick on each open, reset selection/custom mode.
+  const [recs, setRecs] = useState<{ emoji: string; label: string }[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [customMode, setCustomMode] = useState(false);
+  const [customText, setCustomText] = useState('');
+  const inputRef = useRef<TextInput>(null);
+  const inputP = useSharedValue(0); // 0 = chips shown, 1 = custom input shown
+  useEffect(() => {
+    if (isFree) { setRecs(pickTwoActivities()); setSelected(null); setCustomMode(false); setCustomText(''); inputP.value = 0; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+  const chipsStyle = useAnimatedStyle(() => ({ opacity: 1 - inputP.value }));
+  const customStyle = useAnimatedStyle(() => ({ opacity: inputP.value }));
+  const openCustom = () => { setCustomMode(true); inputP.value = withTiming(1, { duration: 280 }); setTimeout(() => inputRef.current?.focus(), 290); };
+
+  const doPling = () => {
+    const activity = customMode ? (customText.trim() || 'a hang') : (selected || 'a hang');
+    onClose();
+    if (onPling) onPling(activity);
+    else Alert.alert('Plinged', `${first} for: ${activity}`);
+  };
+
+  const footer = isFree ? (
+    <View>
+      {/* pf-recs: chips ⇄ custom input crossfade, then the Pling FAB */}
+      <View style={st.recsWrap}>
+        <Animated.View style={[st.recsRow, chipsStyle]} pointerEvents={customMode ? 'none' : 'auto'}>
+          {recs.map((r) => {
+            const sel = selected === r.label;
+            return (
+              <Pressable key={r.label} style={[st.recChip, sel && st.recChipSel]} onPress={() => setSelected(sel ? null : r.label)}>
+                <Text style={[st.recChipTxt, sel && st.recChipTxtSel]}>{r.emoji} {r.label}?</Text>
+              </Pressable>
+            );
+          })}
+          <Pressable style={st.recChip} onPress={openCustom}>
+            <Text style={st.recChipTxt}>✏️ Custom</Text>
+          </Pressable>
+        </Animated.View>
+        <Animated.View style={[st.recsRow, st.recsInputRow, customStyle]} pointerEvents={customMode ? 'auto' : 'none'}>
+          <TextInput
+            ref={inputRef} style={st.recInput} value={customText} onChangeText={setCustomText}
+            placeholder="What do you want to do? (e.g. study, gym, eat)" placeholderTextColor={colors.textGray}
+            maxLength={40} returnKeyType="send" onSubmitEditing={doPling}
+          />
+        </Animated.View>
+      </View>
+      <Pressable onPress={doPling}>
+        <View style={st.pling}><Text style={st.plingTxt}>Pling {first}</Text></View>
+      </Pressable>
+    </View>
   ) : undefined;
 
   const star = data && name ? (
@@ -67,7 +138,7 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite }: {
   ) : undefined;
 
   return (
-    <AnimatedSheet visible={!!name} onClose={onClose} footer={pling} overlay={star}>
+    <AnimatedSheet visible={!!name} onClose={onClose} footer={footer} overlay={star}>
       {data && name && (
         <>
           <View style={st.head}>
@@ -105,6 +176,17 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite }: {
               ))}
             </View>
           </View>
+          {onRemove && (
+            <Pressable
+              style={st.remove}
+              onPress={() => Alert.alert('Remove friend', `Remove ${name} from your circle?`, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: () => { onRemove(); onClose(); } },
+              ])}
+            >
+              <Text style={st.removeTxt}>Remove friend</Text>
+            </Pressable>
+          )}
           <View style={{ height: 6 }} />
         </>
       )}
@@ -144,4 +226,15 @@ const st = StyleSheet.create({
   // pinned bottom FAB — same treatment as Home "Start a hangout"
   pling: { marginTop: 14, borderRadius: 18, padding: 16, alignItems: 'center', backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   plingTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  // pf-recs: activity chips ⇄ custom input (crossfade in the same 46px slot)
+  recsWrap: { height: 46, marginTop: 14 },
+  recsRow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', columnGap: 8 },
+  recsInputRow: { flexDirection: 'row' },
+  recChip: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, backgroundColor: '#f0f1f6', borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  recChipSel: { backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.32, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
+  recChipTxt: { fontSize: 13.5, fontWeight: '700', color: colors.textDark },
+  recChipTxtSel: { color: '#fff' },
+  recInput: { flex: 1, backgroundColor: '#f0f1f6', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, fontSize: 14, color: colors.textDark },
+  remove: { marginTop: 18, alignItems: 'center', paddingVertical: 6 },
+  removeTxt: { color: colors.mutedRed, fontSize: 14, fontWeight: '600' },
 });

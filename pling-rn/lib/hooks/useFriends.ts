@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   collection, onSnapshot, doc, getDoc, query, documentId, where, getDocs, addDoc,
-  setDoc, arrayUnion, arrayRemove, serverTimestamp,
+  setDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Friend, UserDoc } from '@/lib/types';
@@ -22,6 +22,18 @@ export function useFavorites(uid: string | null) {
 export async function toggleFavorite(uid: string, friendUid: string, on: boolean) {
   await setDoc(doc(db, 'users', uid), {
     favorites: on ? arrayUnion(friendUid) : arrayRemove(friendUid),
+  }, { merge: true });
+}
+
+/** Remove a friend — drops YOUR edge (the peer keeps theirs until they remove you too). */
+export async function removeFriend(myUid: string, friendUid: string) {
+  await deleteDoc(doc(db, 'users', myUid, 'friends', friendUid));
+}
+
+/** Per-friend location sharing: add/remove a friend from your shareLocationWith list. */
+export async function toggleShareLocationWith(myUid: string, friendUid: string, on: boolean) {
+  await setDoc(doc(db, 'users', myUid), {
+    shareLocationWith: on ? arrayUnion(friendUid) : arrayRemove(friendUid),
   }, { merge: true });
 }
 
@@ -95,6 +107,8 @@ export function useFriends(uid: string | null) {
             avatarColor: u.avatarColor,
             status: u.status,
             location: sharesLoc ? u.location : null,
+            geo: sharesLoc ? (u.geo ?? undefined) : undefined,
+            schedule: u.schedule,
             freeUntil: u.freeUntil,
           });
         });

@@ -121,7 +121,7 @@ export const GROUP_DIR = [
   { i: 'AT', n: 'Ashley Turner' }, { i: 'DF', n: 'Daniel Foster' }, { i: 'SB', n: 'Sarah Bennett' },
 ];
 
-export type MockRoutine = { id: string; emoji: string; name: string; when: string; days: number[]; friends: string[]; on: boolean };
+export type MockRoutine = { id: string; emoji: string; name: string; when: string; days: number[]; friends: string[]; on: boolean; slots?: number[]; start?: string; end?: string };
 export const ROUTINES: MockRoutine[] = [
   { id: 'r1', emoji: '🏋️', name: 'Morning gym', when: '7:00 – 8:00 AM', days: [0, 2, 4], friends: ['JM', 'MB'], on: true },
   { id: 'r2', emoji: '📚', name: 'Library study block', when: '2:00 – 4:00 PM', days: [1, 3, 6], friends: ['EC', 'AT', 'DF'], on: true },
@@ -226,6 +226,6 @@ export const PROFILES: Record<string, Profile> = {
 export const NOTIFS = [
   { e: '👋', t: 'Nora Whitfield wants to be friends', m: 'just now', a: 'Add' },
   { e: '👋', t: 'Emily Carter plinged you — free for 30 min', m: '2 min ago', a: 'Reply' },
-  { e: '☕', t: 'Ashley wants to grab coffee', m: '8 min ago', a: 'Join' },
-  { e: '🏀', t: 'Jacob started a pickup game at RPAC', m: '15 min ago', a: 'Join' },
+  { e: '☕', t: 'Ashley Turner wants to grab coffee', m: '8 min ago', a: 'Join' },
+  { e: '🏀', t: 'Jacob Miller started a pickup game at RPAC', m: '15 min ago', a: 'Join' },
 ];

@@ -27,7 +27,7 @@
   --lp-shadow-lg: 0 30px 60px rgba(91, 97, 232, 0.18);
   --lp-border: rgba(91, 97, 232, 0.10);
   --lp-radius: 24px;
-  --lp-nav-h: 68px;
+  --lp-nav-h: 76px;
 }
 
 * {
@@ -67,13 +67,13 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1340px;
   margin-inline: auto;
-  padding-inline: clamp(20px, 5vw, 48px);
+  padding-inline: clamp(24px, 5vw, 60px);
 }
 
 .lp-section {
-  padding-block: clamp(64px, 9vw, 120px);
+  padding-block: clamp(64px, 9vw, 140px);
 }
 
 .lp-eyebrow {
@@ -86,7 +86,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .lp-h2 {
-  font-size: clamp(28px, 5vw, 46px);
+  font-size: clamp(28px, 5vw, 52px);
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: -1.4px;
@@ -94,7 +94,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .lp-lead {
-  font-size: clamp(16px, 2.1vw, 18.5px);
+  font-size: clamp(16px, 2.1vw, 20.5px);
   line-height: 1.6;
   color: var(--lp-gray);
   max-width: 56ch;
@@ -204,10 +204,10 @@ button { font-family: inherit; cursor: pointer; }
 }
 .lp-nav-inner {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1340px;
   margin-inline: auto;
   min-height: var(--lp-nav-h);
-  padding-inline: clamp(20px, 5vw, 48px);
+  padding-inline: clamp(24px, 5vw, 60px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -216,7 +216,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-nav-brand { display: inline-flex; align-items: center; }
 .lp-nav-mark {
-  font-size: 25px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.6px;
   background: linear-gradient(120deg, var(--lp-accent), #8a6ff0);
@@ -236,7 +236,7 @@ button { font-family: inherit; cursor: pointer; }
   gap: clamp(18px, 2.4vw, 30px);
 }
 .lp-nav-link {
-  font-size: 15px;
+  font-size: 16.5px;
   font-weight: 600;
   color: var(--lp-text);
   opacity: 0.78;
@@ -249,7 +249,7 @@ button { font-family: inherit; cursor: pointer; }
   opacity: 1;
   border-radius: 4px;
 }
-.lp-nav-cta { padding: 10px 20px; font-size: 14.5px; }
+.lp-nav-cta { padding: 12px 24px; font-size: 16px; }
 
 /* hamburger */
 .lp-nav-toggle {
@@ -438,8 +438,8 @@ button { font-family: inherit; cursor: pointer; }
 .lp-hero {
   position: relative;
   overflow: hidden;
-  padding-top: clamp(40px, 7vw, 88px);
-  padding-bottom: clamp(56px, 9vw, 120px);
+  padding-top: clamp(60px, 9vw, 120px);
+  padding-bottom: clamp(80px, 11vw, 160px);
 }
 
 /* soft ambient blobs behind the whole hero */
@@ -472,14 +472,14 @@ button { font-family: inherit; cursor: pointer; }
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(32px, 5vw, 72px);
+  gap: clamp(24px, 4vw, 56px);
 }
 
 /* ---------- copy column ---------- */
 .lp-hero-copy {
-  max-width: 560px;
+  max-width: 620px;
 }
 
 .lp-hero-eyebrow {
@@ -490,7 +490,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-hero-title {
   margin: 0 0 22px;
-  font-size: clamp(40px, 6.4vw, 72px);
+  font-size: clamp(40px, 6.4vw, 82px);
   line-height: 1.02;
   letter-spacing: -0.035em;
   font-weight: 800;
@@ -508,6 +508,16 @@ button { font-family: inherit; cursor: pointer; }
 .lp-hero-lead {
   margin: 0 0 34px;
   max-width: 480px;
+}
+/* promote the best line to a secondary headline above the CTAs */
+.lp-hero-lead-strong {
+  display: block;
+  margin-bottom: 10px;
+  font-size: clamp(19px, 2.5vw, 25px);
+  line-height: 1.32;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--lp-text);
 }
 
 .lp-hero-cta {
@@ -560,8 +570,9 @@ button { font-family: inherit; cursor: pointer; }
 .lp-hero-visual {
   position: relative;
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
+  padding-right: clamp(8px, 2.5vw, 36px);
 }
 
 .lp-hero-glow {
@@ -578,7 +589,7 @@ button { font-family: inherit; cursor: pointer; }
 .lp-hero-device {
   position: relative;
   z-index: 1;
-  width: clamp(238px, 25vw, 300px);
+  width: clamp(260px, 28vw, 340px);
   /* height auto-wraps the screen (which carries the 390:844 aspect) so the
      embedded app fills it exactly — no bottom gap, no side crop. */
   padding: 11px;
@@ -637,6 +648,53 @@ button { font-family: inherit; cursor: pointer; }
   z-index: 4;
   background: transparent;
   cursor: default;
+}
+
+/* ---------- "Watch it move" play overlay (mobile only) ----------
+   Desktop autoplays the tour, so this is hidden there. On mobile the frame
+   loads a static screen and this button swaps in the animation on tap. */
+.lp-hero-play {
+  display: none;   /* shown only at mobile widths (see responsive block) */
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 9px;
+  padding: 11px 18px 11px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 28px rgba(91, 97, 232, 0.28);
+  color: var(--lp-accent);
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: -0.2px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s var(--lp-ease), box-shadow 0.2s var(--lp-ease);
+}
+.lp-hero-play:active { transform: translateX(-50%) scale(0.96); }
+.lp-hero-play-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--lp-grad-start), #8a6ff0);
+  color: #fff;
+}
+.lp-hero-play-ic svg { width: 13px; height: 13px; margin-left: 1px; }
+/* once played, drop the overlay for good */
+.lp-played .lp-hero-play { display: none !important; }
+
+/* show the play overlay only where the static mobile source loads (≤768px) */
+@media (max-width: 768px) {
+  .lp-hero-play { display: inline-flex; }
+  .lp-played .lp-hero-play { display: none !important; }
 }
 
 /* ---------- floating glass chips ---------- */
@@ -754,6 +812,11 @@ button { font-family: inherit; cursor: pointer; }
   .lp-hero-cta,
   .lp-hero-trust {
     justify-content: center;
+  }
+  /* restore centering when stacked */
+  .lp-hero-visual {
+    justify-content: center;
+    padding-right: 0;
   }
   .lp-hero-device {
     width: clamp(230px, 46vw, 280px);
@@ -1514,20 +1577,14 @@ button { font-family: inherit; cursor: pointer; }
   border-radius: 999px;
 }
 
-/* the crossed-out anti-feature name */
+/* the skipped anti-feature name — plain bold title */
 .lp-why-no {
   margin: 2px 0 0;
   font-size: 21px;
   line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--lp-gray);
-}
-.lp-why-no s {
-  text-decoration: line-through;
-  text-decoration-color: rgba(91, 97, 232, 0.55);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 1px;
+  color: var(--lp-text);
 }
 
 /* the warm "why we skipped it" line — this is the real text, full color */
@@ -1982,6 +2039,8 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 13.5px;
   font-weight: 600;
 }
+/* the `hidden` attribute must win over the inline-block above */
+.lp-join-error[hidden] { display: none; }
 
 .lp-join-fineprint {
   margin: 18px 0 0;
@@ -2023,4 +2082,23 @@ button { font-family: inherit; cursor: pointer; }
     transition: none;
     animation: none;
   }
+}
+
+/* ===================== LARGE SCREENS =====================
+   Nudge the fixed-size body copy + rem base up a notch so the page
+   reads bigger and more generous on wide monitors. Fluid headings,
+   leads, hero, and section spacing already grow via their clamp
+   ceilings (raised separately); this catches the px/rem text. */
+@media (min-width: 1440px) {
+  html { font-size: 17px; }          /* scales rem-based text (feature cards) */
+  .lp-how-title  { font-size: 23px; }
+  .lp-why-no     { font-size: 23px; }
+  .lp-why-why    { font-size: 16.5px; }
+  .lp-why-foot   { font-size: 18.5px; }
+  .lp-faq-q      { font-size: 19.5px; }
+  .lp-faq-a p    { font-size: 17.5px; }
+  .lp-nav-mark   { font-size: 31px; }
+  .lp-nav-link   { font-size: 17.5px; }
+  .lp-nav-cta    { font-size: 17px; padding: 13px 26px; }
+  .lp-btn        { font-size: 16.5px; }
 }

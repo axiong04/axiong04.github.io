@@ -6,12 +6,25 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "supportsTablet": false },
-    "android": { "adaptiveIcon": { "backgroundColor": "#eef0fb" } },
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Pling shares your location with friends you choose, so they can see how close you are.",
+        "NSCalendarsUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
+        "NSCalendarsFullAccessUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events."
+      }
+    },
+    "android": {
+      "adaptiveIcon": { "backgroundColor": "#eef0fb" },
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "READ_CALENDAR"]
+    },
     "web": { "bundler": "metro", "output": "single" },
     "plugins": [
       "expo-router",
-      ["expo-image-picker", { "photosPermission": "Pling uses your photos to set your profile picture." }]
+      ["expo-image-picker", { "photosPermission": "Pling uses your photos to set your profile picture." }],
+      ["expo-location", { "locationWhenInUsePermission": "Pling shares your location with friends you choose, so they can see how close you are." }],
+      ["expo-calendar", { "calendarPermission": "Pling reads your calendar to automatically set your status to busy during classes and events." }],
+      "expo-notifications"
     ],
     "experiments": { "typedRoutes": true },
     "extra": {

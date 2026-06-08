@@ -311,7 +311,11 @@ window.addEventListener('load', async () => {
     await frameReady();
     injectFrameStyles();
     fitApp();
-    setTimeout(loop, 350);
+    // ?static = show the real screen, skip the auto-playing tour (mobile: saves
+    // battery + avoids the constant DOM mutation). The landing swaps this frame
+    // to the animated version when the user taps "Watch it move".
+    var isStatic = new URLSearchParams(location.search).has('static');
+    if (!isStatic) setTimeout(loop, 350);
 });
 </script>
 </body>

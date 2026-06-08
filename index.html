@@ -26,7 +26,7 @@
 <meta name="theme-color" content="#7c83f0">
 
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b61e8'/%3E%3Cstop offset='1' stop-color='%238a6ff0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='46' font-family='SF Pro Display,Helvetica,Arial,sans-serif' font-size='42' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EP%3C/text%3E%3C/svg%3E">
-    <link rel="stylesheet" href="landing.css">
+    <link rel="stylesheet" href="landing.css?v=5">
 </head>
 <body>
 <nav class="lp-nav" id="lp-nav">
@@ -61,8 +61,8 @@
       </h1>
 
       <p class="lp-lead lp-hero-lead lp-reveal">
-        Hanging out takes ten texts and three group chats before anyone actually leaves.
-        Pling makes it two taps — whether you're bored right now or planning Friday.
+        <strong class="lp-hero-lead-strong">Hanging out takes ten texts and three group chats before anyone actually leaves.</strong>
+        Pling cuts it to two taps.
       </p>
 
       <div class="lp-hero-cta lp-reveal">
@@ -87,59 +87,25 @@
         <div class="lp-hero-device-screen">
           <iframe
             class="lp-lazy lp-hero-iframe"
-            data-src="hero.html"
+            data-src="hero.html?v=2"
+            data-src-mobile="hero.html?static=1&v=2"
             title="Pling app tour"
             loading="lazy"
             scrolling="no"
             tabindex="-1"></iframe>
           <span class="lp-hero-shield" aria-hidden="true"></span>
+          <!-- mobile only: the frame loads static; tapping plays the tour -->
+          <button type="button" class="lp-hero-play" aria-label="Watch the app in action">
+            <span class="lp-hero-play-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            </span>
+            <span class="lp-hero-play-label">Watch it move</span>
+          </button>
         </div>
       </div>
 
     </div>
 
-  </div>
-</section>
-
-<section id="how" class="lp-section lp-how">
-  <div class="lp-container">
-    <div class="lp-how-head lp-reveal">
-      <span class="lp-eyebrow">How it works</span>
-      <h2 class="lp-h2">Two situations. Two taps.</h2>
-      <p class="lp-lead">Bored on a Tuesday or planning a Friday — both die in the group chat. Pling does the boring part.</p>
-    </div>
-
-    <ol class="lp-how-grid lp-how-grid--two">
-      <li class="lp-card lp-how-card lp-reveal">
-        <div class="lp-how-top">
-          <span class="lp-how-day">Tuesday afternoon</span>
-          <span class="lp-how-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-          </span>
-        </div>
-        <h3 class="lp-how-title">Bored? Just swipe.</h3>
-        <p class="lp-how-line">You're on your phone, down for nothing. Swipe "Available" and let the app handle the coordination. No texting, no planning, just hanging out.</p>
-        <span class="lp-how-badge">
-          <span class="lp-how-bdot" aria-hidden="true"></span>
-          Out the door in under 30s
-        </span>
-      </li>
-
-      <li class="lp-card lp-how-card lp-reveal">
-        <div class="lp-how-top">
-          <span class="lp-how-day">Thursday night</span>
-          <span class="lp-how-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          </span>
-        </div>
-        <h3 class="lp-how-title">Plan Friday in one tap.</h3>
-        <p class="lp-how-line">Stop chasing headcounts in messy group chats. Pling pools your friends, finds a time that works for everyone, and locks the plan.</p>
-        <span class="lp-how-badge">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-          A plan, no chasing
-        </span>
-      </li>
-    </ol>
   </div>
 </section>
 
@@ -165,78 +131,54 @@
     <div class="lp-demo-textblock">
       <p class="lp-eyebrow lp-demo-eyebrow">See it move</p>
       <h2 class="lp-h2">The whole loop in 30 seconds</h2>
-      <p class="lp-lead lp-demo-lead">
-        Alex swipes Available, pings Emily — free at Thompson Library. She taps Join. Done.
-        No group chat, no "you up?", no chasing.
-      </p>
       <a href="app.html?from=landing" class="lp-btn lp-btn-primary lp-demo-cta">
         Try it yourself
         <svg class="lp-hero-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </a>
-      <p class="lp-demo-caption">The real app — tap around, no sign-up.</p>
     </div>
 
   </div>
 </section>
 
-<section id="features" class="lp-section lp-feat">
+<section id="how" class="lp-section lp-how">
   <div class="lp-container">
-    <div class="lp-feat-head lp-reveal">
-      <p class="lp-eyebrow">Why it works</p>
-      <h2 class="lp-h2">Handles the logistics.<br>Not your friendships.</h2>
-      <p class="lp-lead">It does the annoying parts — picking something, finding a time, counting heads — so "who's free?" turns into a plan in two taps.</p>
+    <div class="lp-how-head lp-reveal">
+      <span class="lp-eyebrow">How it works</span>
+      <h2 class="lp-h2">Two situations. Two taps.</h2>
+      <p class="lp-lead">Bored on a Tuesday or planning a Friday. Both die in the group chat. Pling does the boring part.</p>
     </div>
 
-    <div class="lp-grid lp-feat-grid">
-      <article class="lp-card lp-feat-card lp-reveal">
-        <span class="lp-feat-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5.76.76 1.23 1.52 1.41 2.5"/></svg>
+    <ol class="lp-how-grid lp-how-grid--two">
+      <li class="lp-card lp-how-card lp-reveal">
+        <div class="lp-how-top">
+          <span class="lp-how-day">Tuesday afternoon</span>
+          <span class="lp-how-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          </span>
+        </div>
+        <h3 class="lp-how-title">Bored? Just swipe.</h3>
+        <p class="lp-how-line">You're on your phone, down for nothing. Swipe Available and Pling handles the rest. No texting, no planning, just out the door.</p>
+        <span class="lp-how-badge">
+          <span class="lp-how-bdot" aria-hidden="true"></span>
+          Out the door in under 30s
         </span>
-        <h3 class="lp-feat-title">Activity suggestions</h3>
-        <p class="lp-feat-body">Don't know what you're down for? Pling suggests stuff you actually do — coffee, gym, a study block.</p>
-        <span class="lp-feat-chip"><span class="lp-feat-dot"></span>Recommended for you</span>
-      </article>
+      </li>
 
-      <article class="lp-card lp-feat-card lp-reveal">
-        <span class="lp-feat-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+      <li class="lp-card lp-how-card lp-reveal">
+        <div class="lp-how-top">
+          <span class="lp-how-day">Thursday night</span>
+          <span class="lp-how-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </span>
+        </div>
+        <h3 class="lp-how-title">Plan Friday in one tap.</h3>
+        <p class="lp-how-line">Stop chasing headcount in group chats. Pling finds a time that works, locks the plan, and pings everyone who's in.</p>
+        <span class="lp-how-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          A plan, no chasing
         </span>
-        <h3 class="lp-feat-title">Who's free, right now</h3>
-        <p class="lp-feat-body">See who's actually free this second, with a timer on each — so you know the window.</p>
-      </article>
-
-      <article class="lp-card lp-feat-card lp-reveal">
-        <span class="lp-feat-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
-        </span>
-        <h3 class="lp-feat-title">Calendar matching</h3>
-        <p class="lp-feat-body">Syncs your calendar, marks you busy in class, and finds a time the group's free. No "does this work?" text.</p>
-      </article>
-
-      <article class="lp-card lp-feat-card lp-reveal">
-        <span class="lp-feat-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-        </span>
-        <h3 class="lp-feat-title">Cross-group invites</h3>
-        <p class="lp-feat-body">Gym crew, hometown friends, whoever — pulled into one plan without ten separate texts.</p>
-      </article>
-
-      <article class="lp-card lp-feat-card lp-reveal">
-        <span class="lp-feat-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
-        </span>
-        <h3 class="lp-feat-title">Real-time headcount</h3>
-        <p class="lp-feat-body">Who's in, who's out, live. No chasing, no 40-message thread.</p>
-      </article>
-
-      <article class="lp-card lp-feat-card lp-reveal">
-        <span class="lp-feat-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-        </span>
-        <h3 class="lp-feat-title">Nobody forgotten</h3>
-        <p class="lp-feat-body">It nudges you to invite the friends you always mean to — and always forget.</p>
-      </article>
-    </div>
+      </li>
+    </ol>
   </div>
 </section>
 
@@ -253,15 +195,15 @@
     <ul class="lp-why-grid">
       <li class="lp-card lp-why-card lp-reveal">
         <span class="lp-why-tag">We skipped it</span>
-        <h3 class="lp-why-no"><s>Group chat</s></h3>
+        <h3 class="lp-why-no">Group chat</h3>
         <p class="lp-why-why">
-          iMessage already wins. Pling starts the hangout &mdash; you text like you always do.
+          iMessage already wins. Pling starts the hangout. You text like you always do.
         </p>
       </li>
 
       <li class="lp-card lp-why-card lp-reveal">
         <span class="lp-why-tag">We skipped it</span>
-        <h3 class="lp-why-no"><s>A public feed</s></h3>
+        <h3 class="lp-why-no">A public feed</h3>
         <p class="lp-why-why">
           Nothing to post, nothing to scroll. Open it, see who&rsquo;s free, close it.
         </p>
@@ -269,16 +211,16 @@
 
       <li class="lp-card lp-why-card lp-reveal">
         <span class="lp-why-tag">We skipped it</span>
-        <h3 class="lp-why-no"><s>Followers &amp; clout</s></h3>
+        <h3 class="lp-why-no">Followers &amp; clout</h3>
         <p class="lp-why-why">
-          No counts, no likes, no flex. Your circle is your contacts, capped small &mdash;
-          friends, not an audience.
+          No counts, no likes, no flex. Your circle is your contacts, capped small.
+          Friends, not an audience.
         </p>
       </li>
 
       <li class="lp-card lp-why-card lp-reveal">
         <span class="lp-why-tag">Off by default</span>
-        <h3 class="lp-why-no"><s>Always-on location</s></h3>
+        <h3 class="lp-why-no">Always-on location</h3>
         <p class="lp-why-why">
           Off by default. Flip it on for one friend when you want, off again after.
           Never just sitting on a map.
@@ -289,6 +231,42 @@
     <p class="lp-why-foot lp-reveal">
       What&rsquo;s left is the point: <strong>get bored, get a plan, get out.</strong> Under 30 seconds.
     </p>
+  </div>
+</section>
+
+<section id="features" class="lp-section lp-feat">
+  <div class="lp-container">
+    <div class="lp-feat-head lp-reveal">
+      <p class="lp-eyebrow">Why it works</p>
+      <h2 class="lp-h2">Handles the logistics.<br>Not your friendships.</h2>
+      <p class="lp-lead">It handles the annoying parts. Picking something, finding a time, counting heads. So "who's free?" turns into a plan in two taps.</p>
+    </div>
+
+    <div class="lp-grid lp-feat-grid">
+      <article class="lp-card lp-feat-card lp-reveal">
+        <span class="lp-feat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.6"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/></svg>
+        </span>
+        <h3 class="lp-feat-title">Who's free, right now</h3>
+        <p class="lp-feat-body">Open the app and see who's actually free this second, with a timer on each. You know exactly how long the window is before it closes.</p>
+      </article>
+
+      <article class="lp-card lp-feat-card lp-reveal">
+        <span class="lp-feat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
+        </span>
+        <h3 class="lp-feat-title">Calendar matching</h3>
+        <p class="lp-feat-body">It syncs your calendar, marks you busy in class, and finds the window when your group is free. No does-this-work text, no back and forth.</p>
+      </article>
+
+      <article class="lp-card lp-feat-card lp-reveal">
+        <span class="lp-feat-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        </span>
+        <h3 class="lp-feat-title">Nobody forgotten</h3>
+        <p class="lp-feat-body">It nudges you to invite the friends you always mean to bring and always forget. Your whole crew, not just whoever you texted last.</p>
+      </article>
+    </div>
   </div>
 </section>
 
@@ -307,7 +285,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a1">
-          <p>Yep — Always free. No paywall, no "upgrade to see your friends."</p>
+          <p>Yep. Always free. No paywall, no "upgrade to see your friends."</p>
         </div>
       </div>
 
@@ -317,7 +295,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a2">
-          <p>Only if you turn it on. It's <strong>off by default</strong> and set per friend — on for the people you'd actually meet, off for everyone else.</p>
+          <p>Only if you turn it on. It's <strong>off by default</strong> and set per friend. On for the people you'd actually meet, off for everyone else.</p>
         </div>
       </div>
 
@@ -327,7 +305,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a3">
-          <p>From your phone contacts — no usernames, no follow requests. Stays small, like the 10–20 people you'd text "you up?"</p>
+          <p>From your phone contacts. No usernames, no follow requests. Stays small, like the 10 to 20 people you'd text "you up?"</p>
         </div>
       </div>
 
@@ -337,7 +315,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a7">
-          <p>Yep — the Plans tab. Plan Activity pulls in different friend groups, finds a time everyone's free, and tracks a live headcount. Built for the Friday party.</p>
+          <p>Yep. The Plans tab pulls in different friend groups, finds a time everyone's free, and tracks a live headcount. Built for the Friday party.</p>
         </div>
       </div>
 
@@ -347,7 +325,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a8">
-          <p>It learns from what you actually do — coffee, gym, study blocks — and suggests those when your brain's fried. Pick one, it pulls in whoever's free.</p>
+          <p>It learns from what you actually do, like coffee, gym, study blocks, and suggests those when your brain's fried. Pick one, it pulls in whoever's free.</p>
         </div>
       </div>
 
@@ -357,7 +335,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a4">
-          <p>Both. iPhone, Pixel, whatever — same live status for everyone.</p>
+          <p>Both. iPhone, Pixel, whatever. Same live status for everyone.</p>
         </div>
       </div>
 
@@ -367,7 +345,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a5">
-          <p>Nope. iMessage already does chat. Pling just shows who's free — then you text like normal.</p>
+          <p>Nope. iMessage already does chat. Pling just shows who's free. Then you text like normal.</p>
         </div>
       </div>
 
@@ -377,7 +355,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a6">
-          <p>Those track <em>where</em> you are, always. Pling is about <em>intent</em> — "free for 45 min, come grab coffee." Timer ends, you're gone. A green light, not a dot on a map.</p>
+          <p>Those track <em>where</em> you are, always. Pling is about <em>intent</em>. "Free for 45 min, come grab coffee." Timer ends, you're gone. A green light, not a dot on a map.</p>
         </div>
       </div>
     </div>
@@ -418,10 +396,10 @@
 
         <div class="lp-signup-success lp-join-success" role="status" aria-live="polite" hidden>
           <span class="lp-join-success-check" aria-hidden="true">✓</span>
-          <span class="lp-join-success-text">You're on the list — we'll text you an invite.</span>
+          <span class="lp-join-success-text">You're on the list. We'll text you an invite.</span>
         </div>
 
-        <p class="lp-join-error" role="alert" hidden>Hmm, that didn't go through — try again.</p>
+        <p class="lp-join-error" role="alert" hidden>Hmm, that didn't go through. Try again.</p>
 
         <p class="lp-join-fineprint">No spam. Just your invite.</p>
       </div>
@@ -451,7 +429,7 @@
         <span class="lp-footer-dot" aria-hidden="true"></span>
         Privacy-first. Location is <strong>off by default</strong> and toggleable per friend.
       </p>
-      <p class="lp-footer-copy">© 2026 Pling. Working name.</p>
+      <p class="lp-footer-copy">© 2026 Pling.</p>
     </div>
   </div>
 </footer>
@@ -534,11 +512,15 @@
       var frames = Array.prototype.slice.call(document.querySelectorAll('iframe.lp-lazy'));
       if (!frames.length) return;
 
+      var isMobile = window.matchMedia &&
+        window.matchMedia('(max-width: 768px)').matches;
+
       function load(frame) {
-        var src = frame.getAttribute('data-src');
-        if (src && !frame.getAttribute('src')) {
-          frame.setAttribute('src', src);
-        }
+        if (frame.getAttribute('src')) return;
+        // on mobile, prefer a lighter static source when one is provided
+        var src = (isMobile && frame.getAttribute('data-src-mobile')) ||
+          frame.getAttribute('data-src');
+        if (src) frame.setAttribute('src', src);
       }
 
       if (!supportsIO) {
@@ -610,6 +592,22 @@
       window.addEventListener('resize', function () {
         if (raf) cancelAnimationFrame(raf);
         raf = requestAnimationFrame(fit);
+      });
+    })();
+
+    /* ---------- Hero "Watch it move" (mobile) ----------
+       On mobile the hero loads a static screen (hero.html?static=1). Tapping
+       the play button swaps in the animated tour and hides the overlay. */
+    (function heroPlay() {
+      var btn = document.querySelector('.lp-hero-play');
+      if (!btn) return;
+      var screen = btn.closest ? btn.closest('.lp-hero-device-screen') : null;
+      var frame = screen ? screen.querySelector('.lp-hero-iframe') : null;
+      btn.addEventListener('click', function () {
+        if (frame) {
+          frame.setAttribute('src', frame.getAttribute('data-src') || 'hero.html');
+        }
+        if (screen) screen.classList.add('lp-played');
       });
     })();
 
@@ -767,7 +765,7 @@
             if (errEl) {
               errEl.textContent = detail
                 ? "Couldn't save (" + detail + "). Try again."
-                : "Hmm, that didn't go through — try again.";
+                : "Hmm, that didn't go through. Try again.";
               errEl.removeAttribute('hidden');
             }
           }

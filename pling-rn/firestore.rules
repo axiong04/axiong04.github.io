@@ -18,6 +18,11 @@ service cloud.firestore {
         allow read: if isUser(uid);
         allow write: if isUser(uid) || (signedIn() && friendUid == request.auth.uid);
       }
+
+      // Your recurring routines — private to you.
+      match /routines/{id} {
+        allow read, write: if isUser(uid);
+      }
     }
 
     // Hangouts: PRIVATE. Only members can read. Host or members can update

@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
-  collection, onSnapshot, query, where, orderBy, doc, setDoc, deleteDoc, serverTimestamp,
+  collection, onSnapshot, query, where, orderBy, doc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Pling } from '@/lib/types';
+
+/* Fields a sender supplies; the rest (read/createdAt) are stamped here. */
+export type NewPling = {
+  toUid: string; fromUid: string; fromName: string;
+  emoji: string; text: string; action: Pling['action'];
+  hangoutId?: string; activity?: string;
+};
 
 /* Plings = the "New Plings" notification feed. Live docs in plings/{id} addressed to you
    (toUid == your uid). Friend requests are plings with action 'Add' — Accept writes the
@@ -36,4 +43,22 @@ export async function acceptFriendRequest(myUid: string, p: Pling) {
 /** Decline a friend request (or dismiss any pling): just remove it. */
 export async function dismissPling(plingId: string) {
   await deleteDoc(doc(db, 'plings', plingId));
+}
+
+/** Send a pling to someone — lands in their feed (and push, via the Cloud Function). */
+export async function sendPling(p: NewPling) {
+  const data: any = { ...p, read: false, createdAt: serverTimestamp() };
+  if (data.hangoutId === undefined) delete data.hangoutId;
+  if (data.activity === undefined) delete data.activity;
+  await addDoc(collection(db, 'plings'), data);
+}
+
+/** Mark a pling read (recipient-only per rules). */
+export async function markPlingRead(plingId: string) {
+  await updateDoc(doc(db, 'plings', plingId), { read: true });
+}
+
+/** Mark several plings read; ignores individual failures. */
+export async function markAllRead(plingIds: string[]) {
+  await Promise.all(plingIds.map((id) => markPlingRead(id).catch(() => {})));
 }

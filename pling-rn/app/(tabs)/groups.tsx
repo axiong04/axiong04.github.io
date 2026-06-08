@@ -13,8 +13,9 @@ import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useGroups, useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
+import { useFriends } from '@/lib/hooks/useFriends';
 import { useUsers } from '@/lib/hooks/useUsers';
-import { groupToMock, eventToMock } from '@/lib/adapters';
+import { groupToMock, eventToMock, uidsByInitials } from '@/lib/adapters';
 import type { Rsvp } from '@/lib/types';
 
 const SCREEN_W = Dimensions.get('window').width;
@@ -38,6 +39,7 @@ export default function Circles() {
 
   // Live groups when USE_FIREBASE, else mock. Members resolved via useUsers; the open
   // group's events are streamed from its subcollection.
+  const friends = useFriends(USE_FIREBASE ? uid : null);
   const liveGroups = useGroups(USE_FIREBASE ? uid : null);
   const memberUids = useMemo(() => [...new Set(liveGroups.flatMap((g) => g.members))], [liveGroups]);
   const users = useUsers(USE_FIREBASE ? memberUids : []);
@@ -106,8 +108,8 @@ export default function Circles() {
       {/* create group */}
       <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} onCreate={(name, picked) => {
         if (USE_FIREBASE && uid) {
-          // host-only create; member-by-contact resolution is a later UX pass
-          createGroup(name || 'New Group', '✨', [uid]).catch(() => {});
+          const members = [uid, ...uidsByInitials(friends, picked.map((p) => p.i))];
+          createGroup(name || 'New Group', '✨', members).catch(() => {});
         } else {
           const id = 'g' + (nextId++);
           setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picked.map((p) => ({ i: p.i, n: p.n, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);

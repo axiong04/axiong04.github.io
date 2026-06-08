@@ -114,3 +114,49 @@ groups/{id}/events/{eid}           GroupEvent (emoji, title, place, when, rsvps{
 hangouts/{id}                      Hangout (hostId, title, members[uid], rsvps, code, …)  — PRIVATE
 plings/{id}                        Pling (toUid, fromUid, emoji, text, action, read, createdAt)
 ```
+
+---
+
+## Full backend pass — what's now live (supersedes the ⚠️/☐ items above)
+All of these are wired in code (`USE_FIREBASE` gated, `tsc` clean):
+- ✅ **Plings actually send** — `sendPling` / `markPlingRead` / `markAllRead` (lib/hooks/usePlings).
+  Profile "Pling" sends a real pling; NotifBell Reply replies to the sender, Join adds you to the
+  hangout (`hangoutId` on the pling), Mark-all-read persists.
+- ✅ **Invites add members** — create-plan / create-group / start-a-hangout resolve the picked friends
+  to uids (`uidsByInitials`) and pass them as `members`; invitees get a Join pling.
+- ✅ **Friend removal** (`removeFriend`) + **per-friend location sharing** (`toggleShareLocationWith`).
+- ✅ **Status auto-expiry** — flips you to Busy when the free timer ends (useMyStatus effect).
+- ✅ **Routines persist** — `users/{uid}/routines` (`useRoutines` + CRUD).
+- ✅ **Settings persist** — `notificationPrefs` / `privacy` / `calendarSync` + display name on the user doc.
+- ✅ **Device location** — `lib/location.ts` (expo-location): Privacy "Share location" writes
+  `location` + `geo`; real distance computed in `lib/adapters.ts`.
+- ✅ **Join-by-code** — Plans "Join by code" → `joinByCode` callable function.
+- ✅ **Push** — `lib/push.ts` registers an Expo token on sign-in; the `sendPlingPush` function pushes
+  on every new pling.
+
+## ☐ NEW manual steps for the full backend
+1. **Enable Blaze** (Firebase console → Upgrade). Cloud Functions + Storage require it. Set a budget
+   alert. (Push + join-by-code need functions.) Low volume stays within the free tier.
+2. **Functions deps + deploy** (from `pling-rn/`):
+   ```bash
+   cd functions && npm install && cd ..
+   firebase deploy --only functions,firestore:rules,firestore:indexes
+   ```
+   Functions: `sendPlingPush` (push on new pling) + `joinByCode` (callable, join-by-code).
+   Test first with `firebase emulators:start --only functions`.
+3. **Dev build for push** — Expo Go can't receive push or register a token. Build a dev client:
+   ```bash
+   npx expo run:ios     # or: eas build --profile development
+   ```
+   Location (expo-location) works in Expo Go; only push needs the dev build.
+4. **Permissions** — `app.json` already declares the location + notification plugins and iOS/Android
+   permission strings. On first location-share toggle / sign-in the OS prompts.
+
+## New collections / fields
+```
+users/{uid}.notificationPrefs {plings,nudges,sounds,quiet}
+users/{uid}.privacy {location,active,receipts}
+users/{uid}.calendarSync, .pushTokens[], .geo {lat,lng}
+users/{uid}/routines/{id}          RoutineData {emoji,name,when,days[],friends[],on}
+plings/{id}.hangoutId, .activity   (Join target / Reply activity)
+```

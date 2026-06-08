@@ -15,7 +15,10 @@ import { Rise, FadeUp } from '@/components/Rise';
 import { Avatar, Dot } from '@/components/ui';
 import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
-import { FRIENDS, HANGOUTS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type You } from '@/data/mock';
+import { FRIENDS, HANGOUTS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type MockRoutine, type You } from '@/data/mock';
+import { RoutineEditor } from '@/components/RoutineEditor';
+import { CalendarSheet } from '@/components/CalendarSheet';
+import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
 import { colors } from '@/theme/tokens';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { USE_FIREBASE, durToMins } from '@/lib/config';
@@ -23,9 +26,14 @@ import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useMyStatus } from '@/lib/hooks/useMyStatus';
-import { useFriends, useFavorites, toggleFavorite } from '@/lib/hooks/useFriends';
-import { friendToMock } from '@/lib/adapters';
-import { seedDemo } from '@/lib/seed';
+import { useFriends, useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
+import { useRoutines, createRoutine, updateRoutine, deleteRoutineDoc } from '@/lib/hooks/useRoutines';
+import { sendPling } from '@/lib/hooks/usePlings';
+import { createHangout } from '@/lib/hooks/useHangouts';
+import { friendToMock, friendsToInvite, profileFromMock, type InvitePerson } from '@/lib/adapters';
+import { getDeviceLocation } from '@/lib/location';
+import { routinesToGrid, isBusyNow } from '@/lib/schedule';
+import { seedDemo, unseedDemo } from '@/lib/seed';
 
 const AP = Animated.createAnimatedComponent(Pressable);
 const DURS: { label: string; secs: number | null }[] = [
@@ -50,13 +58,21 @@ export default function Home() {
   const [sortOpen, setSortOpen] = useState(false);
   const [durOpen, setDurOpen] = useState(false);
   const [durLabel, setDurLabel] = useState('Free for 45 min');
+  const [customDur, setCustomDur] = useState('');
   const [durTotal, setDurTotal] = useState<number | null>(2700);
   const [pill, setPill] = useState('Free for 45 min');
   const [toast, setToast] = useState('');
 
   const [setOpen, setSetOpen] = useState(false);
+  // routine editor (opens over Settings → sequence the two sheets to avoid stacked Modals)
+  const [rtOpen, setRtOpen] = useState(false);
+  const [rtMode, setRtMode] = useState<'add' | 'edit'>('add');
+  const [rtInitial, setRtInitial] = useState<MockRoutine | null>(null);
+  const [calSheetOpen, setCalSheetOpen] = useState(false);
   const [setView, setSetView] = useState<'main' | 'account' | 'schedule' | 'notif' | 'privacy'>('main');
   const [name, setName] = useState('You');
+  const [editingName, setEditingName] = useState(false);
+  const [devBusy, setDevBusy] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [calSync, setCalSync] = useState(true);
   const [routines, setRoutines] = useState(ROUTINES.map((r) => ({ ...r })));
@@ -70,7 +86,6 @@ export default function Home() {
   const [chPlace, setChPlace] = useState('');
   const [chWhen, setChWhen] = useState('Now');
   const [chDur, setChDur] = useState('1 hr');
-  const [showWhere, setShowWhere] = useState(false);
   const [pills, setPills] = useState<Set<string>>(new Set());
   const [searchOpen, setSearchOpen] = useState(false);
   const [profile, setProfile] = useState<string | null>(null);
@@ -82,10 +97,61 @@ export default function Home() {
   const [hangouts, setHangouts] = useState<MockHangout[]>(HANGOUTS.map((h) => ({ ...h })));
 
   const { uid } = useAuth();
-  const { me, setStatus } = useMyStatus(USE_FIREBASE ? uid : null);
+  const { me, setStatus, setUserField } = useMyStatus(USE_FIREBASE ? uid : null);
   const [localAvail, setLocalAvail] = useState(false);
   const available = USE_FIREBASE ? me?.status === 'free' : localAvail;
   const onSlide = (v: boolean) => (USE_FIREBASE ? setStatus(v ? 'free' : 'busy', durToMins(durLabel)) : setLocalAvail(v));
+
+  // Settings: read from the live user doc when USE_FIREBASE, else local state. Writes mirror.
+  const calSyncVal = USE_FIREBASE ? !!me?.calendarSync : calSync;
+  const notif = USE_FIREBASE ? { plings: true, nudges: true, sounds: false, quiet: true, ...(me?.notificationPrefs ?? {}) } : notifPrefs;
+  const priv = USE_FIREBASE ? { location: false, active: true, receipts: true, ...(me?.privacy ?? {}) } : privacy;
+  const nameVal = USE_FIREBASE ? (me?.name ?? 'You') : name;
+  const initialsOf = (n: string) => (n.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()) || 'ME';
+  const isLive = USE_FIREBASE && !!uid;
+  // Calendar sync (connect external calendars). Connecting flips the user-doc calendarSync
+  // flag so the schedule auto-busy logic stays driven by it.
+  const cal = useCalendarSync();
+  const onConnectApple = async () => { const ok = await cal.connectApple(); if (ok && isLive) setUserField({ calendarSync: true }).catch(() => {}); return ok; };
+  const onDisconnectCal = async () => { await cal.disconnect(); if (isLive) setUserField({ calendarSync: false }).catch(() => {}); };
+  function openCalSheet() { setSetOpen(false); setTimeout(() => setCalSheetOpen(true), D.sheetBase + 60); }
+  function closeCalSheet() { setCalSheetOpen(false); setTimeout(() => { setSetView('schedule'); setSetOpen(true); }, D.sheetBase + 60); }
+  const toggleNotif = (k: 'plings' | 'nudges' | 'sounds' | 'quiet') => (isLive ? setUserField({ notificationPrefs: { ...notif, [k]: !notif[k] } }) : setNotifPrefs((p) => ({ ...p, [k]: !p[k] })));
+  const togglePriv = (k: 'location' | 'active' | 'receipts') => (isLive ? setUserField({ privacy: { ...priv, [k]: !priv[k] } }) : setPrivacy((p) => ({ ...p, [k]: !p[k] })));
+  // Location: turning ON fetches device GPS + writes it; OFF clears location + geo.
+  async function toggleShareLocation() {
+    const on = !priv.location;
+    if (!isLive) { setPrivacy((p) => ({ ...p, location: on })); return; }
+    if (on) {
+      const loc = await getDeviceLocation();
+      if (!loc) { flash('Location permission needed'); return; }
+      setUserField({ privacy: { ...priv, location: true }, location: loc.place || 'Shared', geo: loc.geo });
+    } else {
+      setUserField({ privacy: { ...priv, location: false }, location: null, geo: null } as any);
+    }
+  }
+  const saveName = (v: string) => { if (isLive) setUserField({ name: v.trim() || 'You', initials: initialsOf(v) }); else setName(v); };
+  // routines: live subcollection or local mock
+  const liveRoutines = useRoutines(USE_FIREBASE ? uid : null);
+  const routinesData = isLive ? liveRoutines : routines;
+
+  // Keep your weekly schedule grid (users/{uid}.schedule) derived from your routines.
+  useEffect(() => {
+    if (!isLive) return;
+    const grid = routinesToGrid(liveRoutines);
+    if (JSON.stringify(grid) !== JSON.stringify(me?.schedule ?? [])) setUserField({ schedule: grid }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, liveRoutines, me?.schedule]);
+
+  // Calendar sync: auto-set Busy while a routine block is active now ("Auto-sets you busy during classes").
+  useEffect(() => {
+    if (!isLive || !calSyncVal) return;
+    const check = () => { if (isBusyNow(me?.schedule) && me?.status === 'free') setStatus('busy', null).catch(() => {}); };
+    check();
+    const t = setInterval(check, 60_000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, calSyncVal, me?.schedule, me?.status]);
 
   // ---- live countdown (setInterval 1000, auto-off at 0) ----
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -124,7 +190,7 @@ export default function Home() {
   // Live friends when USE_FIREBASE, else mock. (uid is null in mock mode → hook no-ops.)
   const liveFriends = useFriends(USE_FIREBASE ? uid : null);
   const favSet = useFavorites(USE_FIREBASE ? uid : null);
-  const friendsData = USE_FIREBASE ? liveFriends.map((f, i) => friendToMock(f, i, favSet)) : FRIENDS;
+  const friendsData = USE_FIREBASE ? liveFriends.map((f, i) => friendToMock(f, i, favSet, me?.geo)) : FRIENDS;
 
   const sortedFriends = useMemo(() => {
     const arr = [...friendsData];
@@ -138,12 +204,17 @@ export default function Home() {
   }, [sort, friendsData]);
   // Home shows a tight "quick" list — first 4 friends after sorting, then a See-all link.
   const quickFriends = sortedFriends.slice(0, 4);
+  // Live friends as invite rows (uid-keyed) when USE_FIREBASE, else the mock list (initials-keyed).
+  const inviteList: InvitePerson[] = useMemo(
+    () => (USE_FIREBASE ? friendsToInvite(liveFriends) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }))),
+    [liveFriends],
+  );
   const sortedSearch = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...SEARCH_FRIENDS]
+    return [...inviteList]
       .sort((a, b) => (chSort === 'dist' ? a.dist - b.dist : chSort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec))
       .filter((f) => f.name.toLowerCase().includes(q));
-  }, [query, chSort]);
+  }, [query, chSort, inviteList]);
 
   const freeFriends = friendsData.filter((f) => f.status === 'free');
   const invites = hangouts.filter((h) => h.you === 'invited');
@@ -158,12 +229,49 @@ export default function Home() {
     setDurTotal(d.secs);
     setDurOpen(false);
   }
+  // custom duration: parse "90 min" / "1 hr"; unparseable → open-ended
+  function setCustomDuration() {
+    const v = customDur.trim();
+    if (!v) return;
+    const mins = durToMins(v);
+    setDurLabel('Free for ' + v);
+    setDurTotal(mins != null ? mins * 60 : null);
+    setCustomDur('');
+    setDurOpen(false);
+  }
   /* Chooser → form: open the form only AFTER the chooser sheet has finished closing and
      unmounted. Two RN Modals visible at once freezes touch handling on iOS/Expo Go (the bottom
      Modal unmounting while the top one is presented), so we never overlap them. */
   function openFormAfterChooser() { setChooserOpen(false); setTimeout(() => setFormOpen(true), D.sheetChooser + 60); }
-  function pickCat(emoji: string, label: string) { setChEmoji(emoji); setChName(label); setShowWhere(false); openFormAfterChooser(); }
-  function openCustom() { setChEmoji('☕'); setChName(''); setShowWhere(false); openFormAfterChooser(); }
+  function pickCat(emoji: string, label: string) { setChEmoji(emoji); setChName(label); openFormAfterChooser(); }
+  function openCustom() { setChEmoji('☕'); setChName(''); openFormAfterChooser(); }
+  // routine editor opens over Settings: close Settings first, open editor once it's gone.
+  function openNewRoutine() { setSetOpen(false); setTimeout(() => { setRtMode('add'); setRtInitial(null); setRtOpen(true); }, D.sheetBase + 60); }
+  function openEditRoutine(r: MockRoutine) { setSetOpen(false); setTimeout(() => { setRtMode('edit'); setRtInitial(r); setRtOpen(true); }, D.sheetBase + 60); }
+  function closeRoutine() { setRtOpen(false); setTimeout(() => { setSetView('schedule'); setSetOpen(true); }, D.sheetBase + 60); }
+  function saveRoutine(r: MockRoutine) {
+    if (isLive) {
+      const { id, ...rest } = r;
+      if (liveRoutines.some((x) => x.id === id)) updateRoutine(uid!, id, rest).catch(() => {});
+      else createRoutine(uid!, rest).catch(() => {});
+    } else {
+      setRoutines((rs) => rs.some((x) => x.id === r.id) ? rs.map((x) => (x.id === r.id ? r : x)) : [...rs, r]);
+    }
+    flash(rtMode === 'edit' ? 'Routine updated' : 'Routine added 🎉');
+  }
+  function deleteRoutine(id: string) { if (isLive) deleteRoutineDoc(uid!, id).catch(() => {}); else setRoutines((rs) => rs.filter((x) => x.id !== id)); flash('Routine deleted'); }
+  // Start-a-hangout → live create with resolved invitees + a Join pling to each.
+  function createHangoutNow() {
+    if (isLive) {
+      const members = [...added]; // ids are uids in live mode
+      const myName = me?.name ?? 'Someone';
+      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: chWhen, durationMins: durToMins(chDur), code: Date.now().toString(36).slice(-4).toUpperCase(), members })
+        .then((ref) => members.forEach((m) => sendPling({ toUid: m, fromUid: uid!, fromName: myName, emoji: chEmoji, text: `${myName} invited you · ${chName || 'a hangout'}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
+        .catch(() => {});
+    }
+    setFormOpen(false); flash('Hangout created 🎉');
+    setAdded(new Set()); setPills(new Set()); setQuery(''); setSearchOpen(false); // reset picker for next time
+  }
   const dist = (d: number) => `${d} mi`;
   async function pickPhoto() {
     try {
@@ -299,10 +407,22 @@ export default function Home() {
       <ProfileSheet
         name={profile}
         onClose={() => setProfile(null)}
+        profileData={USE_FIREBASE ? (() => { const fr = friendsData.find((f) => f.name === profile); return fr ? profileFromMock(fr) : null; })() : undefined}
         favorite={USE_FIREBASE ? favSet.has(friendsData.find((f) => f.name === profile)?.id ?? '') : undefined}
         onToggleFavorite={USE_FIREBASE && uid ? (on) => {
           const fid = friendsData.find((f) => f.name === profile)?.id;
           if (fid) toggleFavorite(uid, fid, on).catch(() => {});
+        } : undefined}
+        onPling={USE_FIREBASE && uid ? (activity) => {
+          const fr = friendsData.find((f) => f.name === profile);
+          if (!fr) return;
+          const myName = me?.name ?? 'Someone';
+          sendPling({ toUid: fr.id, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
+          flash(`Plinged ${(profile ?? '').split(' ')[0]} · ${activity}`);
+        } : undefined}
+        onRemove={USE_FIREBASE && uid ? () => {
+          const fid = friendsData.find((f) => f.name === profile)?.id;
+          if (fid) removeFriend(uid, fid).catch(() => {});
         } : undefined}
       />
 
@@ -317,6 +437,10 @@ export default function Home() {
             </Pressable>
           );
         })}
+        <View style={st.durCustomRow}>
+          <TextInput style={st.durCustomInput} placeholder="Custom — e.g. 90 min" placeholderTextColor={colors.textGray} value={customDur} onChangeText={setCustomDur} maxLength={18} returnKeyType="done" onSubmitEditing={setCustomDuration} />
+          <Pressable style={st.durSetBtn} onPress={setCustomDuration}><Text style={st.durSetTxt}>Set</Text></Pressable>
+        </View>
         <View style={{ height: 10 }} />
       </AnimatedSheet>
 
@@ -354,24 +478,27 @@ export default function Home() {
           ))}
         </View>
         <TextInput style={st.input} placeholder="Name it (e.g. Coffee run)" placeholderTextColor={colors.textGray} value={chName} onChangeText={setChName} />
-        {showWhere && (<><Text style={st.chLabel}>WHERE?</Text><TextInput style={st.input} placeholder="Add a place" placeholderTextColor={colors.textGray} value={chPlace} onChangeText={setChPlace} /></>)}
-        <Text style={st.chLabel}>WHEN? · SPONTANEOUS ONLY</Text>
+        <Text style={st.chLabel}>WHERE?</Text>
+        <TextInput style={st.input} placeholder="Add a place" placeholderTextColor={colors.textGray} value={chPlace} onChangeText={setChPlace} />
+        <Text style={st.chLabel}>WHEN?</Text>
         <View style={st.chips}>{['Now', '+30 min', '+1 hr'].map((w) => (<Pressable key={w} style={[st.chip, chWhen === w && st.chipSel]} onPress={() => setChWhen(w)}><Text style={[st.chipTxt, chWhen === w && { color: colors.accent }]}>{w}</Text></Pressable>))}</View>
         <Text style={st.chLabel}>HOW LONG?</Text>
         <View style={st.chips}>{['30 min', '1 hr', '2 hr'].map((d) => (<Pressable key={d} style={[st.chip, chDur === d && st.chipSel]} onPress={() => setChDur(d)}><Text style={[st.chipTxt, chDur === d && { color: colors.accent }]}>{d}</Text></Pressable>))}</View>
         <Text style={st.chLabel}>WHO'S COMING?</Text>
-        <View style={st.pillWrap}>
-          {INVITE_PILLS.map((p) => {
-            const on = pills.has(p.label);
-            return (
-              <Pressable key={p.label} style={[st.pill, p.near && !on && st.pillNear, on && st.pillOn]}
-                onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
-                <Text style={[st.pillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{p.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Pressable style={st.allBtn} onPress={() => setSearchOpen((o) => !o)}><Text style={st.allBtnTxt}>{searchOpen ? 'Close friend search' : 'Search all friends'}</Text></Pressable>
+        {!USE_FIREBASE && (
+          <View style={st.pillWrap}>
+            {INVITE_PILLS.map((p) => {
+              const on = pills.has(p.label);
+              return (
+                <Pressable key={p.label} style={[st.pill, p.near && !on && st.pillNear, on && st.pillOn]}
+                  onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
+                  <Text style={[st.pillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{p.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        <Pressable style={st.allBtn} onPress={() => setSearchOpen((o) => !o)}><Text style={st.allBtnTxt}>{searchOpen ? 'Close friend search' : (USE_FIREBASE ? 'Choose friends' : 'Search all friends')}</Text></Pressable>
         {searchOpen && (
           <View style={{ marginTop: 10 }}>
             <TextInput style={[st.input, { marginTop: 0, marginBottom: 10 }]} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
@@ -391,16 +518,17 @@ export default function Home() {
                 )}
               </View>
             </View>
+            {sortedSearch.length === 0 && <Text style={st.empty}>{USE_FIREBASE ? 'No friends yet — add some on the Friends tab' : 'No friends match'}</Text>}
             {sortedSearch.map((f) => {
-              const on = added.has(f.initials);
+              const on = added.has(f.id);
               return (
-                <View key={f.initials} style={st.frow}>
-                  <Avatar initials={f.initials} size={38} />
+                <View key={f.id} style={st.frow}>
+                  <Avatar initials={f.initials} size={38} color={f.avatarColor} />
                   <View style={{ flex: 1 }}>
                     <Text style={st.frowN}>{f.name}</Text>
-                    <Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub} <Text style={st.frowDist}>· {dist(f.dist)}</Text></Text>
+                    <Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{!USE_FIREBASE && <Text style={st.frowDist}> · {dist(f.dist)}</Text>}</Text>
                   </View>
-                  <Pressable style={[st.addBtn, on && st.addBtnOn]} onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.initials) ? n.delete(f.initials) : n.add(f.initials); return n; })}>
+                  <Pressable style={[st.addBtn, on && st.addBtnOn]} onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
                     <Text style={[st.addBtnTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
                   </Pressable>
                 </View>
@@ -408,12 +536,14 @@ export default function Home() {
             })}
           </View>
         )}
-        <Pressable style={st.customToggle} onPress={() => setShowWhere((v) => !v)}><Text style={st.customToggleTxt}>{showWhere ? '✏️ Hide custom fields' : '✏️ Custom (Choose something else)'}</Text></Pressable>
-        <Pressable style={st.createBtn} onPress={() => { setFormOpen(false); flash('Hangout created 🎉'); }}><Text style={st.createTxt}>Create hangout</Text></Pressable>
+        <Pressable style={st.createBtn} onPress={createHangoutNow}><Text style={st.createTxt}>Create hangout</Text></Pressable>
         <View style={{ height: 10 }} />
       </AnimatedSheet>
 
       {/* settings */}
+      <RoutineEditor visible={rtOpen} mode={rtMode} initial={rtInitial} onClose={closeRoutine} onSave={saveRoutine} onDelete={deleteRoutine} />
+      <CalendarSheet visible={calSheetOpen} onClose={closeCalSheet} connected={cal.connected} onConnectApple={onConnectApple} onDisconnect={onDisconnectCal} />
+
       <AnimatedSheet visible={setOpen} onClose={() => setSetOpen(false)}>
         <SetSlide key={setView}>
           {setView === 'main' && (
@@ -435,18 +565,31 @@ export default function Home() {
               <SubHead title="Account" onBack={() => setSetView('main')} />
               <View style={{ alignItems: 'center', marginVertical: 6 }}>
                 <View>
-                  <Avatar initials={(name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()) || 'ME'} size={88} uri={photo} />
+                  <Avatar initials={initialsOf(nameVal)} size={88} uri={photo} />
                   <Pressable style={st.acctCam} onPress={pickPhoto}><Ionicons name="camera" size={15} color="#fff" /></Pressable>
                 </View>
                 <Pressable onPress={pickPhoto}><Text style={st.acctChange}>Change photo</Text></Pressable>
               </View>
-              <Text style={st.chLabel}>DISPLAY NAME</Text>
-              <TextInput style={st.input} value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} />
+              {editingName ? (
+                <TextInput style={st.input} value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} autoFocus onBlur={() => { saveName(name); setEditingName(false); }} onSubmitEditing={() => { saveName(name); setEditingName(false); }} returnKeyType="done" />
+              ) : (
+                <SetRow icon="👤" t="Display name" s="Tap to edit · how friends see you" onPress={() => { setName(nameVal || 'You'); setEditingName(true); }} right={<Text style={st.rowVal}>{nameVal || 'You'}</Text>} />
+              )}
               <SetRow icon="📱" t="Phone number" s="Used to find your contacts" right={<Text style={st.rowVal}>+1 (614) 555-0142</Text>} />
               {USE_FIREBASE && uid && (
-                <Pressable style={st.seedBtn} onPress={async () => { try { await seedDemo(uid); flash('Seeded demo data ✓'); } catch (e: any) { flash('Seed failed: ' + (e?.message ?? '')); } }}>
-                  <Text style={st.seedTxt}>Seed demo data (dev)</Text>
-                </Pressable>
+                <SetRow icon="🧪" t="Fake dev data" s="Show demo friends, plans & plings" right={
+                  <Toggle on={!!me?.devData} onToggle={() => {
+                    if (devBusy) return;
+                    const next = !me?.devData;
+                    setDevBusy(true);
+                    // flip the flag first → the toggle slides immediately; seed/unseed runs after
+                    setUserField({ devData: next }).catch(() => {});
+                    (next ? seedDemo(uid) : unseedDemo(uid))
+                      .then(() => flash(next ? 'Demo data added ✓' : 'Demo data cleared'))
+                      .catch((e: any) => flash('Failed: ' + (e?.message ?? '')))
+                      .finally(() => setDevBusy(false));
+                  }} />
+                } />
               )}
               <Pressable style={st.signout} onPress={async () => {
                 if (!USE_FIREBASE) { flash('Sign out works once the backend is on'); return; }
@@ -458,14 +601,31 @@ export default function Home() {
           {setView === 'schedule' && (
             <>
               <SubHead title="Schedule & Availability" onBack={() => setSetView('main')} />
-              <SetRow icon="📅" t="Calendar synced" s="Auto-sets you busy during classes" right={<Toggle on={calSync} onToggle={() => setCalSync((v) => !v)} />} />
+              <View style={st.calBanner}>
+                <View style={st.calIcon}><Text style={{ fontSize: 20 }}>📅</Text></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.calT}>Sync your calendar</Text>
+                  {cal.connected ? (
+                    <View style={st.calSyncedRow}><View style={st.greenDot} /><Text style={st.calS}>{cal.count} calendar{cal.count === 1 ? '' : 's'} synced</Text></View>
+                  ) : (
+                    <Text style={st.calS}>Auto-set busy during classes and events</Text>
+                  )}
+                </View>
+                <Pressable style={st.connectBtn} onPress={openCalSheet}><Text style={st.connectTxt}>{cal.connected ? 'Manage' : 'Connect'}</Text></Pressable>
+              </View>
+              {cal.connected && (
+                <View style={st.calSources}>
+                  <View style={st.greenDot} />
+                  <Text style={st.calSourceTxt}>Apple Calendar</Text>
+                </View>
+              )}
               <Text style={st.setLabel}>RECURRING ROUTINES</Text>
-              {routines.map((r, i) => (
-                <View key={r.id} style={[st.routine, st.cardShadow]}>
+              {routinesData.map((r, i) => (
+                <Pressable key={r.id} style={[st.routine, st.cardShadow]} onPress={() => openEditRoutine(r)}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 }}>
                     <View style={st.rIcon}><Text style={{ fontSize: 23 }}>{r.emoji}</Text></View>
                     <View style={{ flex: 1 }}><Text style={st.rTitle}>{r.name}</Text><Text style={st.rWhen}>{r.when}</Text></View>
-                    <Toggle on={r.on} onToggle={() => setRoutines((rs) => rs.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))} />
+                    <Toggle on={r.on} onToggle={() => (isLive ? updateRoutine(uid!, r.id, { on: !r.on }).catch(() => {}) : setRoutines((rs) => rs.map((x, j) => (j === i ? { ...x, on: !x.on } : x))))} />
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <View style={{ flexDirection: 'row', columnGap: 5 }}>
@@ -473,26 +633,26 @@ export default function Home() {
                     </View>
                     <View style={{ flexDirection: 'row' }}>{r.friends.map((i2, idx) => <View key={i2} style={[st.joiner, idx > 0 && { marginLeft: -8 }]}><Text style={st.joinerTxt}>{i2}</Text></View>)}</View>
                   </View>
-                </View>
+                </Pressable>
               ))}
-              <Pressable style={st.addRoutine} onPress={() => flash('New routine — wired later')}><Text style={st.addRoutineTxt}>+ New routine</Text></Pressable>
+              <Pressable style={st.addRoutine} onPress={openNewRoutine}><Text style={st.addRoutineTxt}>+ New routine</Text></Pressable>
             </>
           )}
           {setView === 'notif' && (
             <>
               <SubHead title="Notifications" onBack={() => setSetView('main')} />
-              <SetRow icon="⚡" t="Plings" s="When a friend pings you" right={<Toggle on={notifPrefs.plings} onToggle={() => setNotifPrefs((p) => ({ ...p, plings: !p.plings }))} />} />
-              <SetRow icon="👋" t="Nudges" s="Friends nudging you to hang" right={<Toggle on={notifPrefs.nudges} onToggle={() => setNotifPrefs((p) => ({ ...p, nudges: !p.nudges }))} />} />
-              <SetRow icon="🔊" t="Sounds" s="Play a sound on alerts" right={<Toggle on={notifPrefs.sounds} onToggle={() => setNotifPrefs((p) => ({ ...p, sounds: !p.sounds }))} />} />
-              <SetRow icon="🌙" t="Quiet hours" s="Mute 11pm – 8am" right={<Toggle on={notifPrefs.quiet} onToggle={() => setNotifPrefs((p) => ({ ...p, quiet: !p.quiet }))} />} />
+              <SetRow icon="⚡" t="Plings" s="When a friend pings you" right={<Toggle on={notif.plings} onToggle={() => toggleNotif('plings')} />} />
+              <SetRow icon="👋" t="Nudges" s="Friends nudging you to hang" right={<Toggle on={notif.nudges} onToggle={() => toggleNotif('nudges')} />} />
+              <SetRow icon="🔊" t="Sounds" s="Play a sound on alerts" right={<Toggle on={notif.sounds} onToggle={() => toggleNotif('sounds')} />} />
+              <SetRow icon="🌙" t="Quiet hours" s="Mute 11pm – 8am" right={<Toggle on={notif.quiet} onToggle={() => toggleNotif('quiet')} />} />
             </>
           )}
           {setView === 'privacy' && (
             <>
               <SubHead title="Privacy" onBack={() => setSetView('main')} />
-              <SetRow icon="📍" t="Share location" s="Off by default · per-friend" right={<Toggle on={privacy.location} onToggle={() => setPrivacy((p) => ({ ...p, location: !p.location }))} />} />
-              <SetRow icon="🟢" t="Show me as active" s="Let friends see you're online" right={<Toggle on={privacy.active} onToggle={() => setPrivacy((p) => ({ ...p, active: !p.active }))} />} />
-              <SetRow icon="👁️" t="Read receipts" s="Show when you've seen a ping" right={<Toggle on={privacy.receipts} onToggle={() => setPrivacy((p) => ({ ...p, receipts: !p.receipts }))} />} />
+              <SetRow icon="📍" t="Share location" s="Off by default · per-friend" right={<Toggle on={priv.location} onToggle={toggleShareLocation} />} />
+              <SetRow icon="🟢" t="Show me as active" s="Let friends see you're online" right={<Toggle on={priv.active} onToggle={() => togglePriv('active')} />} />
+              <SetRow icon="👁️" t="Read receipts" s="Show when you've seen a ping" right={<Toggle on={priv.receipts} onToggle={() => togglePriv('receipts')} />} />
             </>
           )}
         </SetSlide>
@@ -518,14 +678,17 @@ function SubHead({ title, onBack }: { title: string; onBack: () => void }) {
     </View>
   );
 }
-function SetRow({ icon, t, s, right }: { icon: string; t: string; s: string; right: React.ReactNode }) {
-  return (
-    <View style={st.calBanner}>
+function SetRow({ icon, t, s, right, onPress }: { icon: string; t: string; s: string; right: React.ReactNode; onPress?: () => void }) {
+  const inner = (
+    <>
       <View style={st.calIcon}><Text style={{ fontSize: 20 }}>{icon}</Text></View>
       <View style={{ flex: 1 }}><Text style={st.calT}>{t}</Text><Text style={st.calS}>{s}</Text></View>
       {right}
-    </View>
+    </>
   );
+  return onPress
+    ? <Pressable style={st.calBanner} onPress={onPress}>{inner}</Pressable>
+    : <View style={st.calBanner}>{inner}</View>;
 }
 
 function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You) => void }) {
@@ -543,6 +706,15 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
           <Text style={st.invSub}>{isInvited ? `${h.host} invited you · ${h.place}` : `${h.host} · ${h.place} · ${h.when}`}</Text>
         </View>
       </View>
+      {!isInvited && h.going.length > 0 && (
+        <View style={st.invFaces}>
+          {h.going.map((i, idx) => (
+            <LinearGradient key={i + idx} colors={['#7c83f0', '#6a6fe8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[st.invFace, idx > 0 && { marginLeft: -8 }]}>
+              <Text style={st.invFaceTxt}>{i}</Text>
+            </LinearGradient>
+          ))}
+        </View>
+      )}
       {h.you !== 'host' && (
         <View style={{ flexDirection: 'row', columnGap: 8, marginTop: 11 }}>
           {(['going', 'maybe', 'cant'] as You[]).map((c) => {
@@ -652,6 +824,10 @@ const st = StyleSheet.create({
   sheetTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginBottom: 6 },
   durOpt: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14, padding: 15, marginBottom: 8 },
   durOptTxt: { fontSize: 15.5, fontWeight: '600', color: colors.textDark },
+  durCustomRow: { flexDirection: 'row', alignItems: 'center', columnGap: 10, marginTop: 4 },
+  durCustomInput: { flex: 1, backgroundColor: '#fff', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, fontSize: 15, color: colors.textDark },
+  durSetBtn: { backgroundColor: colors.accent, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
+  durSetTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 
   suggBanner: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: 'rgba(91,97,232,0.08)', borderWidth: 1.5, borderColor: 'rgba(91,97,232,0.28)', borderRadius: 18, padding: 14 },
   suggT1: { fontSize: 11, fontWeight: '700', color: colors.accent, letterSpacing: 0.4 },
@@ -686,8 +862,9 @@ const st = StyleSheet.create({
   addBtn: { backgroundColor: colors.accent, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 14 },
   addBtnOn: { backgroundColor: '#e9ecf5' },
   addBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  customToggle: { marginTop: 16, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#d8dbe8', borderRadius: 16, padding: 14, alignItems: 'center' },
-  customToggleTxt: { fontSize: 15, fontWeight: '700', color: colors.textDark },
+  invFaces: { flexDirection: 'row', marginTop: 8 },
+  invFace: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  invFaceTxt: { color: '#fff', fontSize: 10.5, fontWeight: '700' },
   createBtn: { marginTop: 10, backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center' },
   createTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
 
@@ -704,6 +881,12 @@ const st = StyleSheet.create({
   calIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
   calT: { fontSize: 15, fontWeight: '600', color: colors.textDark },
   calS: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
+  calSyncedRow: { flexDirection: 'row', alignItems: 'center', columnGap: 6, marginTop: 2 },
+  greenDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.free },
+  connectBtn: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  connectTxt: { color: '#fff', fontSize: 13.5, fontWeight: '700' },
+  calSources: { flexDirection: 'row', alignItems: 'center', columnGap: 7, marginTop: 10, marginLeft: 4 },
+  calSourceTxt: { fontSize: 12.5, color: colors.textGray, fontWeight: '600' },
   rowVal: { fontSize: 13, fontWeight: '600', color: colors.textGray },
   acctCam: { position: 'absolute', bottom: -2, right: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.appBg, alignItems: 'center', justifyContent: 'center' },
   acctChange: { marginTop: 11, color: colors.accent, fontSize: 14, fontWeight: '700' },

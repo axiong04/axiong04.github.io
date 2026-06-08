@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getFunctions, type Functions } from 'firebase/functions';
 // @ts-ignore - getReactNativePersistence is exported at runtime by firebase/auth
 import { initializeAuth, getAuth, getReactNativePersistence, type Auth } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -27,6 +28,7 @@ export const firebaseConfig = {
    imports a hook. */
 let _auth: Auth | null = null;
 let _db: Firestore | null = null;
+let _functions: Functions | null = null;
 
 if (USE_FIREBASE) {
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -41,9 +43,11 @@ if (USE_FIREBASE) {
     }
   }
   _db = getFirestore(app);
+  _functions = getFunctions(app);
 }
 
 /* Exported as non-null for the hooks' call sites — those code paths only run when
    USE_FIREBASE is true (and the hooks/screens guard on `uid`, which is null in mock mode). */
 export const auth = _auth as Auth;
 export const db = _db as Firestore;
+export const functions = _functions as Functions;

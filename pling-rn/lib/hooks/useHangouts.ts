@@ -3,8 +3,17 @@ import {
   collection, onSnapshot, query, where, doc, updateDoc, addDoc,
   deleteDoc, arrayUnion, arrayRemove, serverTimestamp,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '@/lib/firebase';
 import type { Hangout, Rsvp } from '@/lib/types';
+
+/* Join a private hangout by its share code. Read is members-only, so this goes through a
+   callable Cloud Function (admin SDK) that looks up the code and adds you as a member. */
+export async function joinHangoutByCode(code: string): Promise<{ id: string; title: string }> {
+  const fn = httpsCallable(functions, 'joinByCode');
+  const res = await fn({ code });
+  return res.data as { id: string; title: string };
+}
 
 /* Private, invite-only: you only ever query hangouts whose members array
    contains your uid. No discovery of others' hangouts. */

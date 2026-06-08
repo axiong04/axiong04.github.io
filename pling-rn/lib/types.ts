@@ -19,6 +19,18 @@ export interface UserDoc {
   shareLocationWith: string[];
   /** friend uids you've starred (pinned to top + star badge) */
   favorites?: string[];
+  /** persisted settings */
+  notificationPrefs?: { plings: boolean; nudges: boolean; sounds: boolean; quiet: boolean };
+  privacy?: { location: boolean; active: boolean; receipts: boolean };
+  calendarSync?: boolean;
+  /** weekly availability grid: 7 rows (Mon→Sun) × 4 chars (Morn/Aft/Eve/Night), f|b. Derived from routines. */
+  schedule?: string[];
+  /** dev-only: demo data is currently seeded for this account */
+  devData?: boolean;
+  /** Expo push tokens for this user's devices */
+  pushTokens?: string[];
+  /** device coordinates (written only when location sharing is on) */
+  geo?: { lat: number; lng: number };
 }
 
 export interface Friend {
@@ -28,6 +40,8 @@ export interface Friend {
   avatarColor?: string;
   status: Availability;
   location: string | null; // null if not shared with you
+  geo?: { lat: number; lng: number }; // only when they share location with you
+  schedule?: string[]; // weekly availability grid (7×4 f|b)
   freeUntil: Timestamp | null;
 }
 
@@ -71,6 +85,10 @@ export interface Pling {
   emoji: string;
   text: string;
   action: 'Reply' | 'Join' | 'Add' | null;
+  /** for Join plings — the hangout to join on accept */
+  hangoutId?: string;
+  /** chosen activity label (e.g. "coffee ☕") for Reply plings */
+  activity?: string;
   read: boolean;
   createdAt: Timestamp;
 }

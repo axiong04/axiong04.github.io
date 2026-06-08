@@ -1,5 +1,14 @@
-import { doc, setDoc, collection, addDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { routinesToGrid } from '@/lib/schedule';
+
+/* deterministic varied weekly schedule per demo friend (7×4 f|b) */
+const demoSchedule = (i: number): string[] => {
+  const grid = Array.from({ length: 7 }, () => ['f', 'f', 'f', 'f']);
+  for (const d of [i % 7, (i + 2) % 7, (i + 4) % 7]) grid[d][i % 4] = 'b'; // a recurring class/work block
+  grid[(i + 1) % 7][2] = 'b'; // an evening commitment
+  return grid.map((r) => r.join(''));
+};
 
 /* Dev-only: seed demo data for the signed-in user so the live (USE_FIREBASE=true)
    screens have something to show. Run ONCE from Settings → "Seed demo data"
@@ -29,18 +38,39 @@ const FRIENDS: Seed[] = [
 
 export async function seedDemo(uid: string) {
   // 1) friend user docs + your friend edges
+  let i = 0;
   for (const f of FRIENDS) {
-    await setDoc(doc(db, 'users', f.uid), {
+    const docData: Record<string, unknown> = {
       name: f.name, phone: '', initials: f.initials, avatarColor: f.color, status: f.status,
       freeUntil: f.freeMins != null ? minsFromNow(f.freeMins) : null,
       location: f.loc,
       shareLocationWith: f.loc ? [uid] : [], // share location back with you
-    });
+    };
+    // spread demo friends around OSU so distance has something to compute once you share
+    if (f.loc) docData.geo = { lat: 40.0035 + i * 0.0013, lng: -83.0305 + i * 0.0017 };
+    docData.schedule = demoSchedule(i); // weekly availability for the THIS WEEK / heat views
+    await setDoc(doc(db, 'users', f.uid), docData);
     await setDoc(doc(db, 'users', uid, 'friends', f.uid), { since: serverTimestamp() });
+    i++;
   }
 
-  // 1b) star a couple favorites on your own doc (merge — keeps your name/avatar)
-  await setDoc(doc(db, 'users', uid), { favorites: ['demo_ec', 'demo_at'] }, { merge: true });
+  // 1b) your own doc: favorites + default settings (merge — keeps name/avatar)
+  await setDoc(doc(db, 'users', uid), {
+    favorites: ['demo_ec', 'demo_at'],
+    notificationPrefs: { plings: true, nudges: true, sounds: false, quiet: true },
+    privacy: { location: false, active: true, receipts: true },
+    calendarSync: true,
+  }, { merge: true });
+
+  // 1c) recurring routines (fixed ids so they can be removed on toggle-off)
+  const myRoutines = [
+    { emoji: '🏋️', name: 'Morning gym', when: '7:00 – 8:00 AM', days: [0, 2, 4], friends: ['JM', 'MB'], on: true, slots: [0], start: '07:00', end: '08:00' },
+    { emoji: '📚', name: 'Library study block', when: '2:00 – 4:00 PM', days: [1, 3, 6], friends: ['EC', 'AT', 'DF'], on: true, slots: [1], start: '14:00', end: '16:00' },
+  ];
+  await setDoc(doc(db, 'users', uid, 'routines', 'demo_r1'), myRoutines[0]);
+  await setDoc(doc(db, 'users', uid, 'routines', 'demo_r2'), myRoutines[1]);
+  // your own schedule derived from those routines
+  await setDoc(doc(db, 'users', uid), { schedule: routinesToGrid(myRoutines) }, { merge: true });
 
   // 2) circles (groups) you belong to
   await setDoc(doc(db, 'groups', 'demo_gym'), {
@@ -61,36 +91,57 @@ export async function seedDemo(uid: string) {
     rsvps: { demo_jm: 'going', demo_at: 'maybe' },
   });
 
-  // 3) private hangouts you're invited to / hosting
-  await addDoc(collection(db, 'hangouts'), {
+  // 3) private hangouts (fixed ids so they can be removed)
+  await setDoc(doc(db, 'hangouts', 'demo_hang_coffee'), {
     hostId: 'demo_ec', emoji: '☕', title: 'Coffee run', place: 'Berry Café',
     when: 'Now', durationMins: 60, members: ['demo_ec', 'demo_at', uid],
     rsvps: { demo_ec: 'going', demo_at: 'going' }, code: 'K7Q2', createdAt: serverTimestamp(),
   });
-  await addDoc(collection(db, 'hangouts'), {
+  await setDoc(doc(db, 'hangouts', 'demo_hang_smash'), {
     hostId: uid, emoji: '🎮', title: 'Smash night', place: 'My place',
     when: 'Tonight · 8:00 PM', durationMins: null, members: [uid, 'demo_jm', 'demo_df'],
     rsvps: { [uid]: 'going', demo_jm: 'going' }, code: 'P3X9', createdAt: serverTimestamp(),
   });
 
-  // 4a) a pending friend request — a user who is NOT yet your friend (no edge), with an
-  //     'Add' pling addressed to you. Accept it in "New Plings" to create the mutual edge.
+  // 4a) a pending friend request (Nora) — not yet a friend (no edge)
   await setDoc(doc(db, 'users', 'demo_req'), {
     name: 'Nora Whitfield', phone: '', initials: 'NW', avatarColor: 'teal', status: 'free',
     freeUntil: minsFromNow(40), location: 'Mirror Lake', shareLocationWith: [],
   });
-  await addDoc(collection(db, 'plings'), {
+  await setDoc(doc(db, 'plings', 'demo_pling_req'), {
     toUid: uid, fromUid: 'demo_req', fromName: 'Nora Whitfield', emoji: '👋',
     text: 'Nora Whitfield wants to be friends', action: 'Add', read: false, createdAt: serverTimestamp(),
   });
 
-  // 4b) a couple of plings (notifications) addressed to you
-  await addDoc(collection(db, 'plings'), {
+  // 4b) a couple of plings addressed to you (fixed ids)
+  await setDoc(doc(db, 'plings', 'demo_pling_ec'), {
     toUid: uid, fromUid: 'demo_ec', fromName: 'Emily Carter', emoji: '👋',
     text: 'Emily Carter plinged you — free for 30 min', action: 'Reply', read: false, createdAt: serverTimestamp(),
   });
-  await addDoc(collection(db, 'plings'), {
+  await setDoc(doc(db, 'plings', 'demo_pling_jm'), {
     toUid: uid, fromUid: 'demo_jm', fromName: 'Jacob Miller', emoji: '🏀',
     text: 'Jacob started a pickup game at RPAC', action: 'Join', read: false, createdAt: serverTimestamp(),
   });
+
+  // mark dev data as on
+  await setDoc(doc(db, 'users', uid), { devData: true }, { merge: true });
+}
+
+/* Remove everything seedDemo created (toggle the dev-data option off). Each delete is
+   independent — partial permissions / already-gone docs don't block the rest. */
+export async function unseedDemo(uid: string) {
+  const del = (...path: string[]) => deleteDoc(doc(db, path[0], ...path.slice(1))).catch(() => {});
+  for (const f of FRIENDS) {
+    await del('users', uid, 'friends', f.uid);
+    await del('users', f.uid);
+  }
+  await del('users', 'demo_req');
+  await del('users', uid, 'routines', 'demo_r1');
+  await del('users', uid, 'routines', 'demo_r2');
+  await del('groups', 'demo_gym', 'events', 'e1');
+  for (const g of ['demo_gym', 'demo_study', 'demo_roomies']) await del('groups', g);
+  for (const h of ['demo_hang_coffee', 'demo_hang_smash']) await del('hangouts', h);
+  for (const p of ['demo_pling_req', 'demo_pling_ec', 'demo_pling_jm']) await del('plings', p);
+  // clear demo favorites + flag (keep your real name/avatar/settings)
+  await setDoc(doc(db, 'users', uid), { favorites: [], devData: false }, { merge: true }).catch(() => {});
 }

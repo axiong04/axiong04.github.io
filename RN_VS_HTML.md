@@ -176,3 +176,17 @@ Format: `YYYY-MM-DD — <html change> — RN action: <todo / done>`
 6. Groups Auto-Pling button + modal.
 7. (earlier) global notif bell, home bubble whoosh, join-by-code.
 8. Reconcile Groups vs Circles naming.
+
+---
+
+## app.html sync (HTML source of truth → RN), baseline b34c3dc..HEAD
+Diffed every screen (workflow). Only deltas — friends/groups/plans/plings had no visual change (asset ?v bumps only); warm body gradient is demo chrome (behind the phone), `.screen` stays #eef0fb so no RN bg change.
+
+Ported:
+1. **ProfileSheet activity recs (pf-recs)** — for free friends, 2 random chips from a 14-item pool + "✏️ Custom" above the Pling FAB; tap selects (accent), Custom → text input (crossfade), Pling consumes the activity ("Plinged {first} for: {x}"). [VERIFIED on web]
+2. **Invites cards** — going-attendee overlapping faces on non-invited cards. [VERIFIED]
+3. **Account → Display name** — now a tappable banner row ("Tap to edit · how friends see you" + value pill) revealing inline editor. [VERIFIED]
+4. **Create-hangout form** — WHERE? always shown; removed the "Custom (choose something else)" toggle; "WHEN? · SPONTANEOUS ONLY" → "WHEN?".
+5. **Duration picker** — added custom-duration input + Set ("90 min" → pill).
+6. **Routine editor sheet** (new `components/RoutineEditor.tsx`) — add+edit: class-upload tile, name/emoji/time/days/friend-picker, Save/Delete; "+ New routine" and tapping a routine row open it (sequenced over Settings to avoid stacked Modals).
+7. **Notif copy** — restored full names (Ashley Turner / Jacob Miller). Kept the Firebase-only friend-request (Nora) Accept/Decline item — no HTML counterpart, intentional feature.

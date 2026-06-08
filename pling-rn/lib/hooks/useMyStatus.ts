@@ -28,5 +28,21 @@ export function useMyStatus(uid: string | null) {
     await setDoc(doc(db, 'users', uid), { status, freeUntil, updatedAt: serverTimestamp() }, { merge: true });
   }
 
-  return { me, meReady, setStatus };
+  /** Merge-write arbitrary fields on your user doc (settings, name, geo, …). */
+  async function setUserField(patch: Partial<UserDoc>) {
+    if (!uid) return;
+    await setDoc(doc(db, 'users', uid), patch, { merge: true });
+  }
+
+  // Auto-expire: when the free window ends, flip yourself to busy once (keeps presence honest).
+  useEffect(() => {
+    if (!uid || !me || me.status !== 'free' || !me.freeUntil) return;
+    const ms = me.freeUntil.toMillis() - Date.now();
+    if (ms <= 0) { setStatus('busy', null).catch(() => {}); return; }
+    const t = setTimeout(() => setStatus('busy', null).catch(() => {}), Math.min(ms, 2_147_000_000));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, me?.status, me?.freeUntil?.toMillis?.()]);
+
+  return { me, meReady, setStatus, setUserField };
 }
