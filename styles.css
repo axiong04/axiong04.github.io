@@ -547,9 +547,15 @@ html.pling-mobile .screen {
 html.pling-mobile .notch {
     display: none;                 /* no fake notch on a real phone */
 }
-/* keep the app clear of the device's real status bar / home indicator */
-html.pling-mobile .status-bar {
-    padding-top: max(16px, env(safe-area-inset-top));
+/* the real phone already draws the clock / signal / battery and the home
+   indicator — hide the app's fake ones */
+html.pling-mobile .status-bar,
+html.pling-mobile .home-bar {
+    display: none;
+}
+/* clear the real status bar / notch and home indicator via safe-area insets */
+html.pling-mobile .screen {
+    padding-top: env(safe-area-inset-top);
 }
 html.pling-mobile .nav {
     height: calc(92px + env(safe-area-inset-bottom));
