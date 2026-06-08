@@ -10,20 +10,21 @@
     /* 4 tabs. Schedule moved into Home settings; Plans is now a dedicated
        coordination tab. Order: Home · Groups · Plans · Friends. */
     const ITEMS = [
-        { key: 'home',    href: 'index.html',   label: 'Home' },
+        { key: 'home',    href: 'app.html',     label: 'Home' },
         { key: 'groups',  href: 'groups.html',  label: 'Circles' },
         { key: 'plans',   href: 'plans.html',   label: 'Plans' },
         { key: 'friends', href: 'friends.html', label: 'Friends' },
     ];
 
-    const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-    const cur = file === '' ? 'index.html' : file;
+    /* Prototype home now lives at app.html (index.html is the marketing landing). */
+    const file = (location.pathname.split('/').pop() || 'app.html').toLowerCase();
+    const cur = file === '' ? 'app.html' : file;
 
     const nav = document.getElementById('nav');
     if (!nav) return;
     nav.className = 'nav';
     nav.innerHTML = ITEMS.map(it => {
-        const active = it.href === cur || (it.key === 'home' && cur === 'index.html');
+        const active = it.href === cur || (it.key === 'home' && cur === 'app.html');
         const sw = active ? '2.2' : '2';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[it.key]}</svg>`;
         const icon = it.badge

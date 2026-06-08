@@ -1,0 +1,1508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pling</title>
+    <link rel="stylesheet" href="styles.css?v=16">
+    <style>
+        /* Home-only: hero status card + slide control */
+        .hero {
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            border-radius: 26px;
+            padding: 22px 20px;
+            color: #fff;
+            box-shadow: 0 16px 36px rgba(106, 111, 232, 0.4);
+            position: relative;
+            overflow: hidden;
+            transition: background 0.5s ease, box-shadow 0.5s ease;
+        }
+        .hero.available {
+            background: linear-gradient(140deg, #43c96f, #2faf5c);
+            box-shadow: 0 16px 36px rgba(52, 199, 89, 0.4);
+        }
+
+        /* background bubbles — glide to a new layout with the slide, soft blur in transit */
+        .hero-bubble {
+            position: absolute; border-radius: 50%;
+            background: rgba(255,255,255,0.12);
+            pointer-events: none; z-index: 0; will-change: transform, filter;
+            transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), background 0.5s ease;
+        }
+        /* base (Busy) layout — balanced spread */
+        .b1 { width: 168px; height: 168px; top: -54px; right: -46px; }
+        .b2 { width: 104px; height: 104px; bottom: -44px; left: -24px; }
+        .b3 { width: 60px;  height: 60px;  top: 32px;  left: 120px; }
+        .b2 { transition-delay: 0.05s; }
+        .b3 { transition-delay: 0.1s; }
+        /* Available layout — drifts right, regroups, both states look intentional */
+        .hero.available .b1 { transform: translate(30px, 20px) scale(1.05); }
+        .hero.available .b2 { transform: translate(60px, -14px) scale(1.08); }
+        .hero.available .b3 { transform: translate(46px, 16px) scale(0.92); }
+        /* soft motion blur only while moving */
+        .hero-bubble.moving { animation: bubBlur 0.8s ease; }
+        @keyframes bubBlur { 0%,100% { filter: blur(0); } 50% { filter: blur(4px); } }
+        /* keep content above the bubbles */
+        .hero-top, .slide-track, .duration { position: relative; z-index: 1; }
+
+        .hero-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 11px; }
+        .hero-label { font-size: 12px; opacity: 0.85; font-weight: 500; margin-bottom: 2px; }
+        .hero-status { font-size: 25px; font-weight: 700; letter-spacing: -0.4px; }
+
+        .slide-track {
+            position: relative;
+            height: 66px;
+            background: rgba(255,255,255,0.16);
+            border-radius: 33px;
+            margin-bottom: 13px;
+            overflow: hidden;
+            user-select: none;
+            touch-action: none;
+        }
+        .slide-fill {
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 58px;
+            background: rgba(255,255,255,0.22);
+            border-radius: 33px;
+            transition: width 0.05s linear;
+        }
+        .slide-hint {
+            position: absolute;
+            top: 0; right: 0; bottom: 0;
+            display: flex; align-items: center;
+            padding-right: 24px;
+            font-size: 14px; font-weight: 600;
+            color: rgba(255,255,255,0.8);
+            letter-spacing: 0.3px;
+            gap: 4px;
+        }
+        .slide-hint.left { right: auto; left: 0; padding-right: 0; padding-left: 24px; opacity: 0; }
+        .hero.available .slide-hint.right { opacity: 0; }
+        .hero.available .slide-hint.left { opacity: 1; }
+
+        .slide-knob {
+            position: absolute;
+            top: 5px; left: 5px;
+            width: 56px; height: 56px;
+            background: #fff;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.22);
+            cursor: grab;
+            z-index: 3;
+            transition: left 0.32s cubic-bezier(0.34, 1.4, 0.5, 1);
+        }
+        .slide-knob:active { cursor: grabbing; }
+        .slide-knob.dragging { transition: none; }
+        .slide-knob svg { stroke: var(--accent); transition: stroke 0.3s, transform 0.3s; }
+        .hero.available .slide-knob svg { stroke: var(--free); transform: rotate(180deg); }
+
+        .arrows { display: flex; gap: 1px; }
+        .arrows span { animation: pulse 1.4s infinite; }
+        .arrows span:nth-child(2){ animation-delay: 0.2s; }
+        .arrows span:nth-child(3){ animation-delay: 0.4s; }
+        @keyframes pulse { 0%,100%{opacity:0.3;} 50%{opacity:1;} }
+
+        .duration { display: flex; align-items: stretch; gap: 10px; }
+        .duration-pill {
+            flex: 1.5;
+            background: rgba(255,255,255,0.16);
+            border-radius: 13px;
+            padding: 10px 14px;
+            display: flex; align-items: center; justify-content: space-between;
+            font-size: 13px; font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .duration-pill .chev { opacity: 0.7; font-size: 12px; }
+
+
+        /* duration picker sheet */
+        .dur-title { font-size: 20px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 16px; letter-spacing: -0.3px; }
+        .dur-opt {
+            display: flex; align-items: center; justify-content: space-between;
+            background: #fff; border-radius: 14px; padding: 15px 16px; margin-bottom: 8px;
+            font-size: 15.5px; font-weight: 600; color: var(--text-dark); cursor: pointer;
+            box-shadow: 0 3px 12px rgba(91,97,232,0.05); transition: transform 0.12s;
+        }
+        .dur-opt:active { transform: scale(0.985); }
+        .dur-opt .ck { color: var(--accent); opacity: 0; font-size: 15px; }
+        .dur-opt.sel { color: var(--accent); }
+        .dur-opt.sel .ck { opacity: 1; }
+        .dur-custom { display: flex; gap: 10px; margin-top: 4px; }
+        .dur-custom input {
+            flex: 1; min-width: 0; border: none; outline: none; background: #fff;
+            border-radius: 14px; padding: 14px 16px; font-size: 15px; font-family: inherit;
+            color: var(--text-dark); box-shadow: 0 3px 12px rgba(91,97,232,0.05);
+        }
+        .dur-custom button {
+            background: var(--accent); color: #fff; border: none; border-radius: 12px;
+            padding: 0 18px; font-size: 14px; font-weight: 700; cursor: pointer;
+            font-family: inherit; flex-shrink: 0;
+        }
+
+        /* segmented control */
+        .feed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 24px 4px 12px; }
+        .segmented { display: inline-flex; background: #e6e8f5; border-radius: 13px; padding: 3px; gap: 3px; }
+        .seg-btn {
+            border: none; background: transparent; font-family: inherit;
+            font-size: 13.5px; font-weight: 700; color: var(--text-gray);
+            padding: 7px 18px; border-radius: 10px; cursor: pointer;
+            transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+        }
+        .seg-btn.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(91,97,232,0.16); }
+        /* "See all" footer under the capped quick-friends list */
+        .see-all { display: block; text-align: center; padding: 14px; margin: 2px 2px 0; color: var(--accent); font-weight: 700; font-size: 13.5px; text-decoration: none; letter-spacing: 0.1px; transition: opacity 0.15s; }
+        .see-all:active { opacity: 0.55; }
+
+
+        .feed-list { animation: fadeUp 0.28s ease both; }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        /* ---- merged Plans: counter, start, invites, create sheet, toast ---- */
+        .counter-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: rgba(255,255,255,0.72); border: 1px solid rgba(91,97,232,0.08); border-radius: 22px; padding: 15px 18px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); margin-bottom: 12px; }
+        .counter-left { min-width: 0; }
+        .counter-card .big { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; color: var(--accent); white-space: nowrap; }
+        .counter-faces { flex-shrink: 0; }
+        .counter-card .sub { font-size: 12.5px; font-weight: 500; color: var(--accent); opacity: 0.62; margin-top: 2px; }
+        .counter-right { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; flex-shrink: 0; }
+        .counter-faces { display: flex; }
+        .counter-faces .avatar { width: 32px; height: 32px; font-size: 11.5px; border: 2.5px solid #f4f5fc; margin-left: -9px; background: rgba(91,97,232,0.14); color: var(--accent); display: flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 700; }
+        .counter-faces .avatar:first-child { margin-left: 0; }
+        .suggest-btn { background: var(--accent); color: #fff; border: none; border-radius: 20px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap; box-shadow: 0 4px 12px rgba(91,97,232,0.28); transition: transform 0.15s; }
+        .suggest-btn:active { transform: scale(0.95); }
+        /* floating action button — hovers above the bottom nav */
+        /* Hidden while Busy; bounces up from below the screen and settles when Available. */
+        .start-hangout { position: absolute; bottom: 100px; left: 22px; right: 22px; background: var(--accent); color: #fff; border: none; border-radius: 18px; padding: 16px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 12px 30px rgba(91,97,232,0.5); z-index: 20; transform: translateY(220px); opacity: 0; pointer-events: none; transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease; }
+        .start-hangout.show { transform: translateY(0); opacity: 1; pointer-events: auto; }
+        .start-hangout.show:active { transform: translateY(0) scale(0.97); transition: transform 0.12s; }
+
+        .inv-card { background: var(--card-white); border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); }
+        .inv-top { display: flex; align-items: center; gap: 12px; }
+        .inv-icon { width: 42px; height: 42px; border-radius: 13px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 21px; flex-shrink: 0; }
+        .inv-title { font-size: 15.5px; font-weight: 700; color: var(--text-dark); }
+        .inv-sub { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .inv-titlerow { display: flex; align-items: center; gap: 8px; }
+        .inv-pill { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 7px; flex-shrink: 0; }
+        .inv-pill.going { color: var(--free); background: rgba(34,197,94,0.14); }
+        .inv-pill.maybe { color: #c98a00; background: rgba(255,204,51,0.2); }
+        .inv-pill.cant { color: #e23b3b; background: rgba(255,90,90,0.14); }
+        .inv-pill.host { color: var(--accent); background: rgba(91,97,232,0.12); }
+        .inv-faces { display: flex; margin-top: 8px; }
+        .inv-faces .avatar { width: 28px; height: 28px; font-size: 10.5px; margin-left: -8px; border: 2px solid #fff; }
+        .inv-faces .avatar:first-child { margin-left: 0; }
+        .inv-rsvp { display: flex; gap: 8px; margin-top: 11px; }
+        .inv-btn { flex: 1; border: 1.5px solid #e3e5ee; background: #fff; border-radius: 11px; padding: 9px 4px; font-size: 13px; font-weight: 700; color: var(--text-gray); cursor: pointer; font-family: inherit; }
+        .inv-btn.going.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .inv-btn.maybe.sel { background: var(--busy); border-color: var(--busy); color: #5b4b00; }
+        .inv-btn.cant.sel { background: #ff5a5a; border-color: #ff5a5a; color: #fff; }
+        .inv-card.dim { opacity: 0.58; }
+
+        .ch-title { font-size: 20px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 6px; }
+        .ch-label { font-size: 12px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 16px 2px 8px; }
+        .ch-input { width: 100%; border: none; outline: none; background: #fff; border-radius: 13px; padding: 13px 15px; font-size: 15px; font-family: inherit; color: var(--text-dark); box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        /* all 6 category icons on one even row */
+        .ch-acts { display: flex; gap: 8px; }
+        .ch-emoji { flex: 1; height: 50px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 1.5px solid transparent; box-shadow: 0 3px 12px rgba(91,97,232,0.05); transition: border-color 0.15s, background 0.15s; }
+        .ch-emoji.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); }
+        .ch-chips { display: flex; gap: 8px; }
+        .ch-chip { flex: 1; text-align: center; background: #fff; border: 1.5px solid transparent; border-radius: 12px; padding: 10px 4px; font-size: 13px; font-weight: 600; color: var(--text-dark); cursor: pointer; box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        .ch-chip.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); color: var(--accent); }
+
+        /* WHO'S COMING? — ported from Plans create form */
+        .pa-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+        .pa-pill { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1.5px solid #e7e9f3; color: var(--text-dark); border-radius: 11px; padding: 7px 11px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; transition: background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s; }
+        .pa-pill::before { content: '+'; font-weight: 800; color: var(--accent); }
+        .pa-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: none; }
+        .pa-pill.on::before { content: '✓'; color: #fff; }
+        .pa-pill.near { border-color: rgba(34,197,94,0.45); box-shadow: 0 0 0 2px rgba(34,197,94,0.16), 0 2px 8px rgba(34,197,94,0.14); }
+        .pa-allbtn { width: 100%; margin-top: 13px; background: #fff; color: var(--accent); border: 1.5px solid var(--accent); border-radius: 14px; padding: 15px; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; transition: background 0.2s, transform 0.15s; }
+        .pa-allbtn:active { background: rgba(91,97,232,0.07); transform: scale(0.99); }
+        .pa-allwrap { margin-top: 10px; }
+        .pa-frow { display: flex; align-items: center; gap: 11px; background: #fff; border: 1px solid #eef0f7; border-radius: 14px; padding: 9px 12px; margin-bottom: 8px; }
+        .pa-frow .avatar { width: 38px; height: 38px; font-size: 13px; }
+        .pa-frow .who { flex: 1; min-width: 0; }
+        .pa-frow .who .n { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .pa-frow .who .s { font-size: 12px; color: var(--text-gray); margin-top: 1px; }
+        .pa-frow .who .s.free { color: var(--free); font-weight: 600; }
+        .pa-addb { background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; transition: transform 0.15s, background 0.2s, color 0.2s; }
+        .pa-addb:active { transform: scale(0.93); }
+        .pa-addb.added { background: #e9ecf5; color: var(--free); }
+        .pa-nomatch { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
+        .f-loc .dist { color: var(--accent); font-weight: 600; }
+        .frow-dist { color: var(--text-gray); font-weight: 500; }
+
+        /* taller sheet w/ sticky footer */
+        #chSheet { max-height: 96%; min-height: 70%; display: flex; flex-direction: column; }
+        #chScroll { overflow-y: auto; flex: 1; }
+        #chScroll::-webkit-scrollbar { display: none; }
+        .ch-footer { position: sticky; bottom: 0; background: var(--app-bg); padding: 12px 0 4px; margin-top: 6px; box-shadow: 0 -10px 16px -8px rgba(238,240,251,0.9); }
+        .ch-create { width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 16px; padding: 15px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 10px 24px rgba(91,97,232,0.32); }
+
+        /* start-a-hangout bottom sheet */
+        .start-backdrop { position: absolute; inset: 0; background: rgba(20,18,40,0.4); border-radius: 46px; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 55; }
+        .start-backdrop.show { opacity: 1; pointer-events: auto; }
+        .start-sheet { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; background: #fff; border-top-left-radius: 28px; border-top-right-radius: 28px; box-shadow: 0 -16px 40px rgba(0,0,0,0.18); transform: translateY(100%); transition: transform 0.36s cubic-bezier(0.32,0.72,0,1); z-index: 56; padding: 4px 22px 22px; }
+        .start-sheet.show { transform: translateY(0); }
+        .start-handle { width: 40px; height: 5px; border-radius: 3px; background: #d3d6e6; margin: 8px auto 16px; }
+        .sugg-banner { display: flex; align-items: center; gap: 12px; background: rgba(91,97,232,0.08); border: 1.5px solid rgba(91,97,232,0.28); border-radius: 18px; padding: 14px 16px; }
+        .sugg-banner .tx { flex: 1; min-width: 0; }
+        .sugg-banner .t1 { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.4px; }
+        .sugg-banner .t2 { font-size: 16px; font-weight: 800; color: var(--text-dark); margin-top: 1px; }
+        .sugg-send { width: 42px; height: 42px; border-radius: 50%; background: var(--accent); border: none; color: #fff; font-size: 20px; cursor: pointer; flex-shrink: 0; box-shadow: 0 6px 16px rgba(91,97,232,0.3); }
+        .sugg-send:active { transform: scale(0.92); }
+        .cat-divider { text-align: center; font-size: 12px; font-weight: 600; color: var(--text-gray); margin: 12px 0 10px; }
+        .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .cat-btn { background: #f4f5fa; border: none; border-radius: 16px; padding: 18px 12px; font-size: 15px; font-weight: 700; color: var(--text-dark); cursor: pointer; font-family: inherit; display: flex; align-items: center; gap: 10px; justify-content: center; transition: transform 0.15s; }
+        .cat-btn .e { font-size: 22px; }
+        .cat-btn:active { transform: scale(0.97); }
+        /* custom option pinned at the bottom — same look as the category buttons */
+        .cat-custom { width: 100%; margin-top: 10px; background: #fff; border: 1.5px solid #DCD6F7; border-radius: 16px; padding: 18px 12px; font-size: 15px; font-weight: 700; color: var(--text-dark); cursor: pointer; font-family: inherit; display: flex; align-items: center; gap: 10px; justify-content: center; transition: transform 0.15s, border-color 0.2s; }
+        .cat-custom .e { font-size: 22px; }
+        .cat-custom:active { transform: scale(0.97); }
+
+        .toast { position: absolute; bottom: 108px; left: 50%; transform: translateX(-50%) translateY(16px); background: var(--text-dark); color: #fff; font-size: 13px; font-weight: 600; padding: 11px 18px; border-radius: 14px; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; z-index: 60; max-width: 80%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        /* ---- Settings sheet (gear): calendar sync + recurring routines ---- */
+        .set-title { font-size: 22px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 4px; letter-spacing: -0.4px; }
+        .set-sub { font-size: 13.5px; color: var(--text-gray); text-align: center; margin-bottom: 8px; }
+        .cal-banner {
+            display: flex; align-items: center; gap: 12px;
+            background: var(--card-white); border-radius: 18px; padding: 14px 16px;
+            box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06); margin-top: 8px;
+        }
+        .cal-icon { width: 42px; height: 42px; border-radius: 12px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+        .cal-txt { flex: 1; }
+        .cal-txt .t { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+        .cal-txt .s { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .set-label { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 22px 2px 10px; }
+
+        /* multi-category settings: sliding views */
+        .set-view { display: none; }
+        .set-view.active { display: block; animation: setSlideIn 0.28s cubic-bezier(0.32,0.72,0,1); }
+        @keyframes setSlideIn { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+        .set-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+        .set-head .set-title { margin: 0; text-align: left; flex: 1; }
+        .set-back { width: 38px; height: 38px; border-radius: 12px; background: #f4f5fa; border: none; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: transform 0.15s, background 0.2s; }
+        .set-back:active { transform: scale(0.9); background: #e9ebf5; }
+        .set-back svg { width: 20px; height: 20px; }
+        .set-menu { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+        .set-menurow { display: flex; align-items: center; gap: 14px; background: var(--card-white); border-radius: 16px; padding: 15px 16px; box-shadow: 0 4px 16px rgba(91,97,232,0.06); cursor: pointer; transition: transform 0.15s; }
+        .set-menurow:active { transform: scale(0.99); }
+        .set-mi { width: 42px; height: 42px; border-radius: 12px; background: rgba(91,97,232,0.1); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+        .set-mt { flex: 1; min-width: 0; }
+        .set-mt .a { font-size: 15.5px; font-weight: 700; color: var(--text-dark); }
+        .set-mt .b { font-size: 12.5px; color: var(--text-gray); margin-top: 1px; }
+        .set-mchev { color: var(--text-gray); font-size: 20px; flex-shrink: 0; }
+        .cal-banner .val { font-size: 13px; font-weight: 600; color: var(--text-gray); flex-shrink: 0; }
+        .set-signout { width: 100%; margin-top: 16px; background: #fff; color: #ff3b30; border: none; border-radius: 16px; padding: 15px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 3px 12px rgba(255,59,48,0.1); transition: transform 0.15s; }
+        .set-signout:active { transform: scale(0.98); }
+        /* Account profile picture */
+        .acct-head { display: flex; flex-direction: column; align-items: center; margin: 8px 0 4px; }
+        .acct-avatar { position: relative; width: 88px; height: 88px; border-radius: 50%; background: linear-gradient(140deg, var(--grad-start), var(--grad-end)); background-size: cover; background-position: center; color: #fff; font-size: 30px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 26px rgba(106,111,232,0.4); }
+        .acct-cam { position: absolute; bottom: -2px; right: -2px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); border: 3px solid var(--app-bg); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .acct-cam svg { width: 15px; height: 15px; }
+        .acct-change { margin-top: 11px; background: none; border: none; color: var(--accent); font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .acct-change:active { opacity: 0.6; }
+
+        .routine { background: var(--card-white); border-radius: 20px; padding: 16px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(91, 97, 232, 0.06); cursor: pointer; transition: transform 0.15s; }
+        .routine:active { transform: scale(0.99); }
+        .r-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .r-icon { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 23px; flex-shrink: 0; background: rgba(91,97,232,0.1); }
+        .r-title { font-size: 16px; font-weight: 700; color: var(--text-dark); }
+        .r-when { font-size: 13px; color: var(--text-gray); margin-top: 1px; }
+        .r-bottom { display: flex; align-items: center; justify-content: space-between; }
+        .days { display: flex; gap: 5px; }
+        .day { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: #f0f1f6; color: var(--text-gray); }
+        .day.on { background: var(--accent); color: #fff; }
+        .r-joiners { display: flex; align-items: center; }
+        .r-joiners .avatar { width: 28px; height: 28px; font-size: 10.5px; margin-left: -8px; border: 2px solid #fff; }
+        .r-joiners .avatar:first-child { margin-left: 0; }
+
+        .add-routine { width: 100%; background: rgba(255,255,255,0.55); border: 1.5px dashed var(--offline); color: var(--accent); border-radius: 18px; padding: 16px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform 0.15s; }
+        .add-routine:active { transform: scale(0.98); }
+
+        /* add-routine editor sheet */
+        .rt-title { font-size: 22px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 4px; letter-spacing: -0.4px; }
+        .rt-sub { font-size: 13.5px; color: var(--text-gray); text-align: center; }
+        .rt-label { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 18px 2px 9px; }
+        .rt-upload { display: flex; align-items: center; gap: 14px; background: linear-gradient(140deg, var(--grad-start), var(--grad-end)); color: #fff; border-radius: 18px; padding: 16px; cursor: pointer; box-shadow: 0 10px 24px rgba(106,111,232,0.32); margin-top: 8px; transition: transform 0.15s; }
+        .rt-upload:active { transform: scale(0.98); }
+        .rt-upload .ic { font-size: 26px; flex-shrink: 0; }
+        .rt-upload .tt { flex: 1; min-width: 0; }
+        .rt-upload .a { font-size: 15.5px; font-weight: 700; }
+        .rt-upload .b { font-size: 12px; opacity: 0.9; margin-top: 1px; }
+        .rt-upload .chev { font-size: 22px; opacity: 0.8; flex-shrink: 0; }
+        .rt-or { display: flex; align-items: center; gap: 10px; margin: 22px 0 4px; color: var(--text-gray); font-size: 11.5px; font-weight: 700; letter-spacing: 0.4px; }
+        .rt-or::before, .rt-or::after { content: ''; flex: 1; height: 1px; background: rgba(0,0,0,0.08); }
+        .rt-input { width: 100%; border: none; outline: none; background: #fff; border-radius: 14px; padding: 14px 16px; font-size: 15px; font-family: inherit; color: var(--text-dark); box-shadow: 0 3px 12px rgba(91,97,232,0.05); }
+        .rt-emojis { display: flex; gap: 8px; flex-wrap: wrap; }
+        .rt-emoji { width: 46px; height: 46px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 1.5px solid transparent; box-shadow: 0 3px 12px rgba(91,97,232,0.05); transition: border-color 0.15s, background 0.15s; }
+        .rt-emoji.sel { border-color: var(--accent); background: rgba(91,97,232,0.07); }
+        .rt-times { display: flex; gap: 10px; align-items: center; }
+        .rt-times .rt-input { flex: 1; }
+        .rt-times .sep { color: var(--text-gray); font-weight: 600; flex-shrink: 0; }
+        .rt-days { display: flex; gap: 6px; }
+        .rt-day { flex: 1; text-align: center; padding: 10px 0; border-radius: 11px; background: #fff; font-size: 13px; font-weight: 700; color: var(--text-dark); cursor: pointer; border: 1.5px solid transparent; box-shadow: 0 3px 12px rgba(91,97,232,0.05); transition: background 0.15s, color 0.15s; }
+        .rt-day.on { background: var(--accent); color: #fff; }
+        .rt-flist-search { margin-bottom: 10px; }
+        .rt-frow { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 16px; padding: 11px 13px; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(91,97,232,0.05); }
+        .rt-frow .avatar { width: 38px; height: 38px; font-size: 13px; }
+        .rt-frow .nm { flex: 1; min-width: 0; }
+        .rt-frow .nm .a { font-size: 14.5px; font-weight: 600; color: var(--text-dark); }
+        .rt-frow .nm .b { font-size: 12px; font-weight: 600; margin-top: 1px; color: var(--free); }
+        .rt-frow .nm .b.muted { color: var(--text-gray); }
+        .rt-add-btn { background: var(--accent); color: #fff; border: none; border-radius: 11px; padding: 8px 16px; font-size: 13.5px; font-weight: 700; cursor: pointer; font-family: inherit; flex-shrink: 0; transition: transform 0.15s, background 0.2s, color 0.2s; }
+        .rt-add-btn:active { transform: scale(0.93); }
+        .rt-add-btn.added { background: #e9ecf5; color: var(--free); }
+        .rt-empty { text-align: center; font-size: 13px; color: var(--text-gray); padding: 14px; }
+        .rt-save { width: 100%; margin-top: 22px; background: linear-gradient(140deg, var(--grad-start), var(--grad-end)); color: #fff; border: none; border-radius: 18px; padding: 16px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 10px 24px rgba(106,111,232,0.35); transition: transform 0.15s; }
+        .rt-save:active { transform: scale(0.98); }
+        .rt-delete { width: 100%; margin-top: 10px; background: #fff; color: #ff3b30; border: none; border-radius: 16px; padding: 15px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; box-shadow: 0 3px 12px rgba(255,59,48,0.1); transition: transform 0.15s; }
+        .rt-delete:active { transform: scale(0.98); }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+
+        <div class="status-bar">
+            <span>15:28</span>
+            <div class="icons">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#1d1f2b"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#1d1f2b"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#1d1f2b"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#1d1f2b"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="#1d1f2b"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#1d1f2b" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#1d1f2b"/></svg>
+            </div>
+        </div>
+
+        <div class="header">
+            <div class="app-name">Pling<span class="bang">!</span></div>
+            <div class="header-right" id="headerRight">
+                <div class="gear" onclick="openSettings()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </div>
+            </div>
+        </div>
+
+        <div class="content">
+
+            <div class="hero anim" id="hero" style="animation-delay:0.05s">
+                <span class="hero-bubble b1"></span>
+                <span class="hero-bubble b2"></span>
+                <span class="hero-bubble b3"></span>
+                <div class="hero-top">
+                    <div>
+                        <div class="hero-label">Your status</div>
+                        <div class="hero-status"><span id="heroStatus">Busy</span></div>
+                    </div>
+                </div>
+
+                <div class="slide-track" id="track">
+                    <div class="slide-fill" id="fill"></div>
+                    <div class="slide-hint right" id="hintRight">
+                        <span>Slide to be free</span>
+                        <span class="arrows"><span>›</span><span>›</span><span>›</span></span>
+                    </div>
+                    <div class="slide-hint left" id="hintLeft">
+                        <span class="arrows"><span>‹</span><span>‹</span><span>‹</span></span>
+                        <span>Slide to be busy</span>
+                    </div>
+                    <div class="slide-knob" id="knob">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </div>
+                </div>
+
+                <div class="duration">
+                    <div class="duration-pill" onclick="event.stopPropagation(); openDur()">
+                        <span id="durText">Free for 45 min</span>
+                        <span class="chev">▾</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="feed-head anim" style="animation-delay:0.10s">
+                <div class="segmented" id="seg" style="width:100%">
+                    <button class="seg-btn active" data-seg="friends" onclick="setSeg('friends')" style="flex:1">Friends</button>
+                    <button class="seg-btn" data-seg="invites" onclick="setSeg('invites')" style="flex:1">Invites</button>
+                </div>
+            </div>
+
+            <div id="invitesList" class="feed-list" style="display:none"></div>
+
+            <div id="friendList" class="feed-list">
+                <div class="sort-row" style="margin:2px 2px 12px">
+                    <span class="section-label" style="margin:0">FRIENDS</span>
+                    <div class="sort-chip" id="homeSortChip" onclick="toggleSort('home', event)">
+                        <span id="homeSortLabel">Recommended</span><span class="tri">▾</span>
+                        <div class="sort-menu">
+                            <div class="sort-opt sel" onclick="pickSort('home','rec',this)">Recommended <span class="tick">✓</span></div>
+                            <div class="sort-opt" onclick="pickSort('home','dist',this)">Distance <span class="tick">✓</span></div>
+                            <div class="sort-opt" onclick="pickSort('home','time',this)">Time free <span class="tick">✓</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="counter-card">
+                    <div class="counter-left">
+                        <div class="big">3 friends free</div>
+                        <div class="sub">right now · good time to link up</div>
+                    </div>
+                    <div class="counter-faces"><div class="avatar">EC</div><div class="avatar">JM</div><div class="avatar">AT</div></div>
+                </div>
+                <div class="friend anim" data-dist="0.3" data-free="30" data-rec="1" style="animation-delay:0.16s" onclick="openProfile('Emily Carter')">
+                    <div class="f-dot free"></div>
+                    <div class="f-info"><div class="f-name">Emily Carter<span class="fav-star">★</span></div><div class="f-loc">Thompson Library · <span class="dist">0.3 mi</span></div></div>
+                    <div class="f-timer">free 30m</div>
+                </div>
+                <div class="friend anim" data-dist="0.8" data-free="60" data-rec="2" style="animation-delay:0.20s" onclick="openProfile('Jacob Miller')">
+                    <div class="f-dot free"></div>
+                    <div class="f-info"><div class="f-name">Jacob Miller</div><div class="f-loc">RPAC Gym · <span class="dist">0.8 mi</span></div></div>
+                    <div class="f-timer">free 1h</div>
+                </div>
+                <div class="friend anim" data-dist="1.2" data-free="9999" data-rec="4" style="animation-delay:0.24s" onclick="openProfile('Michael Brooks')">
+                    <div class="f-dot busy"></div>
+                    <div class="f-info"><div class="f-name">Michael Brooks</div><div class="f-loc">Class until 3:30 · <span class="dist">1.2 mi</span></div></div>
+                    <div class="f-timer away">away</div>
+                </div>
+                <div class="friend anim" data-dist="0.4" data-free="15" data-rec="3" style="animation-delay:0.28s" onclick="openProfile('Ashley Turner')">
+                    <div class="f-dot free"></div>
+                    <div class="f-info"><div class="f-name">Ashley Turner<span class="fav-star">★</span></div><div class="f-loc">Caffe Apropos · <span class="dist">0.4 mi</span></div></div>
+                    <div class="f-timer">free 15m</div>
+                </div>
+                <div class="friend anim" data-dist="0.6" data-free="9999" data-rec="5" style="animation-delay:0.32s" onclick="openProfile('Daniel Foster')">
+                    <div class="f-dot busy"></div>
+                    <div class="f-info"><div class="f-name">Daniel Foster</div><div class="f-loc">Studying · Hagerty · <span class="dist">0.6 mi</span></div></div>
+                    <div class="f-timer away">away</div>
+                </div>
+                <div class="friend anim" data-dist="2.1" data-free="9999" data-rec="6" style="animation-delay:0.36s" onclick="openProfile('Sarah Bennett')">
+                    <div class="f-dot offline"></div>
+                    <div class="f-info"><div class="f-name">Sarah Bennett</div><div class="f-loc">Offline · <span class="dist">2.1 mi</span></div></div>
+                </div>
+                <a class="see-all" id="seeAllFriends" href="friends.html">See all friends →</a>
+            </div>
+
+            <div class="bottom-pad" style="height:150px"></div>
+        </div>
+
+        <!-- floating action button -->
+        <button class="start-hangout" onclick="openStart()">+ Start a hangout</button>
+
+        <div class="nav" id="nav"></div>
+
+        <!-- Start-a-hangout chooser (bottom sheet) -->
+        <div class="start-backdrop" id="startBackdrop" onclick="closeStart()"></div>
+        <div class="start-sheet" id="startSheet">
+            <div class="start-handle"></div>
+            <div class="sugg-banner">
+                <div class="tx">
+                    <div class="t1">⚡ SUGGESTED</div>
+                    <div class="t2">RPAC Gym</div>
+                </div>
+                <button class="sugg-send" onclick="quickSend()">→</button>
+            </div>
+            <div class="cat-divider">Or choose a category</div>
+            <div class="cat-grid">
+                <button class="cat-btn" onclick="pickCat('🍔','Food')"><span class="e">🍔</span>Food</button>
+                <button class="cat-btn" onclick="pickCat('☕','Coffee')"><span class="e">☕</span>Coffee</button>
+                <button class="cat-btn" onclick="pickCat('📚','Study')"><span class="e">📚</span>Study</button>
+                <button class="cat-btn" onclick="pickCat('🎮','Games')"><span class="e">🎮</span>Games</button>
+            </div>
+            <button class="cat-custom" onclick="openCustom()"><span class="e">✏️</span>Custom</button>
+        </div>
+
+        <!-- Start-a-hangout sheet (detailed form) -->
+        <div class="sheet-scrim" id="chScrim" onclick="closeCreate()"></div>
+        <div class="sheet" id="chSheet">
+            <div class="sheet-handle"></div>
+            <div class="ch-title">Start a hangout</div>
+            <div id="chScroll">
+                <div class="ch-label">WHAT ARE YOU DOING?</div>
+                <div class="ch-acts">
+                    <div class="ch-emoji sel" onclick="pickCh('emoji', this, '☕')">☕</div>
+                    <div class="ch-emoji" onclick="pickCh('emoji', this, '🏀')">🏀</div>
+                    <div class="ch-emoji" onclick="pickCh('emoji', this, '🍜')">🍜</div>
+                    <div class="ch-emoji" onclick="pickCh('emoji', this, '📚')">📚</div>
+                    <div class="ch-emoji" onclick="pickCh('emoji', this, '🎮')">🎮</div>
+                    <div class="ch-emoji" onclick="pickCh('emoji', this, '✨')">✨</div>
+                </div>
+                <input class="ch-input" id="chName" placeholder="Name it (e.g. Coffee run)" style="margin-top:9px" maxlength="28" />
+                <div class="ch-label">WHERE?</div>
+                <input class="ch-input" id="chPlace" placeholder="Add a place" maxlength="32" />
+                <div class="ch-label">WHEN?</div>
+                <div class="ch-chips" id="chWhen">
+                    <div class="ch-chip sel" onclick="pickCh('when', this, 'Now')">Now</div>
+                    <div class="ch-chip" onclick="pickCh('when', this, '+30 min')">+30 min</div>
+                    <div class="ch-chip" onclick="pickCh('when', this, '+1 hr')">+1 hr</div>
+                </div>
+                <div class="ch-label">HOW LONG?</div>
+                <div class="ch-chips" id="chDur">
+                    <div class="ch-chip" onclick="pickCh('dur', this, '30 min')">30 min</div>
+                    <div class="ch-chip sel" onclick="pickCh('dur', this, '1 hr')">1 hr</div>
+                    <div class="ch-chip" onclick="pickCh('dur', this, '2 hr')">2 hr</div>
+                </div>
+                <div class="ch-label">WHO'S COMING?</div>
+                <div class="pa-chips">
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Tyler H.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Sarah B.</button>
+                    <button class="pa-pill near" onclick="this.classList.toggle('on')">Ethan W.</button>
+                    <button class="pa-pill" onclick="this.classList.toggle('on')">Lifting Monkeys</button>
+                    <button class="pa-pill" onclick="this.classList.toggle('on')">Study Crew</button>
+                </div>
+                <button class="pa-allbtn" id="chAllBtn" onclick="chToggleAll()">Search all friends</button>
+                <div class="pa-allwrap" id="chAllWrap" style="display:none">
+                    <input class="ch-input" id="chSearch" placeholder="🔍  Search friends" oninput="chFilter()" style="margin-bottom:10px" />
+                    <div class="sort-row" style="margin:2px 2px 10px">
+                        <span class="section-label" style="margin:0">ALL FRIENDS</span>
+                        <div class="sort-chip" id="chsSortChip" onclick="toggleSort('chs', event)">
+                            <span id="chsSortLabel">Recommended</span><span class="tri">▾</span>
+                            <div class="sort-menu">
+                                <div class="sort-opt sel" onclick="pickSort('chs','rec',this)">Recommended <span class="tick">✓</span></div>
+                                <div class="sort-opt" onclick="pickSort('chs','dist',this)">Distance <span class="tick">✓</span></div>
+                                <div class="sort-opt" onclick="pickSort('chs','time',this)">Time free <span class="tick">✓</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="chFriendList">
+                        <div class="pa-frow" data-name="Emily Carter" data-dist="0.3" data-free="30" data-rec="1"><div class="avatar">EC</div><div class="who"><div class="n">Emily Carter</div><div class="s free">free 30m <span class="frow-dist">· 0.3 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Jacob Miller" data-dist="0.8" data-free="60" data-rec="2"><div class="avatar">JM</div><div class="who"><div class="n">Jacob Miller</div><div class="s free">free 1h <span class="frow-dist">· 0.8 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Michael Brooks" data-dist="1.2" data-free="9999" data-rec="5"><div class="avatar">MB</div><div class="who"><div class="n">Michael Brooks</div><div class="s">in class · until 3:30 <span class="frow-dist">· 1.2 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ashley Turner" data-dist="6800" data-free="15" data-rec="4"><div class="avatar">AT</div><div class="who"><div class="n">Ashley Turner</div><div class="s free">free 15m <span class="frow-dist">· 6800 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Daniel Foster" data-dist="0.6" data-free="9999" data-rec="6"><div class="avatar">DF</div><div class="who"><div class="n">Daniel Foster</div><div class="s">studying · Hagerty <span class="frow-dist">· 0.6 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Sarah Bennett" data-dist="2.1" data-free="9999" data-rec="7"><div class="avatar">SB</div><div class="who"><div class="n">Sarah Bennett</div><div class="s">offline <span class="frow-dist">· 2.1 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Olivia Parker" data-dist="3.4" data-free="9999" data-rec="8"><div class="avatar">OP</div><div class="who"><div class="n">Olivia Parker</div><div class="s">offline <span class="frow-dist">· 3.4 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Ethan Ward" data-dist="0.9" data-free="45" data-rec="3"><div class="avatar">EW</div><div class="who"><div class="n">Ethan Ward</div><div class="s free">free 45m <span class="frow-dist">· 0.9 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                        <div class="pa-frow" data-name="Tyler Hughes" data-dist="1.7" data-free="9999" data-rec="9"><div class="avatar">TH</div><div class="who"><div class="n">Tyler Hughes</div><div class="s">offline <span class="frow-dist">· 1.7 mi</span></div></div><button class="pa-addb" onclick="chAdd(this)">Add</button></div>
+                    </div>
+                    <div class="pa-nomatch" id="chNoMatch" style="display:none">No friends match</div>
+                </div>
+            </div>
+            <div class="ch-footer">
+                <button class="ch-create" onclick="createHangout()">Create hangout</button>
+            </div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+
+
+        <!-- Duration picker sheet -->
+        <div class="sheet-scrim" id="durScrim" onclick="closeDur()"></div>
+        <div class="sheet" id="durSheet">
+            <div class="sheet-handle"></div>
+            <div class="dur-title">How long are you free?</div>
+            <div id="durList">
+                <div class="dur-opt" onclick="pickDur('15 min')">15 min <span class="ck">✓</span></div>
+                <div class="dur-opt" onclick="pickDur('30 min')">30 min <span class="ck">✓</span></div>
+                <div class="dur-opt sel" onclick="pickDur('45 min')">45 min <span class="ck">✓</span></div>
+                <div class="dur-opt" onclick="pickDur('1 hr')">1 hr <span class="ck">✓</span></div>
+                <div class="dur-opt" onclick="pickDur('2 hr')">2 hr <span class="ck">✓</span></div>
+                <div class="dur-opt" onclick="pickDur('until I turn it off', true)">Until I turn it off <span class="ck">✓</span></div>
+            </div>
+            <div class="dur-custom">
+                <input id="durCustom" placeholder="Custom — e.g. 90 min" maxlength="18" />
+                <button onclick="pickCustomDur()">Set</button>
+            </div>
+        </div>
+
+        <!-- Settings sheet (gear): calendar sync + recurring routines -->
+        <div class="sheet-scrim" id="setScrim" onclick="closeSettings()"></div>
+        <div class="sheet" id="setSheet">
+            <div class="sheet-handle"></div>
+            <!-- MAIN: category menu -->
+            <div class="set-view active" id="setMain">
+                <div class="set-title">Settings</div>
+                <div class="set-menu">
+                    <div class="set-menurow" onclick="setShowView('setAccount')">
+                        <div class="set-mi">👤</div>
+                        <div class="set-mt"><div class="a">Account</div><div class="b">Profile, phone number, sign out</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                    <div class="set-menurow" onclick="setShowView('setSchedule')">
+                        <div class="set-mi">📅</div>
+                        <div class="set-mt"><div class="a">Schedule &amp; Availability</div><div class="b">Calendar sync, recurring routines</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                    <div class="set-menurow" onclick="setShowView('setNotif')">
+                        <div class="set-mi">🔔</div>
+                        <div class="set-mt"><div class="a">Notifications</div><div class="b">Pings, nudges, sounds</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                    <div class="set-menurow" onclick="setShowView('setPrivacy')">
+                        <div class="set-mi">🔒</div>
+                        <div class="set-mt"><div class="a">Privacy</div><div class="b">Location, who can see you</div></div>
+                        <div class="set-mchev">›</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SCHEDULE & AVAILABILITY sub-view -->
+            <div class="set-view" id="setSchedule">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Schedule &amp; Availability</div>
+                </div>
+
+                <div class="cal-banner" style="margin-top:12px">
+                    <div class="cal-icon">📅</div>
+                    <div class="cal-txt">
+                        <div class="t">Calendar synced</div>
+                        <div class="s">Auto-sets you busy during classes</div>
+                    </div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+
+                <div class="set-label">RECURRING ROUTINES</div>
+
+                <div id="routineList">
+                <div class="routine"
+                     data-emoji="🏋️" data-name="Morning gym" data-start="07:00" data-end="08:00" data-days="0,2,4" data-friends="NL,AG"
+                     onclick="openEditRoutine(this)">
+                    <div class="r-top">
+                        <div class="r-icon">🏋️</div>
+                        <div style="flex:1">
+                            <div class="r-title">Morning gym</div>
+                            <div class="r-when">7:00 – 8:00 AM</div>
+                        </div>
+                        <div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div>
+                    </div>
+                    <div class="r-bottom">
+                        <div class="days">
+                            <div class="day on">M</div><div class="day">T</div><div class="day on">W</div>
+                            <div class="day">T</div><div class="day on">F</div><div class="day">S</div><div class="day">S</div>
+                        </div>
+                        <div class="r-joiners"><div class="avatar">JM</div><div class="avatar">MB</div></div>
+                    </div>
+                </div>
+
+                <div class="routine"
+                     data-emoji="📚" data-name="Library study block" data-start="14:00" data-end="16:00" data-days="1,3,6" data-friends="HY,SC,JE"
+                     onclick="openEditRoutine(this)">
+                    <div class="r-top">
+                        <div class="r-icon">📚</div>
+                        <div style="flex:1">
+                            <div class="r-title">Library study block</div>
+                            <div class="r-when">2:00 – 4:00 PM</div>
+                        </div>
+                        <div class="toggle on" onclick="event.stopPropagation(); this.classList.toggle('on')"></div>
+                    </div>
+                    <div class="r-bottom">
+                        <div class="days">
+                            <div class="day">M</div><div class="day on">T</div><div class="day">W</div>
+                            <div class="day on">T</div><div class="day">F</div><div class="day">S</div><div class="day on">S</div>
+                        </div>
+                        <div class="r-joiners"><div class="avatar">EC</div><div class="avatar">AT</div><div class="avatar">DF</div></div>
+                    </div>
+                </div>
+
+                <div class="routine"
+                     data-emoji="🍜" data-name="Friday dinner" data-start="18:30" data-end="" data-days="4" data-friends="TW,AG"
+                     onclick="openEditRoutine(this)">
+                    <div class="r-top">
+                        <div class="r-icon">🍜</div>
+                        <div style="flex:1">
+                            <div class="r-title">Friday dinner</div>
+                            <div class="r-when">6:30 PM</div>
+                        </div>
+                        <div class="toggle" onclick="event.stopPropagation(); this.classList.toggle('on')"></div>
+                    </div>
+                    <div class="r-bottom">
+                        <div class="days">
+                            <div class="day">M</div><div class="day">T</div><div class="day">W</div>
+                            <div class="day">T</div><div class="day on">F</div><div class="day">S</div><div class="day">S</div>
+                        </div>
+                        <div class="r-joiners"><div class="avatar">SB</div><div class="avatar">MB</div></div>
+                    </div>
+                </div>
+            </div>
+
+                <button class="add-routine" id="addRoutineBtn" onclick="openRoutine()">+ New routine</button>
+                <div style="height:8px"></div>
+            </div>
+
+            <!-- ACCOUNT sub-view -->
+            <div class="set-view" id="setAccount">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Account</div>
+                </div>
+                <div class="acct-head">
+                    <div class="acct-avatar" id="acctAvatar">
+                        <span id="acctInitials">ME</span>
+                        <label class="acct-cam" for="acctPhoto" aria-label="Change photo">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        </label>
+                    </div>
+                    <input type="file" id="acctPhoto" accept="image/*" style="display:none" onchange="changePhoto(this)" />
+                    <button class="acct-change" onclick="document.getElementById('acctPhoto').click()">Change photo</button>
+                </div>
+                <div class="cal-banner" style="margin-top:8px; cursor:pointer" onclick="editName()">
+                    <div class="cal-icon">👤</div>
+                    <div class="cal-txt"><div class="t">Display name</div><div class="s">Tap to edit · how friends see you</div></div>
+                    <span class="val" id="acctName">You</span>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">📱</div>
+                    <div class="cal-txt"><div class="t">Phone number</div><div class="s">Used to find your contacts</div></div>
+                    <span class="val">+1 (614) 555-0142</span>
+                </div>
+                <button class="set-signout" onclick="alert('Sign out — wired later')">Sign out</button>
+            </div>
+
+            <!-- NOTIFICATIONS sub-view -->
+            <div class="set-view" id="setNotif">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Notifications</div>
+                </div>
+                <div class="cal-banner" style="margin-top:12px">
+                    <div class="cal-icon">⚡</div>
+                    <div class="cal-txt"><div class="t">Plings</div><div class="s">When a friend pings you</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">👋</div>
+                    <div class="cal-txt"><div class="t">Nudges</div><div class="s">Friends nudging you to hang</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">🔊</div>
+                    <div class="cal-txt"><div class="t">Sounds</div><div class="s">Play a sound on alerts</div></div>
+                    <div class="toggle" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">🌙</div>
+                    <div class="cal-txt"><div class="t">Quiet hours</div><div class="s">Mute 11pm – 8am</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+            </div>
+
+            <!-- PRIVACY sub-view -->
+            <div class="set-view" id="setPrivacy">
+                <div class="set-head">
+                    <button class="set-back" onclick="setShowView('setMain')" aria-label="Back">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <div class="set-title">Privacy</div>
+                </div>
+                <div class="cal-banner" style="margin-top:12px">
+                    <div class="cal-icon">📍</div>
+                    <div class="cal-txt"><div class="t">Share location</div><div class="s">Off by default · per-friend</div></div>
+                    <div class="toggle" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">🟢</div>
+                    <div class="cal-txt"><div class="t">Show me as active</div><div class="s">Let friends see you're online</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+                <div class="cal-banner" style="margin-top:10px">
+                    <div class="cal-icon">👁️</div>
+                    <div class="cal-txt"><div class="t">Read receipts</div><div class="s">Show when you've seen a ping</div></div>
+                    <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Routine editor sheet -->
+        <div class="sheet-scrim" id="rtScrim" onclick="closeRoutine()"></div>
+        <div class="sheet" id="rtSheet">
+            <div class="sheet-handle"></div>
+            <div class="rt-title" id="rtTitle">Add to schedule</div>
+            <div class="rt-sub" id="rtSub">Upload your classes, or add a routine</div>
+
+            <div id="rtAddOnly">
+                <div class="rt-label">CLASS SCHEDULE</div>
+                <label class="rt-upload" for="rtFile">
+                    <span class="ic">📤</span>
+                    <span class="tt"><span class="a">Upload class schedule</span><span class="b"> <br> PDF or screenshot · Auto-fill classes</span></span>
+                    <span class="chev">›</span>
+                </label>
+                <input type="file" id="rtFile" accept="image/*,.pdf,.ics" style="display:none" onchange="onUpload(this)" />
+                <div id="rtUploadMsg" style="display:none; font-size:13px; font-weight:600; color:var(--accent); margin-top:9px; padding:0 2px;"></div>
+
+                <div class="rt-or">OR ADD A ROUTINE</div>
+            </div>
+
+            <div class="rt-label">WHAT IS IT?</div>
+            <input class="rt-input" id="rtName" placeholder="e.g. Morning run, Coffee with Sam" maxlength="28" />
+            <div class="rt-emojis" style="margin-top:9px">
+                <div class="rt-emoji sel" onclick="pickEmoji(this,'🏋️')">🏋️</div>
+                <div class="rt-emoji" onclick="pickEmoji(this,'📚')">📚</div>
+                <div class="rt-emoji" onclick="pickEmoji(this,'🏃')">🏃</div>
+                <div class="rt-emoji" onclick="pickEmoji(this,'☕')">☕</div>
+                <div class="rt-emoji" onclick="pickEmoji(this,'🍜')">🍜</div>
+                <div class="rt-emoji" onclick="pickEmoji(this,'🎮')">🎮</div>
+                <div class="rt-emoji" onclick="pickEmoji(this,'✨')">✨</div>
+            </div>
+
+            <div class="rt-label">WHEN?</div>
+            <div class="rt-times">
+                <input class="rt-input" type="time" id="rtStart" value="07:00" />
+                <span class="sep">→</span>
+                <input class="rt-input" type="time" id="rtEnd" value="08:00" />
+            </div>
+
+            <div class="rt-label">REPEATS ON</div>
+            <div class="rt-days" id="rtDays">
+                <div class="rt-day on" data-d="M" onclick="this.classList.toggle('on')">M</div>
+                <div class="rt-day" data-d="T" onclick="this.classList.toggle('on')">T</div>
+                <div class="rt-day on" data-d="W" onclick="this.classList.toggle('on')">W</div>
+                <div class="rt-day" data-d="T" onclick="this.classList.toggle('on')">T</div>
+                <div class="rt-day on" data-d="F" onclick="this.classList.toggle('on')">F</div>
+                <div class="rt-day" data-d="S" onclick="this.classList.toggle('on')">S</div>
+                <div class="rt-day" data-d="S" onclick="this.classList.toggle('on')">S</div>
+            </div>
+
+            <div class="rt-label">WITH FRIENDS</div>
+            <input class="rt-input rt-flist-search" id="rtSearch" placeholder="🔍  Search friends" oninput="filterRtFriends()" />
+            <div id="rtFriends">
+                <div class="rt-frow" data-i="HY" data-name="Emily Carter">
+                    <div class="avatar">EC</div>
+                    <div class="nm"><div class="a">Emily Carter</div><div class="b">free 30m</div></div>
+                    <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
+                </div>
+                <div class="rt-frow" data-i="NL" data-name="Jacob Miller">
+                    <div class="avatar">JM</div>
+                    <div class="nm"><div class="a">Jacob Miller</div><div class="b">free 1h</div></div>
+                    <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
+                </div>
+                <div class="rt-frow" data-i="AG" data-name="Michael Brooks">
+                    <div class="avatar">MB</div>
+                    <div class="nm"><div class="a">Michael Brooks</div><div class="b muted">in class · until 3:30</div></div>
+                    <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
+                </div>
+                <div class="rt-frow" data-i="SC" data-name="Ashley Turner">
+                    <div class="avatar">AT</div>
+                    <div class="nm"><div class="a">Ashley Turner</div><div class="b">free 15m</div></div>
+                    <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
+                </div>
+                <div class="rt-frow" data-i="JE" data-name="Daniel Foster">
+                    <div class="avatar">DF</div>
+                    <div class="nm"><div class="a">Daniel Foster</div><div class="b muted">studying · Hagerty</div></div>
+                    <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
+                </div>
+                <div class="rt-frow" data-i="TW" data-name="Sarah Bennett">
+                    <div class="avatar">SB</div>
+                    <div class="nm"><div class="a">Sarah Bennett</div><div class="b muted">offline</div></div>
+                    <button class="rt-add-btn" onclick="toggleAdd(this)">Add</button>
+                </div>
+            </div>
+            <div class="rt-empty" id="rtNoMatch" style="display:none">No friends match</div>
+
+            <button class="rt-save" id="rtSave" onclick="saveRoutine()">Add routine</button>
+            <button class="rt-delete" id="rtDelete" style="display:none" onclick="deleteRoutine()">Delete routine</button>
+        </div>
+
+        <div class="home-bar"></div>
+    </div>
+</div>
+
+<script>
+    const track = document.getElementById('track');
+    const knob = document.getElementById('knob');
+    const fill = document.getElementById('fill');
+    const hero = document.getElementById('hero');
+    const statusText = document.getElementById('heroStatus');
+
+    let dragging = false;
+    let available = false;
+    const KNOB = 56, PAD = 5;
+
+    function maxX() { return track.clientWidth - KNOB - PAD * 2; }
+
+    function setKnob(x, animate) {
+        x = Math.max(0, Math.min(x, maxX()));
+        knob.style.left = (PAD + x) + 'px';
+        fill.style.width = (KNOB + x) + 'px';
+    }
+
+    /* bubbles glide to the Available/Busy layout via the .available class;
+       JS only fires the soft blur pulse during the move */
+    const bubbles = [...document.querySelectorAll('.hero-bubble')];
+    const startBtn = document.querySelector('.start-hangout');
+    function pulseBubbles() {
+        bubbles.forEach(b => {
+            b.classList.remove('moving');
+            void b.offsetWidth;             // reflow so it can replay
+            b.classList.add('moving');
+        });
+    }
+
+    function settle(toAvailable) {
+        available = toAvailable;
+        knob.classList.remove('dragging');
+        pulseBubbles();
+        if (toAvailable) {
+            hero.classList.add('available');
+            statusText.textContent = 'Available';
+            setKnob(maxX(), true);
+            startTimer();
+            startBtn.classList.add('show');     // bounce the Start-a-hangout button up
+        } else {
+            hero.classList.remove('available');
+            statusText.textContent = 'Busy';
+            setKnob(0, true);
+            stopTimer();
+            startBtn.classList.remove('show');  // hide it again while Busy
+            durTextEl.textContent = durLabel;   // back to the planned label
+        }
+    }
+
+    /* ---- duration + countdown ----
+       The duration pill is BOTH the control and the live timer.
+       Busy: shows the planned label ("Free for 45 min").
+       Available + timed: shows the live countdown ("Free · 29:58 left").
+       Available + open: shows "Available · no timer". Auto-off is implicit —
+       countdown hitting 0 flips you to Busy. */
+    let durTimer = null, durLeft = 0;
+    let durTotal = 2700;                 // planned seconds (null = open-ended)
+    let durLabel = 'Free for 45 min';   // label shown while Busy
+    const durTextEl = document.getElementById('durText');
+
+    function parseDurSecs(str) {
+        const h = str.match(/(\d+)\s*hr/);
+        const m = str.match(/(\d+)\s*min/);
+        if (!h && !m) return null;
+        return (h ? +h[1] * 3600 : 0) + (m ? +m[1] * 60 : 0);
+    }
+    function fmtCountdown(s) {
+        const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+        const p = n => String(n).padStart(2, '0');
+        return hh > 0 ? hh + ':' + p(mm) + ':' + p(ss) : mm + ':' + p(ss);
+    }
+    function setDuration(label, secs) {
+        durLabel = label;
+        durTotal = secs;
+        if (available) startTimer(); else durTextEl.textContent = durLabel;
+    }
+    function stopTimer() {
+        if (durTimer) { clearInterval(durTimer); durTimer = null; }
+    }
+    function startTimer() {
+        stopTimer();
+        if (durTotal == null) { durTextEl.textContent = 'Available · no timer'; return; }
+        durLeft = durTotal;
+        durTextEl.textContent = 'Free · ' + fmtCountdown(durLeft) + ' left';
+        durTimer = setInterval(() => {
+            durLeft--;
+            if (durLeft <= 0) { stopTimer(); settle(false); return; }   // implicit auto-off
+            durTextEl.textContent = 'Free · ' + fmtCountdown(durLeft) + ' left';
+        }, 1000);
+    }
+
+    function pointerDown(e) {
+        dragging = true;
+        knob.classList.add('dragging');
+        e.preventDefault();
+    }
+
+    function pointerMove(e) {
+        if (!dragging) return;
+        const rect = track.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        let x = clientX - rect.left - KNOB / 2;
+        setKnob(x);
+    }
+
+    function pointerUp(e) {
+        if (!dragging) return;
+        dragging = false;
+        const rect = track.getBoundingClientRect();
+        const clientX = (e.changedTouches ? e.changedTouches[0].clientX : e.clientX);
+        let x = clientX - rect.left - KNOB / 2;
+        settle(x > maxX() / 2);
+    }
+
+    knob.addEventListener('mousedown', pointerDown);
+    knob.addEventListener('touchstart', pointerDown, {passive:false});
+    window.addEventListener('mousemove', pointerMove);
+    window.addEventListener('touchmove', pointerMove, {passive:false});
+    window.addEventListener('mouseup', pointerUp);
+    window.addEventListener('touchend', pointerUp);
+
+    track.addEventListener('click', (e) => {
+        if (e.target === knob || knob.contains(e.target)) return;
+        settle(!available);
+    });
+
+    /* ---- duration picker ---- */
+    function openDur() {
+        document.getElementById('durScrim').classList.add('open');
+        document.getElementById('durSheet').classList.add('open');
+        document.getElementById('durSheet').scrollTop = 0;
+    }
+    function closeDur() {
+        document.getElementById('durScrim').classList.remove('open');
+        document.getElementById('durSheet').classList.remove('open');
+    }
+    function setDurSel(el) {
+        document.querySelectorAll('.dur-opt').forEach(o => o.classList.remove('sel'));
+        if (el) el.classList.add('sel');
+    }
+    function pickDur(val, openEnded) {
+        setDurSel(event.currentTarget);
+        if (openEnded) setDuration('Until I turn it off', null);
+        else setDuration('Free for ' + val, parseDurSecs(val));
+        closeDur();
+    }
+    function pickCustomDur() {
+        const v = document.getElementById('durCustom').value.trim();
+        if (!v) return;
+        setDurSel(null);
+        setDuration('Free for ' + v, parseDurSecs(v));   // unparseable (e.g. "all night") -> open-ended
+        document.getElementById('durCustom').value = '';
+        closeDur();
+    }
+
+    /* ---- segmented feed: Friends / Invites ---- */
+    function setSeg(seg) {
+        document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
+        const views = { friends: 'friendList', invites: 'invitesList' };
+        Object.entries(views).forEach(([k, id]) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = k === seg ? '' : 'none';
+        });
+        if (seg === 'invites') renderInvites();
+        const shown = document.getElementById(views[seg]);
+        if (shown) { deAnim(shown); reanim(shown); }
+    }
+    /* one-shot entrance (.anim) re-runs into opacity:0 when a hidden list is re-shown;
+       freeze it on first show so toggling never hides the cards. */
+    function deAnim(el) {
+        el.querySelectorAll('.anim').forEach(n => {
+            n.classList.remove('anim');
+            n.style.animation = 'none';
+            n.style.opacity = '1';
+            n.style.transform = 'none';
+        });
+    }
+    function reanim(el) {
+        el.classList.remove('feed-list');
+        void el.offsetWidth;   // force reflow to replay the animation
+        el.classList.add('feed-list');
+    }
+
+    /* ---- invites feed (merged from Plans) ---- */
+    const RANK = { host: 0, going: 1, maybe: 2, cant: 3, invited: 9 };
+    let HANGOUTS = [
+        { id: '1', emoji: '☕', title: 'Coffee run', host: 'Emily', place: 'Berry Café', when: 'now', going: ['EC', 'AT'], you: 'invited' },
+        { id: '2', emoji: '🍜', title: 'Late dinner', host: 'Michael', place: 'Kenny Rd', when: 'today 8pm', going: ['MB', 'SB'], you: 'invited' },
+        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob', place: 'RPAC Gym', when: 'now', going: ['JM', 'DF'], you: 'maybe' },
+        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'now', going: ['DF', 'SB'], you: 'host' },
+        { id: '5', emoji: '🥪', title: 'Union lunch', host: 'Ashley', place: 'The Union', when: 'now', going: ['AT'], you: 'cant' },
+    ];
+    function flash(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+    function invCard(h) {
+        const pill = { host: 'Hosting', going: 'Going', maybe: 'Maybe', cant: "Can't" }[h.you];
+        const faces = h.going.map(i => `<div class="avatar">${i}</div>`).join('');
+        const sel = c => h.you === c ? ' sel' : '';
+        if (h.you === 'invited') {
+            return `<div class="inv-card">
+                <div class="inv-top"><div class="inv-icon">${h.emoji}</div>
+                <div style="flex:1"><div class="inv-title">${h.title}</div><div class="inv-sub">${h.host} invited you · ${h.place}</div></div></div>
+                <div class="inv-rsvp">
+                    <button class="inv-btn going" onclick="setRsvp('${h.id}','going')">Going</button>
+                    <button class="inv-btn maybe" onclick="setRsvp('${h.id}','maybe')">Maybe</button>
+                    <button class="inv-btn cant" onclick="setRsvp('${h.id}','cant')">Can't</button>
+                </div></div>`;
+        }
+        return `<div class="inv-card${h.you === 'cant' ? ' dim' : ''}">
+            <div class="inv-top"><div class="inv-icon">${h.emoji}</div>
+            <div style="flex:1"><div class="inv-titlerow"><span class="inv-title">${h.title}</span><span class="inv-pill ${h.you}">${pill}</span></div>
+            <div class="inv-sub">${h.host} · ${h.place} · ${h.when}</div></div></div>
+            <div class="inv-faces">${faces}</div>
+            ${h.you === 'host' ? '' : `<div class="inv-rsvp">
+                <button class="inv-btn going${sel('going')}" onclick="setRsvp('${h.id}','going')">Going</button>
+                <button class="inv-btn maybe${sel('maybe')}" onclick="setRsvp('${h.id}','maybe')">Maybe</button>
+                <button class="inv-btn cant${sel('cant')}" onclick="setRsvp('${h.id}','cant')">Can't</button>
+            </div>`}</div>`;
+    }
+    function renderInvites() {
+        const wrap = document.getElementById('invitesList');
+        const invites = HANGOUTS.filter(h => h.you === 'invited');
+        const live = HANGOUTS.filter(h => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
+        let html = '';
+        if (invites.length) html += '<div class="section-label" style="margin-top:4px">INVITES</div>' + invites.map(invCard).join('');
+        html += '<div class="section-label">HAPPENING NOW</div>' + (live.length ? live.map(invCard).join('') : '<div class="empty-plans">Nothing live right now.</div>');
+        wrap.innerHTML = html;
+    }
+    function setRsvp(id, choice) {
+        const h = HANGOUTS.find(x => x.id === id);
+        if (!h) return;
+        const prev = h.you;
+        h.going = h.going.filter(i => i !== 'ME');
+        if (choice === 'going') h.going.push('ME');
+        h.you = choice;
+        renderInvites();
+        if (choice === 'going' && prev === 'cant') flash('Pinged ' + h.host + " — you're in 🎉");
+        else if (prev === 'invited') flash('Replied · ' + (choice === 'going' ? "you're in" : choice));
+    }
+
+    /* ---- start-a-hangout chooser (bottom sheet) ---- */
+    function openStart() {
+        document.getElementById('startBackdrop').classList.add('show');
+        document.getElementById('startSheet').classList.add('show');
+    }
+    function closeStart() {
+        document.getElementById('startBackdrop').classList.remove('show');
+        document.getElementById('startSheet').classList.remove('show');
+    }
+    function quickSend() {
+        closeStart();
+        flash('Plinged RPAC Gym to your circle ⚡');
+    }
+    function pickCat(emoji, name) {
+        closeStart();
+        chEmoji = emoji;
+        document.querySelectorAll('.ch-emoji').forEach(c => c.classList.toggle('sel', c.textContent.trim() === emoji));
+        openCreate();
+        document.getElementById('chName').value = name;
+    }
+
+    /* ---- start-a-hangout sheet (detailed form) ---- */
+    let chEmoji = '☕', chWhen = 'Now', chDur = '1 hr';
+    function openCreate() {
+        document.getElementById('chScrim').classList.add('open');
+        document.getElementById('chSheet').classList.add('open');
+        document.getElementById('chScroll').scrollTop = 0;
+    }
+    // chooser sheet → "Custom" opens the blank detailed form
+    function openCustom() {
+        closeStart();
+        document.querySelectorAll('.ch-emoji').forEach((c, i) => c.classList.toggle('sel', i === 0));
+        chEmoji = '☕';
+        openCreate();
+        document.getElementById('chName').value = '';
+    }
+    function closeCreate() {
+        document.getElementById('chScrim').classList.remove('open');
+        document.getElementById('chSheet').classList.remove('open');
+    }
+    /* ---- generic list sort: Distance / Time free / Recommended ---- */
+    const SORT_CFG = {
+        home: { list: 'friendList', sel: '.friend' },
+        chs:  { list: 'chFriendList', sel: '.pa-frow' },
+    };
+    const SORT_LABEL = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
+    function applySort(scope, mode) {
+        const cfg = SORT_CFG[scope];
+        const list = document.getElementById(cfg.list);
+        if (!list) return;
+        const num = (r, a) => parseFloat(r.dataset[a]);
+        [...list.querySelectorAll(cfg.sel)]
+            .sort((a, b) => {
+                // starred friends always pinned on top, then the chosen sort within each group
+                const fa = a.querySelector('.fav-star') ? 0 : 1, fb = b.querySelector('.fav-star') ? 0 : 1;
+                if (fa !== fb) return fa - fb;
+                return mode === 'dist' ? num(a, 'dist') - num(b, 'dist')
+                     : mode === 'time' ? num(a, 'free') - num(b, 'free')
+                     : num(a, 'rec') - num(b, 'rec');
+            })
+            .forEach(r => list.appendChild(r));
+        if (scope === 'home') capFriends();
+    }
+    /* Home shows a tight "quick" list — first N friends after sorting, with a See-all link. */
+    const QUICK_LIMIT = 4;
+    function capFriends() {
+        const list = document.getElementById('friendList');
+        if (!list) return;
+        const rows = [...list.querySelectorAll('.friend')];
+        rows.forEach((r, i) => { r.style.display = i < QUICK_LIMIT ? '' : 'none'; });
+        const link = document.getElementById('seeAllFriends');
+        if (link) { link.style.display = rows.length > QUICK_LIMIT ? '' : 'none'; list.appendChild(link); }
+    }
+    function toggleSort(scope, ev) {
+        ev.stopPropagation();
+        const chip = document.getElementById(scope + 'SortChip');
+        const menu = chip.querySelector('.sort-menu');
+        const open = !chip.classList.contains('open');
+        document.querySelectorAll('.sort-chip.open').forEach(c => { c.classList.remove('open'); c.querySelector('.sort-menu').classList.remove('open'); });
+        if (open) { chip.classList.add('open'); menu.classList.add('open'); }
+    }
+    function pickSort(scope, mode, el) {
+        const menu = el.parentElement;
+        menu.querySelectorAll('.sort-opt').forEach(o => o.classList.remove('sel'));
+        el.classList.add('sel');
+        document.getElementById(scope + 'SortLabel').textContent = SORT_LABEL[mode];
+        applySort(scope, mode);
+        document.getElementById(scope + 'SortChip').classList.remove('open');
+        menu.classList.remove('open');
+    }
+    document.addEventListener('click', e => {
+        if (!e.target.closest('.sort-chip')) document.querySelectorAll('.sort-chip.open').forEach(c => { c.classList.remove('open'); c.querySelector('.sort-menu').classList.remove('open'); });
+    });
+
+    /* WHO'S COMING? friend search (ported from Plans) */
+    function chToggleAll() {
+        const w = document.getElementById('chAllWrap');
+        const open = w.style.display === 'none';
+        w.style.display = open ? '' : 'none';
+        document.getElementById('chAllBtn').textContent = open ? 'Close friend search' : 'Search all friends';
+        if (open) document.getElementById('chSearch').focus();
+    }
+    function chFilter() {
+        const q = document.getElementById('chSearch').value.trim().toLowerCase();
+        let shown = 0;
+        document.querySelectorAll('#chFriendList .pa-frow').forEach(row => {
+            const match = row.dataset.name.toLowerCase().includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
+        });
+        document.getElementById('chNoMatch').style.display = shown ? 'none' : '';
+    }
+    function chAdd(btn) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? 'Added ✓' : 'Add';
+        if (on) flash('Inviting ' + btn.closest('.pa-frow').dataset.name);
+    }
+    function pickCh(kind, el, val) {
+        el.parentElement.querySelectorAll(kind === 'emoji' ? '.ch-emoji' : '.ch-chip').forEach(c => c.classList.remove('sel'));
+        el.classList.add('sel');
+        if (kind === 'emoji') chEmoji = val; else if (kind === 'when') chWhen = val; else chDur = val;
+    }
+    function createHangout() {
+        const name = (document.getElementById('chName').value || '').trim() || 'Hangout';
+        const place = (document.getElementById('chPlace').value || '').trim() || 'TBD';
+        HANGOUTS.unshift({ id: 'h' + Date.now(), emoji: chEmoji, title: name, host: 'You', place, when: chWhen.toLowerCase(), going: ['ME'], you: 'host' });
+        document.getElementById('chName').value = ''; document.getElementById('chPlace').value = '';
+        closeCreate();
+        setSeg('invites');
+        flash('Hangout created 🎉');
+    }
+
+</script>
+<script>
+    /* ---- Settings sheet (gear) ---- */
+    function openSettings() {
+        document.getElementById('setScrim').classList.add('open');
+        document.getElementById('setSheet').classList.add('open');
+        setShowView('setMain');
+    }
+    /* Account: change profile photo + edit name */
+    function changePhoto(input) {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        const av = document.getElementById('acctAvatar');
+        av.style.backgroundImage = `url(${URL.createObjectURL(f)})`;
+        document.getElementById('acctInitials').style.display = 'none';
+        flash('Profile photo updated 📸');
+    }
+    function editName() {
+        const cur = document.getElementById('acctName').textContent;
+        const v = (prompt('Your display name:', cur) || '').trim();
+        if (!v) return;
+        document.getElementById('acctName').textContent = v;
+        document.getElementById('acctInitials').textContent =
+            v.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+        flash('Name updated');
+    }
+    function setShowView(id) {
+        document.querySelectorAll('#setSheet .set-view').forEach(v => v.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.getElementById('setSheet').scrollTop = 0;
+    }
+    function closeSettings() {
+        document.getElementById('setScrim').classList.remove('open');
+        document.getElementById('setSheet').classList.remove('open');
+    }
+
+    /* ---- Recurring routines (moved here from the Schedule tab) ---- */
+    let rtEmoji = '🏋️';
+    let editingCard = null;           // null = add mode, else the routine being edited
+    const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+    function showRtSheet() {
+        document.getElementById('rtScrim').classList.add('open');
+        document.getElementById('rtSheet').classList.add('open');
+        document.getElementById('rtSheet').scrollTop = 0;
+    }
+    function closeRoutine() {
+        document.getElementById('rtScrim').classList.remove('open');
+        document.getElementById('rtSheet').classList.remove('open');
+    }
+
+    function openRoutine() {
+        editingCard = null;
+        fillForm({ emoji: '🏋️', name: '', start: '07:00', end: '08:00', days: ['0', '2', '4'], friends: [] });
+        document.getElementById('rtTitle').textContent = 'Add to schedule';
+        document.getElementById('rtSub').textContent = 'Upload your classes, or add a routine';
+        document.getElementById('rtAddOnly').style.display = '';
+        document.getElementById('rtSave').textContent = 'Add routine';
+        document.getElementById('rtDelete').style.display = 'none';
+        document.getElementById('rtUploadMsg').style.display = 'none';
+        showRtSheet();
+    }
+
+    function openEditRoutine(card) {
+        editingCard = card;
+        fillForm({
+            emoji: card.dataset.emoji, name: card.dataset.name,
+            start: card.dataset.start, end: card.dataset.end,
+            days: (card.dataset.days || '').split(',').filter(Boolean),
+            friends: (card.dataset.friends || '').split(',').filter(Boolean),
+        });
+        document.getElementById('rtTitle').textContent = 'Manage routine';
+        document.getElementById('rtSub').textContent = 'Edit the details or delete it';
+        document.getElementById('rtAddOnly').style.display = 'none';
+        document.getElementById('rtSave').textContent = 'Save changes';
+        document.getElementById('rtDelete').style.display = '';
+        showRtSheet();
+    }
+
+    function fillForm(d) {
+        document.getElementById('rtName').value = d.name || '';
+        rtEmoji = d.emoji || '🏋️';
+        document.querySelectorAll('.rt-emoji').forEach(x => x.classList.toggle('sel', x.textContent === rtEmoji));
+        document.getElementById('rtStart').value = d.start || '';
+        document.getElementById('rtEnd').value = d.end || '';
+        const dayset = new Set(d.days || []);
+        document.querySelectorAll('#rtDays .rt-day').forEach((el, i) => el.classList.toggle('on', dayset.has(String(i))));
+        const fset = new Set(d.friends || []);
+        document.querySelectorAll('#rtFriends .rt-frow').forEach(r => {
+            const b = r.querySelector('.rt-add-btn');
+            const on = fset.has(r.dataset.i);
+            b.classList.toggle('added', on);
+            b.textContent = on ? 'Added ✓' : 'Add';
+        });
+        document.getElementById('rtSearch').value = '';
+        filterRtFriends();
+    }
+
+    function readForm() {
+        return {
+            emoji: rtEmoji,
+            name: (document.getElementById('rtName').value.trim()) || 'New routine',
+            start: document.getElementById('rtStart').value,
+            end: document.getElementById('rtEnd').value,
+            days: [...document.querySelectorAll('#rtDays .rt-day')].map((el, i) => el.classList.contains('on') ? String(i) : null).filter(x => x !== null),
+            friends: [...document.querySelectorAll('#rtFriends .rt-frow')].filter(r => r.querySelector('.rt-add-btn').classList.contains('added')).map(r => r.dataset.i),
+        };
+    }
+
+    function renderRoutine(card, d, on) {
+        const when = d.end && d.end !== d.start ? fmt12(d.start) + ' – ' + fmt12(d.end) : fmt12(d.start);
+        const dayset = new Set(d.days);
+        const daysHtml = DAY_LABELS.map((L, i) => `<div class="day ${dayset.has(String(i)) ? 'on' : ''}">${L}</div>`).join('');
+        const joinersHtml = d.friends.map(i => `<div class="avatar">${i}</div>`).join('');
+        card.dataset.emoji = d.emoji; card.dataset.name = d.name;
+        card.dataset.start = d.start; card.dataset.end = d.end;
+        card.dataset.days = d.days.join(','); card.dataset.friends = d.friends.join(',');
+        card.innerHTML =
+            '<div class="r-top">' +
+                '<div class="r-icon">' + d.emoji + '</div>' +
+                '<div style="flex:1"><div class="r-title">' + d.name + '</div><div class="r-when">' + when + '</div></div>' +
+                '<div class="toggle ' + (on ? 'on' : '') + '" onclick="event.stopPropagation(); this.classList.toggle(\'on\')"></div>' +
+            '</div>' +
+            '<div class="r-bottom">' +
+                '<div class="days">' + daysHtml + '</div>' +
+                '<div class="r-joiners">' + joinersHtml + '</div>' +
+            '</div>';
+    }
+
+    function pickEmoji(el, e) {
+        document.querySelectorAll('.rt-emoji').forEach(x => x.classList.remove('sel'));
+        el.classList.add('sel');
+        rtEmoji = e;
+    }
+
+    function toggleAdd(btn) {
+        const on = btn.classList.toggle('added');
+        btn.textContent = on ? 'Added ✓' : 'Add';
+    }
+    function filterRtFriends() {
+        const q = document.getElementById('rtSearch').value.trim().toLowerCase();
+        let shown = 0;
+        document.querySelectorAll('#rtFriends .rt-frow').forEach(row => {
+            const match = row.dataset.name.toLowerCase().includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) shown++;
+        });
+        document.getElementById('rtNoMatch').style.display = shown ? 'none' : '';
+    }
+
+    function onUpload(input) {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        const msg = document.getElementById('rtUploadMsg');
+        msg.style.display = '';
+        msg.textContent = '🪄 Reading "' + f.name + '" — AI schedule parsing coming soon. We\'ll auto-add your classes.';
+    }
+
+    function fmt12(t) {
+        if (!t) return '';
+        let [h, m] = t.split(':').map(Number);
+        const ap = h < 12 ? 'AM' : 'PM';
+        h = h % 12 || 12;
+        return h + ':' + String(m).padStart(2, '0') + ' ' + ap;
+    }
+
+    function saveRoutine() {
+        const d = readForm();
+        if (editingCard) {
+            const on = editingCard.querySelector('.toggle').classList.contains('on');
+            renderRoutine(editingCard, d, on);
+        } else {
+            const card = document.createElement('div');
+            card.className = 'routine';
+            card.setAttribute('onclick', 'openEditRoutine(this)');
+            renderRoutine(card, d, true);
+            document.getElementById('routineList').appendChild(card);
+        }
+        closeRoutine();
+    }
+
+    function deleteRoutine() {
+        if (editingCard) editingCard.remove();
+        editingCard = null;
+        closeRoutine();
+    }
+</script>
+<script src="nav.js?v=2"></script>
+<script src="notif.js?v=11"></script>
+<script src="profile.js?v=13"></script>
+<script>applySort('home','rec');</script>
+
+<!-- Back-to-site button — only shown when arriving from the landing page (?from=landing) -->
+<a id="lpBackToSite" href="index.html" style="display:none">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    Back to site
+</a>
+<style>
+    #lpBackToSite {
+        position: fixed; top: 22px; left: 22px; z-index: 9999;
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 11px 18px 11px 15px;
+        background: rgba(255,255,255,0.82);
+        -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+        border: 1px solid rgba(91,97,232,0.15);
+        border-radius: 999px;
+        color: #5b61e8; font-weight: 700; font-size: 14px;
+        font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        text-decoration: none;
+        box-shadow: 0 8px 24px rgba(91,97,232,0.18);
+        transition: transform 0.18s ease, box-shadow 0.2s ease;
+    }
+    #lpBackToSite:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(91,97,232,0.24); }
+    #lpBackToSite:active { transform: translateY(0) scale(0.97); }
+</style>
+<script>
+    (function () {
+        // show only when the user came from the marketing site (not in the demo iframes)
+        var params = new URLSearchParams(location.search);
+        if (params.get('from') === 'landing') {
+            var b = document.getElementById('lpBackToSite');
+            if (b) b.style.display = 'inline-flex';
+        }
+    })();
+</script>
+</body>
+</html>

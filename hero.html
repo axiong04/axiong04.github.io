@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pling — Hero</title>
+    <link rel="stylesheet" href="styles.css?v=16">
+    <style>
+        /* ============================================================
+           HERO ANIMATION — a single phone clicking through the real app.
+           Embeds app.html (the prototype) bezel-stripped, scaled to fill,
+           and auto-navigates the menus with a tap-dot. No second phone,
+           no overlays — just a clean product tour. Self-scaling so the
+           landing only needs to embed this at 100%.
+           ============================================================ */
+        html, body {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background: var(--app-bg);
+            overflow: hidden;
+        }
+        #stage {
+            position: absolute; inset: 0;
+            overflow: hidden;
+        }
+        /* the app renders at a fixed 390x844 and is scaled to fill the stage */
+        #appFrame {
+            position: absolute;
+            top: 0; left: 0;
+            width: 390px;
+            height: 844px;
+            border: 0;
+            transform-origin: top left;
+            background: var(--app-bg);
+            pointer-events: none;
+        }
+
+        /* ----- tap dot ----- */
+        #dot {
+            position: absolute;
+            left: 0; top: 0;
+            width: 30px; height: 30px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.92);
+            border: 1.5px solid rgba(91,97,232,0.55);
+            box-shadow: 0 6px 18px rgba(91,97,232,0.35), 0 0 0 6px rgba(91,97,232,0.12);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            opacity: 0;
+            z-index: 50;
+            transition: opacity 0.25s ease;
+        }
+        #dot.visible { opacity: 1; }
+        #dot::after {
+            content: '';
+            position: absolute; inset: -4px;
+            border-radius: 50%;
+            border: 2px solid rgba(91,97,232,0.7);
+            opacity: 0;
+        }
+        #dot.ripple::after { animation: dotRipple 0.6s ease-out; }
+        @keyframes dotRipple {
+            0%   { transform: scale(0.8); opacity: 0.9; }
+            100% { transform: scale(2.7); opacity: 0; }
+        }
+        #dot.press { transform: translate(-50%, -50%) scale(0.78); transition: transform 0.12s ease; }
+    </style>
+</head>
+<body>
+<div id="stage">
+    <iframe id="appFrame" src="app.html?demo=1" title="Pling app"></iframe>
+    <div id="dot"></div>
+</div>
+
+<script>
+/* ============================================================
+   Single-phone menu tour. Drives app.html's global functions.
+   ============================================================ */
+const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const stage = document.getElementById('stage');
+const frame = document.getElementById('appFrame');
+const dot   = document.getElementById('dot');
+
+const fd = () => frame.contentDocument;
+const fw = () => frame.contentWindow;
+const NATIVE_W = 390, NATIVE_H = 844;
+let scale = 1, offX = 0, offY = 0;
+
+// ---------- scale app to fit the stage WIDTH ----------
+// The stage (.lp-hero-device-screen) is sized at the app's exact 390:844
+// aspect, so a width fit fills it perfectly — no gap, no horizontal crop.
+function fitApp() {
+    const W = stage.clientWidth;
+    scale = W / NATIVE_W;
+    offX = 0; offY = 0;
+    frame.style.left = '0px';
+    frame.style.top = '0px';
+    frame.style.transform = 'scale(' + scale + ')';
+}
+window.addEventListener('resize', fitApp);
+
+// ---------- frame ready ----------
+function frameReady() {
+    return new Promise((resolve) => {
+        const ok = () => {
+            try { return fd() && fd().readyState === 'complete' && fw().settle; } catch (e) { return false; }
+        };
+        if (ok()) return resolve();
+        const wait = setInterval(() => { if (ok()) { clearInterval(wait); resolve(); } }, 50);
+        frame.addEventListener('load', () => { if (ok()) resolve(); }, { once: true });
+    });
+}
+
+// strip the prototype's phone chrome so its .screen fills the iframe
+function injectFrameStyles() {
+    const d = fd();
+    if (!d || d.getElementById('heroInjected')) return;
+    const s = d.createElement('style');
+    s.id = 'heroInjected';
+    s.textContent = `
+        html, body { height:100%!important; min-height:0!important; margin:0!important; padding:0!important; background:transparent!important; display:block!important; overflow:hidden!important; }
+        .phone { width:100%!important; height:100%!important; padding:0!important; background:transparent!important; border-radius:0!important; box-shadow:none!important; position:relative!important; }
+        .notch { display:none!important; }
+        .screen { border-radius:0!important; width:100%!important; height:100%!important; position:absolute!important; inset:0!important; overflow:hidden!important; }
+    `;
+    d.head.appendChild(s);
+}
+
+// ---------- tap dot ----------
+function showDot() { dot.classList.add('visible'); }
+function hideDot() { dot.classList.remove('visible'); }
+
+function centerOf(sel) {
+    const el = fd().querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: offX + (r.left + r.width / 2) * scale, y: offY + (r.top + r.height / 2) * scale, el };
+}
+
+async function moveDotTo(sel, dur = 520) {
+    const c = centerOf(sel);
+    if (!c) return;
+    dot.style.transition = `left ${dur}ms ${EASE}, top ${dur}ms ${EASE}, opacity 0.25s ease, transform 0.12s ease`;
+    dot.style.left = c.x + 'px';
+    dot.style.top  = c.y + 'px';
+    showDot();
+    await sleep(dur);
+}
+
+async function tap() {
+    dot.classList.add('press');
+    await sleep(120);
+    dot.classList.remove('press');
+    dot.classList.remove('ripple'); void dot.offsetWidth; dot.classList.add('ripple');
+    await sleep(240);
+}
+
+function call(fn, ...args) { try { fw()[fn] && fw()[fn](...args); } catch (e) {} }
+
+// ---------- slide the status knob to Available ----------
+async function slideToAvailable(dur = 1100) {
+    const d = fd();
+    const knob = d.getElementById('knob');
+    const fill = d.getElementById('fill');
+    const track = d.getElementById('track');
+    const hint = d.getElementById('hintRight');
+    if (!knob || !track) return;
+    const maxX = track.clientWidth - 56 - 10;
+    knob.style.transition = `left ${dur}ms ${EASE}`;
+    if (fill) fill.style.transition = `width ${dur}ms ${EASE}`;
+    if (hint) { hint.style.transition = `opacity ${dur*0.5}ms ease`; hint.style.opacity = '0.15'; }
+
+    dot.classList.add('press');
+    await sleep(130);
+    const kr = knob.getBoundingClientRect();
+    const startX = offX + (kr.left + kr.width/2) * scale;
+    dot.style.transition = `left ${dur}ms ${EASE}, top ${dur}ms ${EASE}`;
+    dot.style.left = (startX + maxX * scale) + 'px';
+    knob.style.left = (5 + maxX) + 'px';
+    if (fill) fill.style.width = (56 + maxX) + 'px';
+    setTimeout(() => call('settle', true), dur * 0.82);
+    await sleep(dur);
+    dot.classList.remove('press');
+}
+
+// ---------- reset to a clean Home/Busy ----------
+function resetApp() {
+    const d = fd();
+    try { fw().settle(false); } catch (e) {}
+    try { fw().closeProfile && fw().closeProfile(); } catch (e) {}
+    try { fw().closeSettings && fw().closeSettings(); } catch (e) {}
+    try { fw().closeDur && fw().closeDur(); } catch (e) {}
+    try { fw().closeStart && fw().closeStart(); } catch (e) {}
+    if (d) {
+        const knob = d.getElementById('knob'), fill = d.getElementById('fill'), hint = d.getElementById('hintRight');
+        if (knob) { knob.style.transition='none'; knob.style.left='5px'; }
+        if (fill) { fill.style.transition='none'; fill.style.width='58px'; }
+        if (hint) { hint.style.transition=''; hint.style.opacity=''; }
+        const content = d.querySelector('.content'); if (content) content.scrollTop = 0;
+        const sc = d.querySelector('.screen'); if (sc) sc.scrollTop = 0;
+    }
+    hideDot();
+    dot.classList.remove('press','ripple');
+}
+
+// ============================================================
+// TOUR — one phone, clicking through the menus. Edit freely.
+// ============================================================
+async function tour() {
+    // 1) slide to Available (the signature gesture)
+    await moveDotTo('#knob', 420);
+    await slideToAvailable(1050);
+    await sleep(750);
+
+    // 2) open a friend's profile
+    await moveDotTo('.friend[onclick*="Emily Carter"]', 520);
+    await tap();
+    hideDot();
+    call('openProfile', 'Emily Carter');
+    await sleep(950);
+
+    // 3) tap a recommended activity inside the profile
+    await sleep(150);
+    if (fd().getElementById('pfRecs')) {
+        await moveDotTo('#pfRecs .pf-rec-chip', 460);
+        await tap();
+        await sleep(700);
+    }
+    // close profile
+    hideDot();
+    call('closeProfile');
+    await sleep(650);
+
+    // 4) open the duration picker from the status card
+    await moveDotTo('.duration-pill', 520);
+    await tap();
+    hideDot();
+    call('openDur');
+    await sleep(800);
+    // pick an option
+    const durOpt = [...fd().querySelectorAll('.dur-opt')][3];
+    if (durOpt) {
+        await moveDotTo('.dur-opt:nth-child(4)', 460);
+        await tap();
+    }
+    call('pickDur', '1 hr');
+    await sleep(550);
+    call('closeDur');
+    await sleep(600);
+
+    // 5) open settings
+    await moveDotTo('.gear', 520);
+    await tap();
+    hideDot();
+    call('openSettings');
+    await sleep(950);
+    // peek the Schedule sub-view
+    await moveDotTo('.set-menurow:nth-child(2)', 480);
+    await tap();
+    call('setShowView', 'setSchedule');
+    await sleep(1100);
+    hideDot();
+    call('closeSettings');
+    await sleep(650);
+
+    // 6) start-a-hangout (only visible while Available)
+    await moveDotTo('.start-hangout', 520);
+    await tap();
+    hideDot();
+    call('openStart');
+    await sleep(1100);
+    call('closeStart');
+    await sleep(650);
+}
+
+// ============================================================
+// LOOP
+// ============================================================
+let running = false;
+async function loop() {
+    if (running) return;
+    running = true;
+    while (true) {
+        resetApp();
+        await sleep(400);
+        await tour();
+        await sleep(900);
+    }
+}
+
+// pause/resume when offscreen (driven by the landing page)
+window.addEventListener('message', (e) => {
+    const d = e && e.data;
+    if (!d || d.type !== 'pling-demo') return;
+    // hero tour is lightweight; we simply let it keep running. (hook kept for parity)
+});
+
+window.addEventListener('load', async () => {
+    fitApp();
+    await frameReady();
+    injectFrameStyles();
+    fitApp();
+    setTimeout(loop, 350);
+});
+</script>
+</body>
+</html>

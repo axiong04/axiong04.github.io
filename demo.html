@@ -350,10 +350,18 @@
             box-shadow: 0 4px 12px rgba(91,97,232,0.12);
         }
         .demo-controls button:active { transform: scale(0.96); }
+        /* when embedded in the landing page, hide debug chrome (Restart + progress) */
+        .demo-embedded .demo-controls,
+        .demo-embedded .demo-progress { display: none !important; }
     </style>
 </head>
 <body>
 <div class="demo-stage" id="stage">
+
+    <script>
+      /* hide debug chrome when this demo is embedded in an iframe (the landing page) */
+      if (window.self !== window.top) { document.documentElement.classList.add('demo-embedded'); }
+    </script>
 
     <div class="demo-progress"><div class="demo-progress-bar" id="progressBar"></div></div>
     <div class="demo-controls">
@@ -369,7 +377,7 @@
                 <div class="screen" id="alexScreen">
 
                     <!-- prototype embedded VERBATIM -->
-                    <iframe class="demo-frame" id="alexFrame" src="index.html?demo=1" title="Alex"></iframe>
+                    <iframe class="demo-frame" id="alexFrame" src="app.html?demo=1" title="Alex"></iframe>
 
                     <!-- OVERLAY: cold open -->
                     <div class="demo-screen demo-card-screen active" id="scrCold">
@@ -548,87 +556,11 @@ function injectFrameStyles() {
             overflow: hidden !important;
         }
 
-        /* ----- inline recommendation row (demo-only, injected into profile sheet) -----
-           Single wrapper of FIXED height; chips and input are absolute siblings stacked
-           on top of each other so Custom truly REPLACES the chips in-place. */
-        #demoRecsWrap {
-            position: relative;
-            height: 46px;
-            margin: 14px 0 0;
-            flex-shrink: 0;
-            opacity: 0;
-            transform: translateY(8px);
-            pointer-events: none;
-            transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.32,0.72,0,1);
-        }
-        #demoRecsWrap.show {
-            opacity: 1; transform: translateY(0);
-            pointer-events: auto;
-        }
-        #demoRecs, #demoRecsInput {
-            position: absolute;
-            inset: 0;
-            display: flex; gap: 8px;
-            transition: opacity 0.28s ease;
-        }
-        #demoRecsInput { opacity: 0; pointer-events: none; }
-        #demoRecsWrap.input-mode #demoRecs    { opacity: 0; pointer-events: none; }
-        #demoRecsWrap.input-mode #demoRecsInput { opacity: 1; pointer-events: auto; }
-        #demoRecs .demoRecChip {
-            flex: 1;
-            padding: 12px 8px;
-            background: #f0f1f6;
-            border: none; border-radius: 14px;
-            font-size: 13.5px; font-weight: 700;
-            color: #1d1f2b;
-            font-family: inherit;
-            cursor: pointer;
-            transition: transform 0.15s, background 0.2s;
-            white-space: nowrap;
-            display: flex; align-items: center; justify-content: center; gap: 4px;
-        }
-        #demoRecs .demoRecChip:active { transform: scale(0.95); }
-        #demoRecs .demoRecChip.custom { background: rgba(91,97,232,0.10); color: #5b61e8; }
-        #demoRecsInput input {
-            flex: 1; min-width: 0;
-            border: none; outline: none;
-            background: #f0f1f6;
-            border-radius: 14px;
-            padding: 12px 14px;
-            font-size: 14px;
-            color: #1d1f2b;
-            font-family: inherit;
-            caret-color: #5b61e8;
-            width: 100%;
-        }
-        #demoRecsInput input::placeholder { color: #9094a6; }
     `;
     d.head.appendChild(style);
 }
 
-// inject recs DOM into iframe profile sheet (single wrapper, chips + input absolute-stacked)
-function injectRecsDom() {
-    const d = fd();
-    const sheet = d.getElementById('profileSheet');
-    if (!sheet) return false;
-    if (d.getElementById('demoRecsWrap')) return true;
-
-    const wrap = d.createElement('div');
-    wrap.id = 'demoRecsWrap';
-    wrap.innerHTML = `
-        <div id="demoRecs">
-            <button class="demoRecChip" data-r="coffee" type="button">☕ Coffee?</button>
-            <button class="demoRecChip" data-r="walk" type="button">🚶 Walk?</button>
-            <button class="demoRecChip custom" data-r="custom" id="demoRecCustom" type="button">✏️ Custom</button>
-        </div>
-        <div id="demoRecsInput">
-            <input type="text" placeholder="What do you want to do? (e.g. study, gym, eat)" readonly />
-        </div>
-    `;
-    const pling = d.getElementById('pfPling');
-    sheet.insertBefore(wrap, pling);
-    return true;
-}
+// (recs are native to the prototype now — no injection needed)
 
 // ----- tap dot -----
 function showDot() { dot.classList.add('visible'); }
@@ -831,47 +763,24 @@ async function plingedConfirm() {
 }
 
 // ----- inline recommendation chips -----
+// The prototype (profile.js) renders the native recs row inside the profile
+// sheet on openProfile. We drive THAT — no injected row (which caused a 2nd row).
 async function showRecs() {
-    const wasMissing = !fd().getElementById('demoRecsWrap');
-    injectRecsDom();
-    const d = fd();
-    const wrap = d.getElementById('demoRecsWrap');
-    if (!wrap) return;
-    wrap.classList.remove('input-mode', 'show');
-    // restore chip visibility in case prior cycle hard-hid them
-    const chips = wrap.querySelector('#demoRecs');
-    if (chips) chips.style.display = '';
-    // first time the wrap is inserted, wait a frame so initial CSS computes
-    // before the .show transition (otherwise browser batches insert+class into
-    // one frame and skips the fade-in — that's the first-open "not showing" bug)
-    if (wasMissing) {
-        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    }
-    void wrap.offsetWidth;
-    wrap.classList.add('show');
-    await sleep(360);
+    // native recs are already rendered by openProfile; nothing to inject.
+    await sleep(200);
 }
 
-// Custom click → input REPLACES chips in the same slot. Chips fade out then
-// are hard-removed so Custom can never bleed through behind the input.
+// Custom click → prototype swaps the chip row to the text input in place.
 async function swapRecsToInput() {
-    const wrap = fd().getElementById('demoRecsWrap');
-    if (!wrap) return;
-    wrap.classList.add('input-mode');
-    await sleep(300);
-    const chips = wrap.querySelector('#demoRecs');
-    if (chips) chips.style.display = 'none';
+    try { fw().openRecCustom(); } catch (e) {}
+    await sleep(320);
 }
 
-// type into the inline custom input. Input occupies entire row — no Send button.
-// Pling Emily button at sheet bottom is the action.
+// type into the prototype's native custom input (#pfCustomInput). Full-row input.
 async function typeIntoInput(text, totalMs = 1500) {
-    const d = fd();
-    const inputDiv = d.getElementById('demoRecsInput');
-    const input = inputDiv?.querySelector('input');
-    if (!input || !inputDiv) return;
+    const input = fd().getElementById('pfCustomInput');
+    if (!input) return;
     input.removeAttribute('readonly');
-    // focus WITHOUT scrolling — otherwise the iframe scrolls the sheet off-screen
     try { input.focus({ preventScroll: true }); } catch (e) {}
     input.value = '';
     const perChar = Math.max(40, Math.floor(totalMs / text.length));
@@ -879,21 +788,9 @@ async function typeIntoInput(text, totalMs = 1500) {
         input.value = text.slice(0, i + 1);
         await sleep(perChar);
     }
-    input.setAttribute('readonly', '');
 }
 
-function hideRecs() {
-    const d = fd();
-    if (!d) return;
-    const wrap = d.getElementById('demoRecsWrap');
-    if (wrap) {
-        wrap.classList.remove('show', 'input-mode');
-        const chips = wrap.querySelector('#demoRecs');
-        if (chips) chips.style.display = '';
-        const input = wrap.querySelector('input');
-        if (input) input.value = '';
-    }
-}
+function hideRecs() { /* prototype resets recs on closeProfile — no-op */ }
 
 // ----- Emily phone helpers -----
 async function showNotifBanner() {
@@ -996,7 +893,7 @@ const SEQUENCE = [
 
     // SCENE 1 — Home busy
     { fn: async () => { await hideOverlays(); } },
-    { fn: async () => { await setCaption("You just got free."); } },
+    { fn: async () => { await setCaption("You're now available."); } },
     { fn: async () => { await moveDotTo('#hero', MOVE_DUR, true); } },
     { wait: 1100 },
 
@@ -1027,7 +924,7 @@ const SEQUENCE = [
     { fn: async () => { await showRecs(); } },
     { fn: async () => { await setCaption("Pick a vibe."); } },
     { wait: 700 },
-    { fn: async () => { await moveDotTo('#demoRecCustom', MOVE_DUR, true); } },
+    { fn: async () => { await moveDotTo('.pf-rec-chip.custom', MOVE_DUR, true); } },
     { fn: async () => { await tap(); } },
     { fn: async () => { await swapRecsToInput(); } },
     { wait: 250 },
@@ -1092,7 +989,10 @@ async function runOnce() {
     }
 }
 
+let demoRunning = false;
 async function loop() {
+    if (demoRunning) return;     // never run two loops at once
+    demoRunning = true;
     while (!cancelled) {
         resetState();
         await sleep(120);
@@ -1100,6 +1000,7 @@ async function loop() {
         await runOnce();
         await sleep(1500);
     }
+    demoRunning = false;
 }
 
 $('#restartBtn').addEventListener('click', () => {
@@ -1107,15 +1008,26 @@ $('#restartBtn').addEventListener('click', () => {
     setTimeout(() => { cancelled = false; loop(); }, 200);
 });
 
+// Pause/resume when embedded in the landing page (offscreen iframe → stop the
+// animation loop to save CPU/battery). Driven by postMessage from index.html.
+window.addEventListener('message', (e) => {
+    const d = e && e.data;
+    if (!d || d.type !== 'pling-demo') return;
+    if (d.action === 'pause') {
+        cancelled = true;            // loop exits after the current step
+    } else if (d.action === 'resume') {
+        if (cancelled || !demoRunning) { cancelled = false; loop(); }
+    }
+});
+
 // boot
 window.addEventListener('load', async () => {
     await frameReady();
     injectFrameStyles();
-    // pre-build prototype profile sheet + inject recs DOM so the FIRST openProfile
-    // transitions cleanly (browser otherwise batches insert+class-add into one frame
-    // and skips the slide-up animation on the first run)
+    // pre-build the prototype profile sheet so the FIRST openProfile transitions
+    // cleanly (browser otherwise batches insert+class-add into one frame and skips
+    // the slide-up animation on the first run)
     try { fw().buildSheet(); } catch (e) {}
-    try { injectRecsDom(); } catch (e) {}
     setTimeout(loop, 400);
 });
 </script>
