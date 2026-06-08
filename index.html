@@ -433,6 +433,8 @@
           <span class="lp-join-success-text">You're on the list — we'll text you an invite.</span>
         </div>
 
+        <p class="lp-join-error" role="alert" hidden>Hmm, that didn't go through — try again.</p>
+
         <p class="lp-join-fineprint">No spam. Just your invite.</p>
       </div>
     </div>
@@ -465,6 +467,60 @@
     </div>
   </div>
 </footer>
+
+<!-- ============================================================
+     SIGNUP BACKEND — Firebase Firestore (free Spark tier)
+     SETUP:
+       1. console.firebase.google.com → create a project (free).
+       2. Build → Firestore Database → Create database.
+       3. Project settings → General → Your apps → add a Web app → copy its config.
+       4. Paste your values over the REPLACE_ME placeholders below.
+       5. Firestore → Rules — allow create-only on the signups collection:
+            rules_version = '2';
+            service cloud.firestore {
+              match /databases/{database}/documents {
+                match /signups/{doc} {
+                  allow create: if request.resource.data.email is string
+                                && request.resource.data.email.size() < 254;
+                  allow read, update, delete: if false;
+                }
+              }
+            }
+     Until configured, the form falls back to a local success message.
+     ============================================================ -->
+<script type="module">
+  // ↓↓↓ PASTE YOUR FIREBASE CONFIG HERE ↓↓↓
+  const firebaseConfig = {
+    apiKey: "AIzaSyC1MStRrvJeAyvGIkABx49wwVZiHCq_zr4",
+    authDomain: "pling-bb7d3.firebaseapp.com",
+    projectId: "pling-bb7d3",
+    storageBucket: "pling-bb7d3.firebasestorage.app",
+    messagingSenderId: "628925671623",
+    appId: "1:628925671623:web:fd9be6b725e6d69f5176e2",
+    measurementId: "G-D61HEFRC3N"
+  };
+  // ↑↑↑ PASTE YOUR FIREBASE CONFIG HERE ↑↑↑
+
+  const configured = !JSON.stringify(firebaseConfig).includes("REPLACE_ME");
+  if (configured) {
+    try {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
+      const { getFirestore, collection, addDoc, serverTimestamp } =
+        await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
+      const db = getFirestore(initializeApp(firebaseConfig));
+      // exposed to the classic signup handler below
+      window.plingSignup = (email) => addDoc(collection(db, "signups"), {
+        email: email,
+        source: "landing",
+        createdAt: serverTimestamp(),
+        userAgent: navigator.userAgent.slice(0, 300),
+      });
+    } catch (err) {
+      console.error("Pling: Firebase init failed — falling back to local success.", err);
+    }
+  }
+</script>
+
 <script>
 /* ============================================================
    PLING — landing page shell JS
@@ -699,21 +755,38 @@
           if (emailInput) emailInput.removeAttribute('aria-invalid');
           form.classList.remove('lp-signup-error');
 
-          // No network call — backend intentionally stubbed.
-          var success = form.parentNode
-            ? form.parentNode.querySelector('.lp-signup-success')
-            : null;
+          var parent = form.parentNode;
+          var success = parent ? parent.querySelector('.lp-signup-success') : null;
+          var errEl = parent ? parent.querySelector('.lp-join-error') : null;
+          var btn = form.querySelector('button[type="submit"]');
+          var btnText = btn ? btn.textContent : '';
 
-          form.setAttribute('hidden', '');
-          form.style.display = 'none';
-
-          if (success) {
-            success.removeAttribute('hidden');
-            success.style.display = '';
-            if (typeof success.focus === 'function') {
-              success.setAttribute('tabindex', '-1');
-              success.focus();
+          function showSuccess() {
+            form.setAttribute('hidden', '');
+            form.style.display = 'none';
+            if (errEl) errEl.setAttribute('hidden', '');
+            if (success) {
+              success.removeAttribute('hidden');
+              success.style.display = '';
+              if (typeof success.focus === 'function') {
+                success.setAttribute('tabindex', '-1');
+                success.focus();
+              }
             }
+          }
+          function showError() {
+            if (btn) { btn.disabled = false; btn.textContent = btnText; }
+            if (errEl) errEl.removeAttribute('hidden');
+          }
+
+          // Save to Firebase if configured; otherwise local success fallback.
+          if (typeof window.plingSignup === 'function') {
+            if (btn) { btn.disabled = true; btn.textContent = 'Joining…'; }
+            Promise.resolve(window.plingSignup(value))
+              .then(showSuccess)
+              .catch(function (err) { console.error('Pling: signup write failed', err); showError(); });
+          } else {
+            showSuccess();
           }
         });
 
@@ -722,6 +795,9 @@
           if (e.target && e.target.matches && e.target.matches('input')) {
             e.target.removeAttribute('aria-invalid');
             form.classList.remove('lp-signup-error');
+            var parent = form.parentNode;
+            var errEl = parent ? parent.querySelector('.lp-join-error') : null;
+            if (errEl) errEl.setAttribute('hidden', '');
           }
         });
       });
