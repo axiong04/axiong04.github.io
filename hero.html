@@ -278,22 +278,32 @@ async function tour() {
 // LOOP
 // ============================================================
 let running = false;
+let paused = false;
 async function loop() {
     if (running) return;
     running = true;
-    while (true) {
+    while (!paused) {
         resetApp();
         await sleep(400);
+        if (paused) break;
         await tour();
+        if (paused) break;
         await sleep(900);
     }
+    running = false;
 }
 
-// pause/resume when offscreen (driven by the landing page)
+// pause/resume when offscreen (driven by the landing page) — stops the whole
+// tour (and its constant DOM mutation/reflow) while the hero isn't visible.
 window.addEventListener('message', (e) => {
     const d = e && e.data;
     if (!d || d.type !== 'pling-demo') return;
-    // hero tour is lightweight; we simply let it keep running. (hook kept for parity)
+    if (d.action === 'pause') {
+        paused = true;
+    } else if (d.action === 'resume') {
+        paused = false;
+        if (!running) loop();
+    }
 });
 
 window.addEventListener('load', async () => {

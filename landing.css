@@ -647,9 +647,9 @@ button { font-family: inherit; cursor: pointer; }
   align-items: center;
   gap: 11px;
   padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  /* solid translucent (no backdrop-filter) — these float OVER the animating
+     phone, so a backdrop blur would re-rasterize every frame. */
+  background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 18px;
   box-shadow: 0 18px 40px rgba(91, 97, 232, 0.22);
@@ -1337,15 +1337,10 @@ button { font-family: inherit; cursor: pointer; }
     radial-gradient(circle at 38% 34%, rgba(124, 131, 240, 0.55), transparent 62%),
     radial-gradient(circle at 70% 72%, rgba(255, 153, 196, 0.40), transparent 60%);
   filter: blur(64px);
-  opacity: 0.85;
+  opacity: 0.8;
   z-index: 0;
   pointer-events: none;
-  animation: lp-demo-bloom 9s cubic-bezier(0.32, 0.72, 0, 1) infinite alternate;
-}
-
-@keyframes lp-demo-bloom {
-  from { transform: translate(-50%, -50%) scale(0.92); }
-  to   { transform: translate(-52%, -48%) scale(1.06); }
+  /* static — animating a 560px blur(64px) surface every frame was a major CPU sink */
 }
 
 /* ---- Landscape screen frame ----
