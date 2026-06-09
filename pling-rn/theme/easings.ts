@@ -7,7 +7,6 @@ export const SHEET = Easing.bezier(0.32, 0.72, 0, 1);        // bottom sheets, n
 export const KNOB = Easing.bezier(0.34, 1.4, 0.5, 1);        // status slider knob settle (overshoot)
 export const TOGGLE = Easing.bezier(0.4, 1.3, 0.5, 1);       // toggle knob (overshoot)
 export const BUBBLE = Easing.bezier(0.22, 1, 0.36, 1);       // hero background bubble glide
-export const LINEAR = Easing.linear;
 
 /* Durations (ms) — keep distinct per spec §16 */
 export const D = {
@@ -15,12 +14,9 @@ export const D = {
   bubble: 800,
   knobSettle: 320,
   knobStroke: 300,
-  fillFollow: 50,
   rise: 500,
   riseMenu: 180,
   fadeUp: 280,
-  triRotate: 200,
-  seg: 200,
   sheetChooser: 360,
   backdropChooser: 300,
   sheetBase: 400,
@@ -32,6 +28,4 @@ export const D = {
   toggleKnob: 300,
   notifCard: 260,
   notifScrim: 250,
-  pressGear: 200,
-  pressBtn: 150,
 } as const;

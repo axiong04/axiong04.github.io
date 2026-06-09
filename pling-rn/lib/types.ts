@@ -2,16 +2,16 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Availability = 'free' | 'busy' | 'offline';
 export type Rsvp = 'going' | 'maybe' | 'cant';
-/** derived per-user state for a hangout */
-export type YouState = 'host' | 'invited' | Rsvp;
 
 export interface UserDoc {
   uid: string;
   name: string;
   phone: string;
   initials: string;
-  /** avatar gradient key (theme/tokens AVATAR_GRADIENTS); initials-only avatars */
+  /** avatar gradient key (theme/tokens AVATAR_GRADIENTS); fallback when no photo */
   avatarColor?: string;
+  /** uploaded profile photo (Firebase Storage download URL); overrides the initials avatar */
+  photoURL?: string;
   status: Availability;
   freeUntil: Timestamp | null; // when the free window ends; null = open/none
   location: string | null;
@@ -38,6 +38,7 @@ export interface Friend {
   name: string;
   initials: string;
   avatarColor?: string;
+  photoURL?: string;
   status: Availability;
   location: string | null; // null if not shared with you
   geo?: { lat: number; lng: number }; // only when they share location with you
@@ -56,6 +57,7 @@ export interface Hangout {
   members: string[]; // uids on the guest list (private — invite only)
   rsvps: Record<string, Rsvp>; // uid -> response
   code: string; // private share code
+  note?: string; // host announcement / pinned note for attendees
   createdAt: Timestamp;
 }
 
@@ -91,11 +93,4 @@ export interface Pling {
   activity?: string;
   read: boolean;
   createdAt: Timestamp;
-}
-
-/** derive your state for a hangout given your uid */
-export function youState(h: Hangout, uid: string): YouState {
-  if (h.hostId === uid) return 'host';
-  const r = h.rsvps[uid];
-  return r ?? 'invited';
 }

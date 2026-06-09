@@ -25,8 +25,8 @@ type Props = {
    covers the bottom tab bar, with animationType="none" (we drive the motion). */
 export function AnimatedSheet({ visible, onClose, children, variant = 'base', scroll = true, footer, overlay }: Props) {
   const cfg = variant === 'chooser'
-    ? { bg: '#fff', topRadius: 28, sheetDur: D.sheetChooser, scrim: 'rgba(20,18,40,0.4)', scrimDur: D.backdropChooser, padBottom: 22, padTop: 4, maxH: '90%' as const }
-    : { bg: colors.appBg, topRadius: 32, sheetDur: D.sheetBase, scrim: 'rgba(20,18,40,0.42)', scrimDur: D.scrimBase, padBottom: 30, padTop: 8, maxH: '90%' as const };
+    ? { bg: '#fff', topRadius: 28, sheetDur: D.sheetChooser, scrim: 'rgba(36, 27, 38,0.4)', scrimDur: D.backdropChooser, padBottom: 22, padTop: 4, maxH: '90%' as const }
+    : { bg: colors.appBg, topRadius: 32, sheetDur: D.sheetBase, scrim: 'rgba(36, 27, 38,0.42)', scrimDur: D.scrimBase, padBottom: 30, padTop: 8, maxH: '90%' as const };
 
   const [mounted, setMounted] = useState(visible);
   const p = useSharedValue(0);       // panel progress 0→1
@@ -82,7 +82,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const st = StyleSheet.create({
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 22, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 50, shadowOffset: { width: 0, height: -20 }, elevation: 24 },
-  handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#d3d6e6', alignSelf: 'center', marginTop: 8, marginBottom: 16 },
+  handle: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#ddd1d8', alignSelf: 'center', marginTop: 8, marginBottom: 16 },
   body: { flexGrow: 0, flexShrink: 1 },     // scrollable area shrinks so footer can pin
   footer: { flexShrink: 0 },                 // pinned at panel bottom
 });

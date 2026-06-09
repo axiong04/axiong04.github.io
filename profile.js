@@ -88,7 +88,7 @@ function buildSheet() {
         <div class="sheet-actions">
             <div class="act" onclick="alert('Message — links to iMessage later')">
                 <div class="act-btn">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#e1457e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"/></svg>
                 </div>
                 <span class="act-lbl">Message</span>
             </div>
@@ -100,7 +100,7 @@ function buildSheet() {
             </div>
             <div class="act" onclick="alert('FaceTime — links to iOS FaceTime later')">
                 <div class="act-btn">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5.5" width="14" height="13" rx="3"/><path d="M16 10l5.4-3.1a.6.6 0 0 1 .9.5v9.2a.6.6 0 0 1-.9.5L16 14z"/></svg>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#e1457e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5.5" width="14" height="13" rx="3"/><path d="M16 10l5.4-3.1a.6.6 0 0 1 .9.5v9.2a.6.6 0 0 1-.9.5L16 14z"/></svg>
                 </div>
                 <span class="act-lbl">FaceTime</span>
             </div>

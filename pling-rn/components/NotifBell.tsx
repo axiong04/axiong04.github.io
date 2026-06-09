@@ -25,8 +25,8 @@ const TOAST: Record<string, string> = { Join: '🎉 Joined' };
 
 // Normalized notification item (mock NOTIFS or live plings).
 type Item = { id: string; e: string; t: string; m: string; a: string; pling?: Pling };
-// Per-item local state: done + result (for the chip) + (for Reply) expansion mode.
-type ItemState = { done: boolean; result?: 'added' | 'declined' | 'accepted'; mode?: 'pills' | 'custom' };
+// Per-item local state: done + result (drives the chip).
+type ItemState = { done: boolean; result?: 'added' | 'declined' | 'accepted' };
 
 const first = (t: string) => t.split(' ')[0]; // first token of the bold name
 
@@ -113,13 +113,13 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   function onAccept(it: Item) {
     if (stOf(it.id).done) return;
     if (USE_FIREBASE && uid && it.pling) acceptFriendRequest(uid, it.pling).catch(() => {});
-    setItem(it.id, { done: true, result: 'added', mode: undefined });
+    setItem(it.id, { done: true, result: 'added' });
     showToast(`✅ Added ${first(it.t)}`);
   }
   function onDecline(it: Item) {
     if (stOf(it.id).done) return;
     if (USE_FIREBASE && uid && it.pling) dismissPling(it.id).catch(() => {});
-    setItem(it.id, { done: true, result: 'declined', mode: undefined });
+    setItem(it.id, { done: true, result: 'declined' });
   }
 
   /* Join → add yourself to the referenced hangout. (Reply uses inline Accept/Decline below.) */
@@ -145,16 +145,16 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   // Reply pling → Accept (green) / Decline (red), shown inline (no extra tap).
   function onReplyAccept(it: Item) {
     replyLive(it, "I'm in ✅");
-    setItem(it.id, { done: true, result: 'accepted', mode: undefined });
+    setItem(it.id, { done: true, result: 'accepted' });
     showToast(`✅ Accepted · ${first(it.t)}`);
   }
   function onReplyDecline(it: Item) {
     replyLive(it, "can't make it");
-    setItem(it.id, { done: true, result: 'declined', mode: undefined });
+    setItem(it.id, { done: true, result: 'declined' });
   }
   function fire(id: string, verb: string, detail: string) {
     if (stOf(id).done) return;
-    setItem(id, { done: true, mode: undefined });
+    setItem(id, { done: true });
     showToast(`${verb} ${detail}`);
   }
   function clearAll() {
@@ -221,18 +221,18 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
 }
 
 const st = StyleSheet.create({
-  bell: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  bell: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#e1457e', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   badge: { position: 'absolute', top: -6, right: -9, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#ff3b30', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 2, borderColor: 'rgba(255,255,255,0.92)' },
   badgeTxt: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,18,40,0.32)' },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(36, 27, 38,0.32)' },
   card: { position: 'absolute', left: 16, right: 16, backgroundColor: colors.appBg, borderRadius: 22, padding: 14, shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 50, shadowOffset: { width: 0, height: 22 }, elevation: 24 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 4, marginTop: 4, marginBottom: 11 },
   headT: { fontSize: 13, fontWeight: '800', color: colors.textGray, letterSpacing: 0.4 },
   clear: { fontSize: 12, fontWeight: '700', color: colors.accent },
-  item: { backgroundColor: '#fff', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 13, marginBottom: 9, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  item: { backgroundColor: '#fff', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 13, marginBottom: 9, shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   itemDone: { opacity: 0.7 },
   row: { flexDirection: 'row', alignItems: 'center', columnGap: 12 },
-  emoji: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  emoji: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   tx: { fontSize: 13.5, color: colors.textDark, lineHeight: 18 },
   time: { fontSize: 11.5, color: colors.textGray, marginTop: 2 },
   btn: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
@@ -241,27 +241,14 @@ const st = StyleSheet.create({
   btnTxt: { color: '#fff', fontWeight: '700', fontSize: 13 },
   // friend-request Accept / Decline pair
   reqBtns: { flexDirection: 'row', alignItems: 'center', columnGap: 7 },
-  declineBtn: { backgroundColor: '#f0f1f6', borderRadius: 11, paddingVertical: 8, paddingHorizontal: 13 },
+  declineBtn: { backgroundColor: '#f6eef1', borderRadius: 11, paddingVertical: 8, paddingHorizontal: 13 },
   declineTxt: { color: colors.textGray, fontWeight: '700', fontSize: 13 },
-  done: { backgroundColor: 'rgba(34,197,94,0.12)', borderRadius: 11, paddingVertical: 8, paddingHorizontal: 14 },
+  done: { backgroundColor: 'rgba(32, 201, 151,0.12)', borderRadius: 11, paddingVertical: 8, paddingHorizontal: 14 },
   doneTxt: { fontSize: 13, fontWeight: '700', color: colors.free },
-  doneGray: { backgroundColor: '#f0f1f6' },
+  doneGray: { backgroundColor: '#f6eef1' },
   doneTxtGray: { color: colors.textGray },
-  // inline quick-reply expansion (Accept / Decline)
-  reply: { flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 12 },
-  acceptReply: { flex: 1, backgroundColor: colors.free, borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
-  acceptReplyTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  declineReply: { flex: 1, backgroundColor: '#ff3b30', borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
-  declineReplyTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  pill: { backgroundColor: '#f0f1f6', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 13 },
-  pillTxt: { fontSize: 13, fontWeight: '600', color: colors.textDark },
-  pillCustom: { backgroundColor: 'rgba(91,97,232,0.1)' },
-  pillCustomTxt: { color: colors.accent },
-  input: { flex: 1, minWidth: 0, backgroundColor: '#f0f1f6', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 13, fontSize: 13.5, color: colors.textDark },
-  send: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
-  sendTxt: { fontSize: 13, fontWeight: '700', color: '#fff' },
   // self-contained confirmation toast for ping actions (above the notif card)
-  toast: { position: 'absolute', left: 24, right: 24, bottom: 120, backgroundColor: '#1d1f2b', paddingVertical: 13, paddingHorizontal: 18, borderRadius: 14, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 30 },
+  toast: { position: 'absolute', left: 24, right: 24, bottom: 120, backgroundColor: '#241b26', paddingVertical: 13, paddingHorizontal: 18, borderRadius: 14, shadowColor: '#000', shadowOpacity: 0.28, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 30 },
   toastTxt: { color: '#fff', fontSize: 14, fontWeight: '600', textAlign: 'center' },
   empty: { textAlign: 'center', color: colors.textGray, fontSize: 13, padding: 18 },
 });

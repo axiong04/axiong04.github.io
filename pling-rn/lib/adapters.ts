@@ -4,7 +4,7 @@
    are UI-only — defaulted here. TODO (later): persist favorites in a
    users/{uid}/favorites subcollection and a real distance from device location. */
 import type { Friend, Hangout, Group, GroupEvent, Rsvp } from '@/lib/types';
-import type { MockFriend, FriendRow, MockPlan, PlanStatus, MockGroup, MockEvent, You, Profile } from '@/data/mock';
+import type { MockFriend, FriendRow, MockPlan, PlanStatus, MockGroup, MockEvent, MockHangout, You, Profile } from '@/data/mock';
 import type { MiniUser } from '@/lib/hooks/useUsers';
 import { distanceMiles, type Geo } from '@/lib/location';
 import { heatFromSchedules, FREE_GRID } from '@/lib/schedule';
@@ -29,13 +29,14 @@ export function friendToMock(f: Friend, i: number, favSet?: Set<string>, myGeo?:
     name: f.name,
     initials: f.initials,
     avatarColor: f.avatarColor,
+    avatarUri: f.photoURL,
     status: f.status,
     loc: f.location ?? 'Location off',
     timer: timerOf(f),
     locShared: f.location != null,
     dist: myGeo && f.geo ? distanceMiles(myGeo, f.geo) : 0,
     freeMins: freeMinsOf(f),
-    rec: i + 1,              // UI-only: server has no ranking yet
+    rec: recScore(f.status, i), // "Recommended" = free first, then busy, then offline
     fav: favSet ? favSet.has(f.uid) : false,
     week: f.schedule ?? FREE_GRID(),
   };
@@ -43,21 +44,32 @@ export function friendToMock(f: Friend, i: number, favSet?: Set<string>, myGeo?:
 
 /** Firestore Friend → Friends-tab management row (FriendRow). */
 export function friendToRow(f: Friend, favSet?: Set<string>): FriendRow {
-  return { uid: f.uid, name: f.name, initials: f.initials, avatarColor: f.avatarColor, phone: '', locOn: f.location != null, fav: favSet ? favSet.has(f.uid) : false };
+  return { uid: f.uid, name: f.name, initials: f.initials, avatarColor: f.avatarColor, avatarUri: f.photoURL, phone: '', locOn: f.location != null, fav: favSet ? favSet.has(f.uid) : false };
 }
 
 /* A friend as an invite-picker row. `id` is the uid in live mode (so selections ARE uids),
-   or the initials in mock mode (decorative). Shape is a superset of the mock SEARCH_FRIENDS row. */
-export type InvitePerson = { id: string; name: string; initials: string; sub: string; free: boolean; avatarColor?: string; dist: number; freeMins: number; rec: number };
+   or the initials in mock mode (decorative). Shape is a superset of the mock SEARCH_FRIENDS row.
+   `schedule` carries the weekly grid so a picker can compute a real shared free time. */
+export type InvitePerson = { id: string; name: string; initials: string; sub: string; free: boolean; avatarColor?: string; avatarUri?: string; dist: number; freeMins: number; rec: number; schedule?: string[] };
 
-export function friendsToInvite(friends: Friend[]): InvitePerson[] {
+/** Rank for the "Recommended" sort: free first, then busy, then offline (stable within group). */
+function recScore(status: Friend['status'], i: number): number {
+  return (status === 'free' ? 0 : status === 'busy' ? 1 : 2) * 1000 + i;
+}
+
+export function friendsToInvite(friends: Friend[], myGeo?: Geo): InvitePerson[] {
   return friends.map((f, i) => {
     const mins = f.freeUntil ? Math.max(0, Math.round((f.freeUntil.toMillis() - Date.now()) / 60_000)) : null;
     const free = f.status === 'free';
     const sub = free
       ? (mins != null ? (mins >= 60 ? `free ${Math.round(mins / 60)}h` : `free ${mins}m`) : 'free')
       : f.status === 'busy' ? 'busy' : 'offline';
-    return { id: f.uid, name: f.name, initials: f.initials, sub, free, avatarColor: f.avatarColor, dist: 0, freeMins: free ? (mins ?? 9999) : 9999, rec: i + 1 };
+    return {
+      id: f.uid, name: f.name, initials: f.initials, sub, free, avatarColor: f.avatarColor, avatarUri: f.photoURL,
+      dist: myGeo && f.geo ? distanceMiles(myGeo, f.geo) : 0,
+      freeMins: free ? (mins ?? 9999) : 9999,
+      rec: recScore(f.status, i), schedule: f.schedule,
+    };
   });
 }
 
@@ -67,14 +79,14 @@ const statusLabel = (status: Friend['status'], free: string) =>
 /** Build the ProfileSheet's data from a Home circle row (live friends aren't in mock PROFILES). */
 export function profileFromMock(f: MockFriend): Profile {
   const free = f.timer ? f.timer.replace(/^free /i, 'Free ') : 'Free now';
-  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.loc, week: f.week };
+  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.loc, week: f.week, photoUri: f.avatarUri };
 }
 
 /** Build the ProfileSheet's data from a raw Firestore Friend (Friends tab). */
 export function profileFromFriend(f: Friend): Profile {
   const mins = f.freeUntil ? Math.max(0, Math.round((f.freeUntil.toMillis() - Date.now()) / 60_000)) : null;
   const free = mins != null ? `Free ${mins >= 60 ? Math.round(mins / 60) + 'h' : mins + 'm'}` : 'Free now';
-  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.location ?? 'Location off', week: f.schedule ?? FREE_GRID() };
+  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.location ?? 'Location off', week: f.schedule ?? FREE_GRID(), photoUri: f.photoURL };
 }
 
 /** Resolve a list of friend initials → their uids using the live friend list. Skips
@@ -95,7 +107,7 @@ export function hangoutToPlan(h: Hangout, users: U, myUid: string): MockPlan {
   return {
     id: h.id, emoji: h.emoji, name: h.title, when: h.when, loc: h.place,
     invited: h.members.map((m) => initialsOf(users, m)),
-    going, maybe, mine: h.hostId === myUid, day: 0,
+    going, maybe, mine: h.hostId === myUid, day: 0, note: h.note ?? '',
     people: h.members.map((m) => {
       const isMe = m === myUid;
       const r = h.rsvps[m];
@@ -105,10 +117,22 @@ export function hangoutToPlan(h: Hangout, users: U, myUid: string): MockPlan {
   };
 }
 
+/* ---- Home invites feed (Hangout → MockHangout) ---- */
+export function hangoutToHome(h: Hangout, users: U, myUid: string): MockHangout {
+  const host = users.get(h.hostId);
+  const you: You = h.hostId === myUid ? 'host' : ((h.rsvps[myUid] as You) ?? 'invited');
+  const going = h.members.filter((m) => m !== myUid && h.rsvps[m] === 'going').map((m) => initialsOf(users, m));
+  return {
+    id: h.id, emoji: h.emoji, title: h.title,
+    host: (host?.name ?? 'Friend').split(' ')[0], hostI: host?.initials ?? '??',
+    place: h.place, when: h.when, dur: '', going, you,
+  };
+}
+
 /* ---- Circles (Group → MockGroup; events resolved separately) ---- */
 export function groupToMock(g: Group, users: U, events: MockEvent[] = []): MockGroup {
   // best-times heat = aggregate of member weekly schedules (live), not the stored field
-  const heat = heatFromSchedules(g.members.map((m) => users.get(m)?.schedule), g.members.length);
+  const heat = heatFromSchedules(g.members.map((m) => users.get(m)?.schedule));
   // surface the single fullest slot as the "best time" hint
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const COLS = ['morning', 'afternoon', 'evening', 'night'];

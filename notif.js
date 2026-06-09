@@ -14,7 +14,7 @@
     const screen = document.querySelector('.screen');
     if (!slot || !screen) return;
 
-    const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b61e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+    const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e1457e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8z"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
 
     // bell button (sits at the end of the header-right row)
     const bell = document.createElement('div');

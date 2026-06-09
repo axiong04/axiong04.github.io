@@ -35,6 +35,11 @@ export async function setRsvp(hangoutId: string, uid: string, choice: Rsvp) {
   await updateDoc(doc(db, 'hangouts', hangoutId), { [`rsvps.${uid}`]: choice });
 }
 
+/** Host pins/updates the announcement note on a hangout. */
+export async function updateHangoutNote(hangoutId: string, note: string) {
+  await updateDoc(doc(db, 'hangouts', hangoutId), { note });
+}
+
 export async function addMember(hangoutId: string, uid: string) {
   await updateDoc(doc(db, 'hangouts', hangoutId), { members: arrayUnion(uid) });
 }

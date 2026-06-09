@@ -12,23 +12,23 @@ import { SHEET, EASE, D } from '@/theme/easings';
 import { PLANS as SEED, SUGGESTED_INVITE, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useHangouts, setRsvp as liveSetRsvp, deleteHangout, createHangout, joinHangoutByCode } from '@/lib/hooks/useHangouts';
+import { useHangouts, setRsvp as liveSetRsvp, deleteHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
 import { useFriends } from '@/lib/hooks/useFriends';
 import { useMyStatus } from '@/lib/hooks/useMyStatus';
 import { sendPling } from '@/lib/hooks/usePlings';
 import { useUsers } from '@/lib/hooks/useUsers';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
+import { heatFromSchedules } from '@/lib/schedule';
 import type { Rsvp } from '@/lib/types';
 
 const shortCode = () => Date.now().toString(36).slice(-4).toUpperCase();
 
-const GRAD = ['#7c83f0', '#6a6fe8'] as const;
+const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
 const PA_EMOJIS = ['🍽️', '🎬', '🏀', '📚', '🎉'];
 type SortMode = 'rec' | 'dist' | 'time';
 const SORT_LABEL: Record<SortMode, string> = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
-const AUTO_WINDOWS = ['Thu · 6:30 PM', 'Fri · 8:00 PM', 'Sat · 2:00 PM', 'Sun · 7:30 PM'];
 
 const countsOf = (p: MockPlan) => ({
   going: (p.people ?? []).filter((x) => x.st === 'going').length,
@@ -51,7 +51,7 @@ export default function Plans() {
   const friends = useFriends(USE_FIREBASE ? uid : null);
   const { me } = useMyStatus(USE_FIREBASE ? uid : null);
   // live friends as invite rows (uid-keyed); mock falls back to the demo lists
-  const inviteList: InvitePerson[] = USE_FIREBASE ? friendsToInvite(friends) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }));
+  const inviteList: InvitePerson[] = USE_FIREBASE ? friendsToInvite(friends, me?.geo) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }));
   const suggested = USE_FIREBASE
     ? inviteList.slice(0, 8).map((p) => ({ id: p.id, name: p.name, initials: p.initials, sub: p.sub, avatarColor: p.avatarColor }))
     : SUGGESTED_INVITE.map((s) => ({ id: s.initials, name: s.name, initials: s.initials, sub: s.sub, avatarColor: undefined as string | undefined }));
@@ -109,6 +109,26 @@ export default function Plans() {
     else setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
     setEvId(null); flash('Event deleted');
   };
+  // Nudge = send a Join pling to everyone who hasn't responded yet.
+  const nudgePending = (planId: string) => {
+    if (USE_FIREBASE && uid) {
+      const h = liveHangouts.find((x) => x.id === planId);
+      if (h) {
+        const myName = me?.name ?? 'Someone';
+        const pending = h.members.filter((m) => m !== uid && !h.rsvps[m]);
+        pending.forEach((m) => sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: '⚡', text: `${myName} nudged you · ${h.title}`, action: 'Join', hangoutId: h.id }).catch(() => {}));
+        flash(pending.length ? `Nudged ${pending.length} pending ⚡` : 'Everyone already replied');
+        return;
+      }
+    }
+    flash("Nudged everyone who hasn't replied ⚡");
+  };
+  // Persist the host's pinned announcement note.
+  const saveNote = (planId: string, note: string) => {
+    if (USE_FIREBASE) updateHangoutNote(planId, note).catch(() => {});
+    else setPlansLocal((ps) => ps.map((p) => (p.id === planId ? { ...p, note } : p)));
+    flash('Announcement pinned 📌');
+  };
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
@@ -160,7 +180,7 @@ export default function Plans() {
 
       <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
 
-      <CreatePlanSheet visible={paOpen} onClose={() => setPaOpen(false)} flash={flash} friends={inviteList}
+      <CreatePlanSheet visible={paOpen} onClose={() => setPaOpen(false)} flash={flash} friends={inviteList} mySchedule={me?.schedule}
         onCreate={(plan) => {
           if (USE_FIREBASE && uid) {
             const members = (plan.people ?? []).filter((p) => p.i !== 'ME').map((p) => p.i); // ids are uids in live
@@ -174,7 +194,7 @@ export default function Plans() {
           setPaOpen(false); flash('Plan created 🎉');
         }} />
 
-      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} flash={flash} topInset={insets.top} />
+      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} onNudge={nudgePending} onSaveNote={saveNote} flash={flash} topInset={insets.top} />
     </SafeAreaView>
   );
 }
@@ -218,13 +238,13 @@ function UpCard({ p, onOpen }: { p: MockPlan; onOpen: () => void }) {
   );
 }
 const badgeColor = (cls: string) => cls === 'maybe' ? '#c98a00' : cls === 'cant' ? '#d9534f' : colors.free;
-const badgeStyle = (cls: string) => cls === 'maybe' ? { backgroundColor: 'rgba(255,204,51,0.2)' } : cls === 'cant' ? { backgroundColor: 'rgba(217,83,79,0.12)' } : { backgroundColor: 'rgba(34,197,94,0.13)' };
+const badgeStyle = (cls: string) => cls === 'maybe' ? { backgroundColor: 'rgba(255,204,51,0.2)' } : cls === 'cant' ? { backgroundColor: 'rgba(217,83,79,0.12)' } : { backgroundColor: 'rgba(32, 201, 151,0.13)' };
 
 function RespondBadge() {
   const sh = useSharedValue(0);
   useEffect(() => { sh.value = withRepeat(withSequence(withTiming(1, { duration: 1200, easing: EASE }), withTiming(0, { duration: 1200, easing: EASE })), -1); }, []); // eslint-disable-line
   const s = useAnimatedStyle(() => ({ shadowRadius: 12 + sh.value * 6, shadowOpacity: 0.32 + sh.value * 0.23 }));
-  return <Animated.View style={[st.badge, { backgroundColor: colors.accent, shadowColor: '#5b61e8', shadowOffset: { width: 0, height: 4 }, elevation: 6 }, s]}><Text style={[st.badgeDot, { color: '#fff' }]}>•</Text><Text style={[st.badgeTxt, { color: '#fff' }]}>Respond</Text></Animated.View>;
+  return <Animated.View style={[st.badge, { backgroundColor: colors.accent, shadowColor: '#e1457e', shadowOffset: { width: 0, height: 4 }, elevation: 6 }, s]}><Text style={[st.badgeDot, { color: '#fff' }]}>•</Text><Text style={[st.badgeTxt, { color: '#fff' }]}>Respond</Text></Animated.View>;
 }
 
 /* ---------- Toast ---------- */
@@ -243,7 +263,7 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
 }
 
 /* ---------- Event detail modal ---------- */
-function EventModal({ plan, onClose, onRsvp, onDelete, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; flash: (m: string) => void; topInset: number }) {
+function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; flash: (m: string) => void; topInset: number }) {
   const [mounted, setMounted] = useState(!!plan);
   const [disp, setDisp] = useState<MockPlan | null>(plan);
   const [tab, setTab] = useState<'going' | 'maybe' | 'other'>('going');
@@ -254,8 +274,12 @@ function EventModal({ plan, onClose, onRsvp, onDelete, flash, topInset }: { plan
   useEffect(() => {
     if (plan) { setMounted(true); setTab('going'); setNote(plan.note ?? ''); setNudged(false); ty.value = withTiming(0, { duration: D.sheetBase, easing: SHEET }); }
     else if (mounted) { ty.value = withTiming(1, { duration: D.sheetBase, easing: SHEET }, (f) => f && runOnJS(setMounted)(false)); }
+    // Gate on the plan IDENTITY, not the object ref: in live mode `plan` is a fresh object
+    // every render, so depending on `[plan]` would re-seed note/tab/nudged (clobbering the
+    // host's in-progress note) on every background snapshot. Only re-seed when a different
+    // plan is actually opened. The `disp` mirror above still tracks live data each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan]);
+  }, [plan?.id]);
   const s = useAnimatedStyle(() => ({ transform: [{ translateY: `${ty.value * 100}%` as any }] }));
   if (!mounted || !disp) return null;
   const p = disp;
@@ -279,7 +303,7 @@ function EventModal({ plan, onClose, onRsvp, onDelete, flash, topInset }: { plan
           </Pressable>
 
           {p.mine ? (
-            <View style={[st.statuspill, { backgroundColor: 'rgba(34,197,94,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're hosting</Text></View>
+            <View style={[st.statuspill, { backgroundColor: 'rgba(32, 201, 151,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're hosting</Text></View>
           ) : (
             <>
               <Text style={st.myrsvpLabel}>YOUR RSVP</Text>
@@ -319,13 +343,13 @@ function EventModal({ plan, onClose, onRsvp, onDelete, flash, topInset }: { plan
           {p.mine && (
             <View style={st.evHost}>
               <Text style={st.evHostLabel}>HOST TOOLS</Text>
-              <Pressable style={[st.evNudge, nudged && st.evNudgeDone]} onPress={() => { setNudged(true); flash("Nudged everyone who hasn't replied ⚡"); setTimeout(() => setNudged(false), 2200); }}>
+              <Pressable style={[st.evNudge, nudged && st.evNudgeDone]} onPress={() => { setNudged(true); onNudge(p.id); setTimeout(() => setNudged(false), 2200); }}>
                 <Text style={[st.evNudgeTxt, nudged && { color: '#fff' }]}>{nudged ? '✓ Nudged pending invites' : '⚡ Nudge Pending Invites'}</Text>
               </Pressable>
               <View style={{ marginTop: 22 }}>
                 <Text style={[st.evHostLabel, { marginTop: 4 }]}>HOST ANNOUNCEMENT PINBOARD</Text>
                 <TextInput style={st.evPin} multiline textAlignVertical="top" value={note} onChangeText={setNote} placeholder="Pin a note for attendees — logistics, what to bring, where to meet…" placeholderTextColor={colors.textGray} />
-                <Pressable style={st.evPinSave} onPress={() => flash('Announcement pinned 📌')}><Text style={st.evPinSaveTxt}>Save note</Text></Pressable>
+                <Pressable style={st.evPinSave} onPress={() => onSaveNote(p.id, note)}><Text style={st.evPinSaveTxt}>Save note</Text></Pressable>
               </View>
               <Pressable style={st.evDelete} onPress={() => Alert.alert('Delete event', `Delete "${p.name}"? This can't be undone.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(p.id) }])}>
                 <Text style={st.evDeleteTxt}>Delete event</Text>
@@ -339,7 +363,7 @@ function EventModal({ plan, onClose, onRsvp, onDelete, flash, topInset }: { plan
 }
 
 /* ---------- Create-plan sheet ---------- */
-function CreatePlanSheet({ visible, onClose, onCreate, flash, friends }: { visible: boolean; onClose: () => void; onCreate: (p: MockPlan) => void; flash: (m: string) => void; friends: InvitePerson[] }) {
+function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedule }: { visible: boolean; onClose: () => void; onCreate: (p: MockPlan) => void; flash: (m: string) => void; friends: InvitePerson[]; mySchedule?: string[] }) {
   const [emoji, setEmoji] = useState('🍽️');
   const [name, setName] = useState('');
   const [where, setWhere] = useState('');
@@ -355,13 +379,21 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends }: { visib
 
   const rows = useMemo(() => [...friends].sort((a, b) => sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), [q, sort, friends]);
 
+  // Auto-choose best time = the slot where you + the selected invitees are most-free,
+  // aggregated from real weekly schedules (heatFromSchedules). Missing schedule = treated free.
   const autoTime = () => {
     setChecking(true);
     setTimeout(() => {
-      const n = added.size + pills.size;
-      const pick = AUTO_WINDOWS[n % 4];
-      setWhen(pick); setChecking(false);
-      flash('Best window for your crew · ' + pick + ' ✨');
+      const picked = friends.filter((f) => added.has(f.id));
+      const schedules = [mySchedule, ...picked.map((f) => f.schedule)];
+      const heat = heatFromSchedules(schedules);
+      let best = { d: 0, s: 0, n: -1 };
+      for (let d = 0; d < 7; d++) for (let s = 0; s < 4; s++) if (heat[d][s] > best.n) best = { d, s, n: heat[d][s] };
+      const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const SLOTS = ['morning', 'afternoon', 'evening', 'night'];
+      const label = `${DAYS[best.d]} ${SLOTS[best.s]}`;
+      setWhen(label); setChecking(false);
+      flash(picked.length ? `Best window for your crew · ${label} ✨` : `You're free ${label} ✨`);
     }, 650);
   };
 
@@ -427,7 +459,7 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends }: { visib
               return (
                 <View key={f.id} style={st.frow}>
                   <LinearGradient colors={gradForColor(f.avatarColor)} start={GS} end={GE} style={st.frowAvatar}><Text style={st.frowAvatarTxt}>{f.initials}</Text></LinearGradient>
-                  <View style={{ flex: 1 }}><Text style={st.frowN}>{f.name}</Text><Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{!USE_FIREBASE && <Text style={st.frowDist}> · {f.dist} mi</Text>}</Text></View>
+                  <View style={{ flex: 1 }}><Text style={st.frowN}>{f.name}</Text><Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{f.dist > 0 && <Text style={st.frowDist}> · {f.dist} mi</Text>}</Text></View>
                   <Pressable style={[st.frowAdd, on && st.frowAddOn]} onPress={() => { setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; }); if (!on) flash('Inviting ' + f.name); }}><Text style={[st.frowAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text></Pressable>
                 </View>
               );
@@ -457,13 +489,13 @@ const st = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 18, marginBottom: 10, marginHorizontal: 4 },
-  joinBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginTop: 6, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  joinBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginTop: 6, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   joinInput: { flex: 1, fontSize: 15, color: colors.textDark, letterSpacing: 1 },
   joinBtn: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   joinBtnTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
   empty: { textAlign: 'center', fontSize: 13.5, color: colors.textGray, padding: 22, lineHeight: 21 },
 
-  suggChip: { width: 86, backgroundColor: '#fff', borderRadius: 18, paddingTop: 13, paddingBottom: 11, paddingHorizontal: 8, alignItems: 'center', rowGap: 7, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  suggChip: { width: 86, backgroundColor: '#fff', borderRadius: 18, paddingTop: 13, paddingBottom: 11, paddingHorizontal: 8, alignItems: 'center', rowGap: 7, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   suggAv: { position: 'relative' },
   suggAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   suggAvatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
@@ -473,10 +505,10 @@ const st = StyleSheet.create({
   suggNm: { fontSize: 12, fontWeight: '600', color: colors.textDark, textAlign: 'center' },
   suggSub: { fontSize: 10, color: colors.textGray, marginTop: -3 },
 
-  upCard: { backgroundColor: '#fff', borderRadius: 22, padding: 16, marginBottom: 12, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
-  upMine: { borderWidth: 1.5, borderColor: 'rgba(34,197,94,0.35)' },
+  upCard: { backgroundColor: '#fff', borderRadius: 22, padding: 16, marginBottom: 12, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  upMine: { borderWidth: 1.5, borderColor: 'rgba(32, 201, 151,0.35)' },
   upTop: { flexDirection: 'row', alignItems: 'center', columnGap: 13 },
-  upIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  upIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   upHead: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 10 },
   upTextcol: { flex: 1, minWidth: 0 },
   upName: { fontSize: 16.5, fontWeight: '700', color: colors.textDark },
@@ -488,20 +520,20 @@ const st = StyleSheet.create({
   upBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: 8, marginTop: 13 },
   upFace: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#fff' },
   upFaceTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  upFaceMore: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#e6e8f2', alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#fff' },
+  upFaceMore: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#f1e7ec', alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#fff' },
   upFaceMoreTxt: { color: colors.textGray, fontSize: 11, fontWeight: '800' },
-  readout: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(91,97,232,0.07)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
+  readout: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(224, 90, 132,0.07)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
 
-  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2, padding: 16 },
   toast: { position: 'absolute', left: '50%', backgroundColor: colors.textDark, paddingVertical: 11, paddingHorizontal: 18, borderRadius: 14, maxWidth: '80%', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 30, shadowOffset: { width: 0, height: 10 } },
   toastTxt: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 
   evModal: { ...StyleSheet.absoluteFillObject, backgroundColor: '#fff' },
   evTop: { paddingTop: 8, paddingHorizontal: 22, paddingBottom: 4 },
-  evBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#f4f5fa', alignItems: 'center', justifyContent: 'center' },
+  evBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#f8f0f3', alignItems: 'center', justifyContent: 'center' },
   evScroll: { paddingTop: 8, paddingHorizontal: 22, paddingBottom: 30 },
-  evIconLg: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  evIconLg: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   evTitle: { fontSize: 27, fontWeight: '800', color: colors.textDark, letterSpacing: -0.6, lineHeight: 30 },
   evWhen: { fontSize: 15, fontWeight: '700', color: colors.accent, marginTop: 7 },
   evLoc: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginTop: 4 },
@@ -510,27 +542,27 @@ const st = StyleSheet.create({
   statusDot: { fontSize: 13 },
   statusTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.2 },
   myrsvpLabel: { fontSize: 11.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 14, marginBottom: 8, marginHorizontal: 2 },
-  myrsvp: { flexDirection: 'row', backgroundColor: '#f0f1f6', borderRadius: 13, padding: 3, columnGap: 3 },
+  myrsvp: { flexDirection: 'row', backgroundColor: '#f6eef1', borderRadius: 13, padding: 3, columnGap: 3 },
   myrsvpBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
   myrsvpActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
-  evTabs: { flexDirection: 'row', backgroundColor: '#e6e8f5', borderRadius: 14, padding: 3, columnGap: 3, marginTop: 22, marginBottom: 14 },
+  evTabs: { flexDirection: 'row', backgroundColor: '#f1e7ec', borderRadius: 14, padding: 3, columnGap: 3, marginTop: 22, marginBottom: 14 },
   evTab: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
-  evTabActive: { backgroundColor: '#fff', shadowColor: '#5b61e8', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  evTabActive: { backgroundColor: '#fff', shadowColor: '#e1457e', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   evTabTxt: { fontSize: 13, fontWeight: '700', color: colors.textGray },
   evTabCt: { fontWeight: '800', opacity: 0.6 },
-  evRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eef0f7', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 13, marginBottom: 9 },
-  evRowYou: { borderColor: 'rgba(91,97,232,0.35)', backgroundColor: 'rgba(91,97,232,0.04)' },
+  evRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#f6eef1', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 13, marginBottom: 9 },
+  evRowYou: { borderColor: 'rgba(224, 90, 132,0.35)', backgroundColor: 'rgba(224, 90, 132,0.04)' },
   evAvatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   evAvatarTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
   evRowN: { fontSize: 15, fontWeight: '600', color: colors.textDark },
-  evCirclePill: { alignSelf: 'flex-start', fontSize: 10.5, fontWeight: '700', color: colors.textGray, backgroundColor: '#f0f1f6', paddingVertical: 3, paddingHorizontal: 9, borderRadius: 8, marginTop: 3, overflow: 'hidden' },
+  evCirclePill: { alignSelf: 'flex-start', fontSize: 10.5, fontWeight: '700', color: colors.textGray, backgroundColor: '#f6eef1', paddingVertical: 3, paddingHorizontal: 9, borderRadius: 8, marginTop: 3, overflow: 'hidden' },
   evRowEmpty: { textAlign: 'center', fontSize: 13.5, color: colors.textGray, padding: 26 },
-  evHost: { marginTop: 26, borderTopWidth: 1, borderTopColor: '#eef0f7', paddingTop: 22 },
+  evHost: { marginTop: 26, borderTopWidth: 1, borderTopColor: '#f6eef1', paddingTop: 22 },
   evHostLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginBottom: 10 },
-  evNudge: { backgroundColor: 'rgba(91,97,232,0.1)', borderRadius: 15, padding: 14, alignItems: 'center' },
+  evNudge: { backgroundColor: 'rgba(224, 90, 132,0.1)', borderRadius: 15, padding: 14, alignItems: 'center' },
   evNudgeDone: { backgroundColor: colors.free },
   evNudgeTxt: { color: colors.accent, fontSize: 15, fontWeight: '800' },
-  evPin: { minHeight: 84, borderWidth: 1.5, borderColor: '#e7e9f3', backgroundColor: '#fbfbfe', borderRadius: 15, paddingVertical: 13, paddingHorizontal: 15, fontSize: 14.5, lineHeight: 20, color: colors.textDark },
+  evPin: { minHeight: 84, borderWidth: 1.5, borderColor: '#f1e7ec', backgroundColor: '#fefcfb', borderRadius: 15, paddingVertical: 13, paddingHorizontal: 15, fontSize: 14.5, lineHeight: 20, color: colors.textDark },
   evPinSave: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: colors.accent, borderRadius: 13, paddingVertical: 11, paddingHorizontal: 20 },
   evPinSaveTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
   evDelete: { marginTop: 22, backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'rgba(255,59,48,0.25)', borderRadius: 15, padding: 14, alignItems: 'center' },
@@ -540,43 +572,43 @@ const st = StyleSheet.create({
   paGroup: { marginBottom: 16 },
   paLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginBottom: 9, marginHorizontal: 2 },
   paActs: { flexDirection: 'row', columnGap: 8 },
-  paEmoji: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
-  paEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
+  paEmoji: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  paEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   paCustom: { borderStyle: 'dashed', borderColor: colors.offline },
-  paSugg: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginVertical: 11, paddingVertical: 13, paddingHorizontal: 15, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(91,97,232,0.28)', backgroundColor: 'rgba(124,131,240,0.14)' },
+  paSugg: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginVertical: 11, paddingVertical: 13, paddingHorizontal: 15, borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(224, 90, 132,0.28)', backgroundColor: 'rgba(255, 138, 92,0.14)' },
   paSuggT1: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5, color: colors.accent },
   paSuggT2: { fontSize: 14.5, fontWeight: '700', color: colors.textDark, marginTop: 1 },
   paDuo: { flexDirection: 'row', columnGap: 10 },
   paField: { flex: 1, minWidth: 0 },
-  paInput: { backgroundColor: '#fff', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 15, fontSize: 15, color: colors.textDark, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  paInput: { backgroundColor: '#fff', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 15, fontSize: 15, color: colors.textDark, shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   paChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  paPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e7e9f3', borderRadius: 11, paddingVertical: 7, paddingHorizontal: 11 },
-  paPillNear: { borderColor: 'rgba(34,197,94,0.45)' },
+  paPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#f1e7ec', borderRadius: 11, paddingVertical: 7, paddingHorizontal: 11 },
+  paPillNear: { borderColor: 'rgba(32, 201, 151,0.45)' },
   paPillOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   paPillTxt: { fontSize: 12.5, fontWeight: '700', color: colors.textDark },
   paAllBtn: { marginTop: 13, backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.accent, borderRadius: 14, padding: 15, alignItems: 'center' },
   paAllBtnTxt: { color: colors.accent, fontSize: 15, fontWeight: '800' },
-  paAuto: { marginTop: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 8, backgroundColor: 'rgba(91,97,232,0.07)', borderWidth: 1.5, borderColor: 'rgba(91,97,232,0.28)', borderRadius: 13, padding: 12 },
+  paAuto: { marginTop: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 8, backgroundColor: 'rgba(224, 90, 132,0.07)', borderWidth: 1.5, borderColor: 'rgba(224, 90, 132,0.28)', borderRadius: 13, padding: 12 },
   paAutoTxt: { color: colors.accent, fontSize: 14, fontWeight: '700' },
-  paCreate: { marginTop: 4, backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.32, shadowRadius: 24, shadowOffset: { width: 0, height: 10 } },
+  paCreate: { marginTop: 4, backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.32, shadowRadius: 24, shadowOffset: { width: 0, height: 10 } },
   paCreateTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
 
   sortRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 2, marginBottom: 10, zIndex: 30 },
   sortLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray },
-  sortChip: { flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(91,97,232,0.09)', paddingVertical: 6, paddingHorizontal: 11, borderRadius: 11 },
+  sortChip: { flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(224, 90, 132,0.09)', paddingVertical: 6, paddingHorizontal: 11, borderRadius: 11 },
   sortChipTxt: { fontSize: 12.5, fontWeight: '700', color: colors.accent },
   sortTri: { fontSize: 9, color: colors.accent },
-  sortMenu: { position: 'absolute', top: 36, right: 0, backgroundColor: '#fff', borderRadius: 14, padding: 6, minWidth: 158, shadowColor: '#5b61e8', shadowOpacity: 0.2, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, zIndex: 40 },
+  sortMenu: { position: 'absolute', top: 36, right: 0, backgroundColor: '#fff', borderRadius: 14, padding: 6, minWidth: 158, shadowColor: '#e1457e', shadowOpacity: 0.2, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, zIndex: 40 },
   sortOpt: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 12, borderRadius: 9 },
-  sortOptSel: { backgroundColor: 'rgba(91,97,232,0.09)' },
+  sortOptSel: { backgroundColor: 'rgba(224, 90, 132,0.09)' },
   sortOptTxt: { fontSize: 13.5, fontWeight: '600', color: colors.textDark },
-  frow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eef0f7', borderRadius: 14, padding: 9, marginBottom: 8 },
+  frow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#f6eef1', borderRadius: 14, padding: 9, marginBottom: 8 },
   frowAvatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   frowAvatarTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
   frowN: { fontSize: 14.5, fontWeight: '600', color: colors.textDark },
   frowS: { fontSize: 12, color: colors.textGray, marginTop: 1 },
   frowDist: { color: colors.textGray, fontWeight: '500' },
   frowAdd: { backgroundColor: colors.accent, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 14 },
-  frowAddOn: { backgroundColor: '#e9ecf5' },
+  frowAddOn: { backgroundColor: '#f1e7ec' },
   frowAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
 });

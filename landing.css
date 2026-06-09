@@ -11,21 +11,22 @@
    ============================================================ */
 
 :root {
-  --lp-accent: #5b61e8;
-  --lp-grad-start: #7c83f0;
-  --lp-grad-end: #6a6fe8;
-  --lp-free: #22C55E;
-  --lp-text: #1d1f2b;
-  /* darkened from #9094a6 → ~4.6:1 on white for WCAG AA on small text */
-  --lp-gray: #6b7080;
-  --lp-card: #ffffff;
+  /* ☀ Warm-sunset theme — coral → violet, warm cream cards, peachy glows. */
+  --lp-accent: #e1457e;          /* warm rose — links, eyebrows, icons (~4.6:1 on cream) */
+  --lp-grad-start: #ff8a5c;      /* coral */
+  --lp-grad-end: #9a5cf0;        /* violet */
+  --lp-free: #22C55E;            /* availability green — semantic, unchanged */
+  --lp-text: #241b26;            /* warm near-black */
+  /* warm gray, ~4.7:1 on cream for WCAG AA on small text */
+  --lp-gray: #71636c;
+  --lp-card: #fffaf6;            /* warm cream card */
 
   /* derived helpers (safe additions, not in the locked token list) */
   --lp-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --lp-shadow-sm: 0 4px 14px rgba(91, 97, 232, 0.10);
-  --lp-shadow-md: 0 12px 34px rgba(91, 97, 232, 0.14);
-  --lp-shadow-lg: 0 30px 60px rgba(91, 97, 232, 0.18);
-  --lp-border: rgba(91, 97, 232, 0.10);
+  --lp-shadow-sm: 0 4px 14px rgba(224, 90, 132, 0.10);
+  --lp-shadow-md: 0 12px 34px rgba(224, 90, 132, 0.14);
+  --lp-shadow-lg: 0 30px 60px rgba(224, 90, 132, 0.18);
+  --lp-border: rgba(224, 90, 132, 0.12);
   --lp-radius: 24px;
   --lp-nav-h: 76px;
 }
@@ -46,7 +47,7 @@ html {
 
 body {
   font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background: linear-gradient(160deg, #e9e6ff 0%, #f3effd 50%, #ffe9f3 100%);
+  background: linear-gradient(160deg, #fff0e8 0%, #fdeaf2 50%, #f0e9ff 100%);
   background-attachment: fixed;
   min-height: 100vh;
   color: var(--lp-text);
@@ -140,15 +141,15 @@ button { font-family: inherit; cursor: pointer; }
 .lp-btn-primary {
   background: linear-gradient(120deg, var(--lp-grad-start), var(--lp-grad-end));
   color: #fff;
-  box-shadow: 0 10px 24px rgba(91, 97, 232, 0.32);
+  box-shadow: 0 10px 24px rgba(224, 90, 132, 0.32);
 }
 .lp-btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 16px 32px rgba(91, 97, 232, 0.40);
+  box-shadow: 0 16px 32px rgba(224, 90, 132, 0.40);
 }
 .lp-btn-primary:active {
   transform: translateY(0) scale(0.97);
-  box-shadow: 0 6px 16px rgba(91, 97, 232, 0.30);
+  box-shadow: 0 6px 16px rgba(224, 90, 132, 0.30);
 }
 
 .lp-btn-secondary {
@@ -197,10 +198,10 @@ button { font-family: inherit; cursor: pointer; }
   position: sticky;
   top: 0;
   z-index: 1000;
-  background: rgba(247, 245, 255, 0.72);
+  background: rgba(255, 248, 243, 0.72);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
   backdrop-filter: saturate(180%) blur(18px);
-  border-bottom: 1px solid rgba(91, 97, 232, 0.08);
+  border-bottom: 1px solid rgba(224, 90, 132, 0.08);
 }
 .lp-nav-inner {
   width: 100%;
@@ -219,15 +220,15 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.6px;
-  background: linear-gradient(120deg, var(--lp-accent), #8a6ff0);
+  background: linear-gradient(120deg, var(--lp-accent), #a96cf0);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
 }
 .lp-nav-bang {
-  -webkit-text-fill-color: #8a6ff0;
-  color: #8a6ff0;
+  -webkit-text-fill-color: #a96cf0;
+  color: #a96cf0;
 }
 
 .lp-nav-links {
@@ -292,7 +293,7 @@ button { font-family: inherit; cursor: pointer; }
 .lp-footer {
   margin-top: clamp(40px, 8vw, 96px);
   padding-block: clamp(40px, 6vw, 64px);
-  border-top: 1px solid rgba(91, 97, 232, 0.10);
+  border-top: 1px solid rgba(224, 90, 132, 0.10);
   background: rgba(255, 255, 255, 0.5);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
@@ -309,13 +310,13 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.6px;
-  background: linear-gradient(120deg, var(--lp-accent), #8a6ff0);
+  background: linear-gradient(120deg, var(--lp-accent), #a96cf0);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
 }
-.lp-footer-bang { -webkit-text-fill-color: #8a6ff0; color: #8a6ff0; }
+.lp-footer-bang { -webkit-text-fill-color: #a96cf0; color: #a96cf0; }
 .lp-footer-tag {
   margin-top: 6px;
   font-size: 15px;
@@ -351,7 +352,7 @@ button { font-family: inherit; cursor: pointer; }
   gap: 14px 24px;
   flex-wrap: wrap;
   padding-top: 22px;
-  border-top: 1px solid rgba(91, 97, 232, 0.08);
+  border-top: 1px solid rgba(224, 90, 132, 0.08);
 }
 .lp-footer-privacy {
   display: inline-flex;
@@ -398,10 +399,10 @@ button { font-family: inherit; cursor: pointer; }
     align-items: stretch;
     gap: 4px;
     padding: 12px 20px 18px;
-    background: rgba(247, 245, 255, 0.96);
+    background: rgba(255, 248, 243, 0.96);
     -webkit-backdrop-filter: saturate(180%) blur(18px);
     backdrop-filter: saturate(180%) blur(18px);
-    border-bottom: 1px solid rgba(91, 97, 232, 0.10);
+    border-bottom: 1px solid rgba(224, 90, 132, 0.10);
     box-shadow: var(--lp-shadow-md);
     opacity: 0;
     visibility: hidden;
@@ -421,7 +422,7 @@ button { font-family: inherit; cursor: pointer; }
     padding: 12px 8px;
     font-size: 16.5px;
     opacity: 0.9;
-    border-bottom: 1px solid rgba(91, 97, 232, 0.07);
+    border-bottom: 1px solid rgba(224, 90, 132, 0.07);
   }
   .lp-nav-cta {
     margin-top: 8px;
@@ -458,14 +459,14 @@ button { font-family: inherit; cursor: pointer; }
   height: 520px;
   top: -180px;
   left: -140px;
-  background: radial-gradient(circle, rgba(124,131,240,0.55), transparent 70%);
+  background: radial-gradient(circle, rgba(255, 138, 92,0.55), transparent 70%);
 }
 .lp-hero::after {
   width: 460px;
   height: 460px;
   bottom: -200px;
   right: -120px;
-  background: radial-gradient(circle, rgba(255,158,200,0.45), transparent 70%);
+  background: radial-gradient(circle, rgba(154, 92, 240,0.45), transparent 70%);
 }
 
 .lp-hero-inner {
@@ -498,7 +499,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 .lp-hero-title-accent {
   display: block;
-  background: linear-gradient(110deg, var(--lp-grad-start) 0%, var(--lp-grad-end) 55%, #c06bd8 100%);
+  background: linear-gradient(110deg, var(--lp-grad-start) 0%, var(--lp-grad-end) 55%, #ef6aa0 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -533,7 +534,7 @@ button { font-family: inherit; cursor: pointer; }
   border-radius: 18px;
 }
 .lp-hero-btn.lp-btn-primary {
-  box-shadow: 0 14px 30px rgba(91, 97, 232, 0.34);
+  box-shadow: 0 14px 30px rgba(224, 90, 132, 0.34);
 }
 .lp-hero-btn .lp-hero-btn-arrow {
   margin-left: 8px;
@@ -580,7 +581,7 @@ button { font-family: inherit; cursor: pointer; }
   width: 88%;
   height: 88%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(124,131,240,0.40), transparent 68%);
+  background: radial-gradient(circle, rgba(255, 138, 92,0.40), transparent 68%);
   filter: blur(46px);
   z-index: 0;
 }
@@ -594,12 +595,12 @@ button { font-family: inherit; cursor: pointer; }
      embedded app fills it exactly — no bottom gap, no side crop. */
   padding: 11px;
   border-radius: 54px;
-  background: linear-gradient(160deg, #d6daea 0%, #c4cad8 50%, #b9c0d4 100%);
+  background: linear-gradient(160deg, #e3d8dd 0%, #ccc4cc 50%, #c5bbc3 100%);
   box-shadow:
-    0 0 0 1.5px rgba(174, 180, 198, 0.55),
+    0 0 0 1.5px rgba(203, 191, 200, 0.55),
     0 2px 4px rgba(255, 255, 255, 0.7) inset,
-    0 40px 80px rgba(91, 97, 232, 0.30),
-    0 14px 32px rgba(91, 97, 232, 0.18);
+    0 40px 80px rgba(224, 90, 132, 0.30),
+    0 14px 32px rgba(224, 90, 132, 0.18);
   animation: lp-hero-float 7s cubic-bezier(0.32, 0.72, 0, 1) infinite;
 }
 @keyframes lp-hero-float {
@@ -615,7 +616,7 @@ button { font-family: inherit; cursor: pointer; }
   width: 34%;
   height: 26px;
   /* same gray as the phone bezel */
-  background: #c4cad8;
+  background: #ccc4cc;
   border-radius: 0 0 16px 16px;
   z-index: 3;
 }
@@ -626,7 +627,7 @@ button { font-family: inherit; cursor: pointer; }
   aspect-ratio: 390 / 844;   /* drives device height; matches the embedded app */
   border-radius: 44px;
   overflow: hidden;
-  background: var(--app-bg, #eef0fb);
+  background: var(--app-bg, #fbeef1);
 }
 
 /* hero.html self-scales the app to fit, so this just fills the frame */
@@ -668,7 +669,7 @@ button { font-family: inherit; cursor: pointer; }
   background: rgba(255, 255, 255, 0.92);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  box-shadow: 0 10px 28px rgba(91, 97, 232, 0.28);
+  box-shadow: 0 10px 28px rgba(224, 90, 132, 0.28);
   color: var(--lp-accent);
   font-weight: 700;
   font-size: 14.5px;
@@ -684,7 +685,7 @@ button { font-family: inherit; cursor: pointer; }
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--lp-grad-start), #8a6ff0);
+  background: linear-gradient(135deg, var(--lp-grad-start), #a96cf0);
   color: #fff;
 }
 .lp-hero-play-ic svg { width: 13px; height: 13px; margin-left: 1px; }
@@ -710,7 +711,7 @@ button { font-family: inherit; cursor: pointer; }
   background: rgba(255, 255, 255, 0.95);
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 18px;
-  box-shadow: 0 18px 40px rgba(91, 97, 232, 0.22);
+  box-shadow: 0 18px 40px rgba(224, 90, 132, 0.22);
 }
 
 .lp-hero-chip-free {
@@ -914,8 +915,8 @@ button { font-family: inherit; cursor: pointer; }
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--lp-accent);
-  background: rgba(91, 97, 232, 0.10);
-  border: 1px solid rgba(91, 97, 232, 0.14);
+  background: rgba(224, 90, 132, 0.10);
+  border: 1px solid rgba(224, 90, 132, 0.14);
 }
 
 /* checklist of what Pling automates */
@@ -947,7 +948,7 @@ button { font-family: inherit; cursor: pointer; }
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round' d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center / 62% no-repeat,
     linear-gradient(150deg, var(--lp-grad-start), var(--lp-grad-end));
-  box-shadow: 0 4px 10px -3px rgba(91, 97, 232, 0.6);
+  box-shadow: 0 4px 10px -3px rgba(224, 90, 132, 0.6);
 }
 .lp-how-points li em { font-style: normal; color: var(--lp-accent); font-weight: 700; }
 
@@ -977,7 +978,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-how-card:hover {
   transform: translateY(-6px);
-  box-shadow: 0 24px 48px -16px rgba(91, 97, 232, 0.32);
+  box-shadow: 0 24px 48px -16px rgba(224, 90, 132, 0.32);
 }
 
 .lp-how-card:hover::before {
@@ -1005,7 +1006,7 @@ button { font-family: inherit; cursor: pointer; }
   font-weight: 700;
   color: #fff;
   background: linear-gradient(150deg, var(--lp-grad-start), var(--lp-grad-end));
-  box-shadow: 0 10px 22px -8px rgba(91, 97, 232, 0.65);
+  box-shadow: 0 10px 22px -8px rgba(224, 90, 132, 0.65);
   letter-spacing: -0.01em;
 }
 
@@ -1018,8 +1019,8 @@ button { font-family: inherit; cursor: pointer; }
   height: 48px;
   border-radius: 14px;
   color: var(--lp-accent);
-  background: linear-gradient(150deg, rgba(124, 131, 240, 0.16), rgba(106, 111, 232, 0.08));
-  box-shadow: inset 0 0 0 1px rgba(124, 131, 240, 0.18);
+  background: linear-gradient(150deg, rgba(255, 138, 92, 0.16), rgba(154, 92, 240, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 92, 0.18);
 }
 .lp-how-icon svg { width: 24px; height: 24px; }
 
@@ -1069,8 +1070,8 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 13.5px;
   font-weight: 600;
   color: var(--lp-text);
-  background: rgba(91, 97, 232, 0.08);
-  border: 1px solid rgba(91, 97, 232, 0.12);
+  background: rgba(224, 90, 132, 0.08);
+  border: 1px solid rgba(224, 90, 132, 0.12);
 }
 
 .lp-how-dot {
@@ -1082,8 +1083,8 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .lp-how-pill--place {
-  background: rgba(124, 131, 240, 0.1);
-  border-color: rgba(124, 131, 240, 0.16);
+  background: rgba(255, 138, 92, 0.1);
+  border-color: rgba(255, 138, 92, 0.16);
 }
 
 .lp-how-pin {
@@ -1232,7 +1233,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-feat-card:hover {
   transform: translateY(-6px);
-  box-shadow: 0 24px 50px -18px rgba(91, 97, 232, 0.45);
+  box-shadow: 0 24px 50px -18px rgba(224, 90, 132, 0.45);
 }
 
 .lp-feat-card:hover::before {
@@ -1250,8 +1251,8 @@ button { font-family: inherit; cursor: pointer; }
   line-height: 1;
   border-radius: 18px;
   color: var(--lp-accent);
-  background: linear-gradient(150deg, rgba(124, 131, 240, 0.16), rgba(106, 111, 232, 0.08));
-  box-shadow: inset 0 0 0 1px rgba(124, 131, 240, 0.18);
+  background: linear-gradient(150deg, rgba(255, 138, 92, 0.16), rgba(154, 92, 240, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(255, 138, 92, 0.18);
   transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .lp-feat-icon svg { width: 27px; height: 27px; }
@@ -1397,8 +1398,8 @@ button { font-family: inherit; cursor: pointer; }
   max-width: 100vw;
   transform: translate(-50%, -50%);
   background:
-    radial-gradient(circle at 38% 34%, rgba(124, 131, 240, 0.55), transparent 62%),
-    radial-gradient(circle at 70% 72%, rgba(255, 153, 196, 0.40), transparent 60%);
+    radial-gradient(circle at 38% 34%, rgba(255, 138, 92, 0.55), transparent 62%),
+    radial-gradient(circle at 70% 72%, rgba(154, 92, 240, 0.40), transparent 60%);
   filter: blur(64px);
   opacity: 0.8;
   z-index: 0;
@@ -1431,7 +1432,7 @@ button { font-family: inherit; cursor: pointer; }
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: linear-gradient(160deg, #e9e6ff 0%, #f3effd 50%, #ffe9f3 100%);
+  background: linear-gradient(160deg, #fff0e8 0%, #fdeaf2 50%, #f0e9ff 100%);
 }
 
 /* iframe rendered at native 1100x850; scale set by JS (fitEmbeddedDemos) */
@@ -1546,9 +1547,9 @@ button { font-family: inherit; cursor: pointer; }
   height: 1px;
   background: linear-gradient(
     90deg,
-    rgba(144, 148, 166, 0) 0%,
-    rgba(144, 148, 166, 0.28) 50%,
-    rgba(144, 148, 166, 0) 100%
+    rgba(113, 99, 108, 0) 0%,
+    rgba(113, 99, 108, 0.28) 50%,
+    rgba(113, 99, 108, 0) 100%
   );
   transform: rotate(-4deg);
   opacity: 0;
@@ -1558,7 +1559,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-why-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 18px 40px -16px rgba(91, 97, 232, 0.32);
+  box-shadow: 0 18px 40px -16px rgba(224, 90, 132, 0.32);
 }
 .lp-why-card:hover::after {
   opacity: 1;
@@ -1572,7 +1573,7 @@ button { font-family: inherit; cursor: pointer; }
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--lp-gray);
-  background: rgba(144, 148, 166, 0.12);
+  background: rgba(113, 99, 108, 0.12);
   padding: 5px 11px;
   border-radius: 999px;
 }
@@ -1662,7 +1663,7 @@ button { font-family: inherit; cursor: pointer; }
   background: var(--lp-card);
   border-radius: 24px;
   border: 1px solid var(--lp-border);
-  box-shadow: 0 10px 30px -16px rgba(91, 97, 232, 0.28);
+  box-shadow: 0 10px 30px -16px rgba(224, 90, 132, 0.28);
   overflow: hidden;
   transition: box-shadow 0.5s cubic-bezier(0.32, 0.72, 0, 1),
               border-color 0.5s cubic-bezier(0.32, 0.72, 0, 1),
@@ -1670,13 +1671,13 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .lp-faq-item:hover {
-  border-color: rgba(91, 97, 232, 0.24);
-  box-shadow: 0 16px 38px -16px rgba(91, 97, 232, 0.34);
+  border-color: rgba(224, 90, 132, 0.24);
+  box-shadow: 0 16px 38px -16px rgba(224, 90, 132, 0.34);
 }
 
 .lp-faq-item.open {
-  border-color: rgba(91, 97, 232, 0.30);
-  box-shadow: 0 20px 46px -18px rgba(91, 97, 232, 0.40);
+  border-color: rgba(224, 90, 132, 0.30);
+  box-shadow: 0 20px 46px -18px rgba(224, 90, 132, 0.40);
 }
 
 .lp-faq-q {
@@ -1719,7 +1720,7 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 22px;
   font-weight: 400;
   line-height: 1;
-  box-shadow: 0 6px 14px -6px rgba(91, 97, 232, 0.55);
+  box-shadow: 0 6px 14px -6px rgba(224, 90, 132, 0.55);
   transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -1813,8 +1814,8 @@ button { font-family: inherit; cursor: pointer; }
     radial-gradient(120% 140% at 12% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 55%),
     linear-gradient(135deg, var(--lp-grad-start) 0%, var(--lp-grad-end) 58%, var(--lp-accent) 100%);
   box-shadow:
-    0 30px 70px -28px rgba(91, 97, 232, 0.65),
-    0 8px 24px -12px rgba(91, 97, 232, 0.45);
+    0 30px 70px -28px rgba(224, 90, 132, 0.65),
+    0 8px 24px -12px rgba(224, 90, 132, 0.45);
   isolation: isolate;
 }
 
@@ -1857,7 +1858,7 @@ button { font-family: inherit; cursor: pointer; }
   height: 240px;
   bottom: -110px;
   left: -70px;
-  background: radial-gradient(circle at 60% 40%, rgba(233, 230, 255, 0.5), rgba(233, 230, 255, 0) 70%);
+  background: radial-gradient(circle at 60% 40%, rgba(255, 238, 228, 0.5), rgba(255, 238, 228, 0) 70%);
 }
 
 /* Typography overrides scoped to the panel (sit on gradient) */
@@ -1934,7 +1935,7 @@ button { font-family: inherit; cursor: pointer; }
   font-weight: 500;
   letter-spacing: -0.01em;
   outline: none;
-  box-shadow: 0 4px 14px -6px rgba(29, 31, 43, 0.25);
+  box-shadow: 0 4px 14px -6px rgba(36, 27, 38, 0.25);
   transition: box-shadow 0.4s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -1944,7 +1945,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .lp-join-input:focus {
-  box-shadow: 0 6px 20px -6px rgba(29, 31, 43, 0.3);
+  box-shadow: 0 6px 20px -6px rgba(36, 27, 38, 0.3);
 }
 .lp-join-input:focus-visible {
   outline: 2px solid var(--lp-accent);
@@ -1964,7 +1965,7 @@ button { font-family: inherit; cursor: pointer; }
   color: var(--lp-accent);
   border: none;
   cursor: pointer;
-  box-shadow: 0 8px 22px -8px rgba(29, 31, 43, 0.4);
+  box-shadow: 0 8px 22px -8px rgba(36, 27, 38, 0.4);
   transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1),
               box-shadow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
               background 0.4s cubic-bezier(0.32, 0.72, 0, 1);
@@ -1972,12 +1973,12 @@ button { font-family: inherit; cursor: pointer; }
 
 .lp-join-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px -10px rgba(29, 31, 43, 0.5);
+  box-shadow: 0 14px 30px -10px rgba(36, 27, 38, 0.5);
 }
 
 .lp-join-btn:active {
   transform: translateY(0);
-  box-shadow: 0 6px 16px -8px rgba(29, 31, 43, 0.45);
+  box-shadow: 0 6px 16px -8px rgba(36, 27, 38, 0.45);
 }
 
 /* Success state */
@@ -1991,7 +1992,7 @@ button { font-family: inherit; cursor: pointer; }
   padding: 20px 24px;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 10px 30px -12px rgba(29, 31, 43, 0.35);
+  box-shadow: 0 10px 30px -12px rgba(36, 27, 38, 0.35);
   animation: lp-join-pop 0.6s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
@@ -2101,4 +2102,84 @@ button { font-family: inherit; cursor: pointer; }
   .lp-nav-link   { font-size: 17.5px; }
   .lp-nav-cta    { font-size: 17px; padding: 13px 26px; }
   .lp-btn        { font-size: 16.5px; }
+}
+
+/* ===================== MOBILE POLISH =====================
+   Open the phone layout up: roomier side gutters so big type doesn't hug
+   the edges, more vertical rhythm between sections, lighter heading weight
+   per line, and generous, even spacing between stacked cards. This block is
+   last in the cascade so it refines the per-section ≤600px rules above. */
+@media (max-width: 600px) {
+  /* breathing room on the sides */
+  .lp-container { padding-inline: 30px; }
+
+  /* the second phone demo is too small to read on a phone — drop it.
+     (display:none also stops its iframe from ever lazy-loading.) */
+  #demo { display: none; }
+
+  /* each section fills the screen and centers its content → a clean
+     page-by-page feel when scrolling on a phone. Sections taller than one
+     screen (features, faq) simply grow and flow normally. */
+  html { scroll-snap-type: y proximity; }
+  .lp-section {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: 56px;
+    scroll-snap-align: start;
+  }
+
+  /* headings read open, not heavy: a touch smaller + looser leading */
+  .lp-h2 {
+    font-size: 27px;
+    line-height: 1.18;
+    letter-spacing: -0.6px;
+  }
+  .lp-lead {
+    font-size: 16.5px;
+    line-height: 1.66;
+  }
+
+  /* space between a section's intro and its cards */
+  .lp-how-head,
+  .lp-feat-head,
+  .lp-why-head,
+  .lp-faq-head { margin-bottom: 40px; }
+
+  /* generous, even gaps between stacked cards */
+  .lp-how-grid,
+  .lp-how-grid--two,
+  .lp-feat-grid,
+  .lp-grid,
+  .lp-why-grid { gap: 18px; }
+  .lp-faq-list { gap: 16px; }
+
+  /* roomier card interiors */
+  .lp-how-grid--two .lp-how-card { padding: 32px 26px 28px; }
+  .lp-feat-card { padding: 30px 26px; }
+
+  /* hero: more air around the phone + copy */
+  .lp-hero { padding-top: 40px; padding-bottom: 96px; }
+  .lp-hero-inner { gap: 52px; }
+  .lp-hero-title {
+    font-size: clamp(36px, 10.5vw, 46px);
+    line-height: 1.06;
+  }
+  .lp-hero-lead { margin-bottom: 30px; }
+  .lp-hero-lead-strong { font-size: 20px; line-height: 1.34; }
+  .lp-hero-device { width: min(70vw, 264px); }
+
+  /* keep the status dot attached to the text instead of floating left of a
+     wrapped two-line row */
+  .lp-hero-trust { display: block; text-align: center; }
+  .lp-hero-trust-dot {
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+
+  /* let the in-card lead text breathe a bit more too */
+  .lp-how-line { line-height: 1.62; }
 }

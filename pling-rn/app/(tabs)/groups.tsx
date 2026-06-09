@@ -15,11 +15,11 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { useGroups, useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
 import { useFriends } from '@/lib/hooks/useFriends';
 import { useUsers } from '@/lib/hooks/useUsers';
-import { groupToMock, eventToMock, uidsByInitials } from '@/lib/adapters';
+import { groupToMock, eventToMock, friendsToInvite, type InvitePerson } from '@/lib/adapters';
 import type { Rsvp } from '@/lib/types';
 
 const SCREEN_W = Dimensions.get('window').width;
-const GRAD = ['#7c83f0', '#6a6fe8'] as const;
+const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -40,6 +40,13 @@ export default function Circles() {
   // Live groups when USE_FIREBASE, else mock. Members resolved via useUsers; the open
   // group's events are streamed from its subcollection.
   const friends = useFriends(USE_FIREBASE ? uid : null);
+  // live friends as invite rows (uid-keyed); mock falls back to the demo directory
+  const inviteList: InvitePerson[] = useMemo(
+    () => USE_FIREBASE
+      ? friendsToInvite(friends)
+      : GROUP_DIR.map((f) => ({ id: f.i, name: f.n, initials: f.i, sub: 'offline', free: false, dist: 0, freeMins: 9999, rec: 1 })),
+    [friends],
+  );
   const liveGroups = useGroups(USE_FIREBASE ? uid : null);
   const memberUids = useMemo(() => [...new Set(liveGroups.flatMap((g) => g.members))], [liveGroups]);
   const users = useUsers(USE_FIREBASE ? memberUids : []);
@@ -106,13 +113,13 @@ export default function Circles() {
       <Workspace group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} insetsTop={insets.top} />
 
       {/* create group */}
-      <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} onCreate={(name, picked) => {
+      <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} friends={inviteList} onCreate={(name, pickedIds) => {
         if (USE_FIREBASE && uid) {
-          const members = [uid, ...uidsByInitials(friends, picked.map((p) => p.i))];
-          createGroup(name || 'New Group', '✨', members).catch(() => {});
+          createGroup(name || 'New Group', '✨', [uid, ...pickedIds]).catch(() => {});
         } else {
           const id = 'g' + (nextId++);
-          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picked.map((p) => ({ i: p.i, n: p.n, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+          const picks = inviteList.filter((p) => pickedIds.includes(p.id));
+          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picks.map((p) => ({ i: p.initials, n: p.name, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
         }
         setCgOpen(false);
       }} />
@@ -167,7 +174,7 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
             <Text style={st.hmBest}>{g.best}</Text>
             <Heatmap heat={g.heat} total={g.members.length} />
             <View style={st.hmLegend}>
-              {[['#EEF0FB', 'None'], ['rgba(91,97,232,0.42)', 'Some'], ['rgba(91,97,232,0.95)', '★ Everyone']].map(([bg, l]) => (
+              {[['#fbeef1', 'None'], ['rgba(224, 90, 132,0.42)', 'Some'], ['rgba(224, 90, 132,0.95)', '★ Everyone']].map(([bg, l]) => (
                 <View key={l} style={st.hmLeg}><View style={[st.hmSw, { backgroundColor: bg }]} /><Text style={st.hmLegTxt}>{l}</Text></View>
               ))}
             </View>
@@ -198,7 +205,7 @@ function Heatmap({ heat, total }: { heat: number[][]; total: number }) {
           <Text style={[st.hmDayCol, st.hmDay]}>{DAYS[r]}</Text>
           {row.map((v, c) => {
             const all = v >= total && total > 0;
-            const bg = v === 0 ? '#EEF0FB' : all ? 'rgba(91,97,232,0.95)' : 'rgba(91,97,232,0.42)';
+            const bg = v === 0 ? '#fbeef1' : all ? 'rgba(224, 90, 132,0.95)' : 'rgba(224, 90, 132,0.42)';
             return <View key={c} style={[st.hmCell, { backgroundColor: bg }, all && st.hmAll]}>{all && <Text style={st.hmStar}>★</Text>}</View>;
           })}
         </View>
@@ -244,12 +251,12 @@ function EventCard({ e, onRsvp }: { e: MockEvent; onRsvp: (id: string, c: 'going
 }
 
 /* ---------- Create-group sheet ---------- */
-function CreateGroupSheet({ visible, onClose, onCreate }: { visible: boolean; onClose: () => void; onCreate: (name: string, picked: { i: string; n: string }[]) => void }) {
+function CreateGroupSheet({ visible, onClose, onCreate, friends }: { visible: boolean; onClose: () => void; onCreate: (name: string, pickedIds: string[]) => void; friends: InvitePerson[] }) {
   const [name, setName] = useState('');
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   useEffect(() => { if (visible) { setName(''); setQ(''); setPicked(new Set()); } }, [visible]);
-  const list = GROUP_DIR.filter((f) => f.n.toLowerCase().includes(q.trim().toLowerCase()));
+  const list = friends.filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <AnimatedSheet visible={visible} onClose={onClose}>
       <Text style={st.sheetTitle}>Create a group</Text>
@@ -257,19 +264,20 @@ function CreateGroupSheet({ visible, onClose, onCreate }: { visible: boolean; on
       <TextInput style={st.cgInput} placeholder="e.g. The Cool Club" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
       <Text style={st.sheetLabel}>ADD FRIENDS</Text>
       <TextInput style={[st.cgInput, { marginBottom: 10 }]} placeholder="🔍  Search by name or number" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+      {list.length === 0 && <Text style={st.emptyEv}>{USE_FIREBASE ? 'No friends yet — add some on the Friends tab' : 'No friends match'}</Text>}
       {list.map((f) => {
-        const on = picked.has(f.i);
+        const on = picked.has(f.id);
         return (
-          <View key={f.i} style={st.cgFrow}>
-            <LinearGradient colors={GRAD} start={GS} end={GE} style={st.cgAvatar}><Text style={st.cgAvatarTxt}>{f.i}</Text></LinearGradient>
-            <Text style={st.cgNm}>{f.n}</Text>
-            <Pressable style={[st.cgAdd, on && st.cgAdded]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.i) ? n.delete(f.i) : n.add(f.i); return n; })}>
+          <View key={f.id} style={st.cgFrow}>
+            <LinearGradient colors={GRAD} start={GS} end={GE} style={st.cgAvatar}><Text style={st.cgAvatarTxt}>{f.initials}</Text></LinearGradient>
+            <Text style={st.cgNm}>{f.name}</Text>
+            <Pressable style={[st.cgAdd, on && st.cgAdded]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
               <Text style={[st.cgAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
             </Pressable>
           </View>
         );
       })}
-      <Pressable onPress={() => onCreate(name.trim(), GROUP_DIR.filter((f) => picked.has(f.i)))}>
+      <Pressable onPress={() => onCreate(name.trim(), [...picked])}>
         <LinearGradient colors={GRAD} start={GS} end={GE} style={st.sheetCta}><Text style={st.sheetCtaTxt}>Create group</Text></LinearGradient>
       </Pressable>
       <View style={{ height: 10 }} />
@@ -319,46 +327,46 @@ const st = StyleSheet.create({
   content: { paddingTop: 6, paddingHorizontal: 22 },
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 24, marginBottom: 12, marginHorizontal: 4 },
 
-  card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 16, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 16, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   gcTop: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 },
-  gcIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  gcIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   gcName: { fontSize: 16.5, fontWeight: '700', color: colors.textDark },
   gcMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
-  gcActive: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(52,199,89,0.12)', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 9 },
-  gcIdle: { backgroundColor: '#f0f1f6' },
+  gcActive: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(32, 201, 151,0.12)', paddingVertical: 4, paddingHorizontal: 9, borderRadius: 9 },
+  gcIdle: { backgroundColor: '#f6eef1' },
   blip: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.free },
   gcActiveTxt: { fontSize: 11, fontWeight: '700', color: colors.free },
   gcBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   face: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
   faceTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  faceMore: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#eceef6', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  faceMore: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#ece2e8', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
   faceMoreTxt: { color: colors.textGray, fontSize: 11, fontWeight: '700' },
   gcChev: { color: colors.textGray, fontSize: 20 },
 
-  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
 
   ws: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.appBg },
   wsHeader: { flexDirection: 'row', alignItems: 'center', columnGap: 12, paddingTop: 14, paddingHorizontal: 22, paddingBottom: 10 },
-  wsBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  wsBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#e1457e', shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   wsTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, letterSpacing: -0.4 },
   wsSub: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
 
-  gmRow: { flexDirection: 'row', alignItems: 'center', columnGap: 13, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 14, marginBottom: 8, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
+  gmRow: { flexDirection: 'row', alignItems: 'center', columnGap: 13, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 14, marginBottom: 8, shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
   gmName: { fontSize: 14.5, fontWeight: '600', color: colors.textDark },
   gmSub: { fontSize: 12, color: colors.textGray, marginTop: 1 },
   fdot: { width: 13, height: 13, borderRadius: 6.5 },
 
-  hmCard: { backgroundColor: '#fff', borderRadius: 18, padding: 15, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  hmCard: { backgroundColor: '#fff', borderRadius: 18, padding: 15, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   hmBest: { fontSize: 13, fontWeight: '700', color: colors.accent, marginBottom: 12 },
   hmRow: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginBottom: 5 },
   hmDayCol: { width: 32 },
   hmHead: { flex: 1, fontSize: 9, fontWeight: '700', color: colors.textGray, textAlign: 'center', letterSpacing: 0.3 },
   hmDay: { fontSize: 11, fontWeight: '700', color: colors.textDark },
   hmCell: { flex: 1, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  hmAll: { borderWidth: 2, borderColor: 'rgba(91,97,232,0.25)' },
+  hmAll: { borderWidth: 2, borderColor: 'rgba(224, 90, 132,0.25)' },
   hmStar: { color: '#fff', fontSize: 11 },
   hmLegend: { flexDirection: 'row', justifyContent: 'center', columnGap: 14, marginTop: 12 },
   hmLeg: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
@@ -368,45 +376,45 @@ const st = StyleSheet.create({
   proposeBtn: { borderRadius: 16, padding: 15, alignItems: 'center' },
   proposeTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
   emptyEv: { textAlign: 'center', color: colors.textGray, fontSize: 13, paddingVertical: 6 },
-  evCard: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+  evCard: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   evTop: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 },
-  evIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  evIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   evTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
   evMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
   evRoster: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, marginHorizontal: 2, marginBottom: 11 },
   rsvp: { flexDirection: 'row', columnGap: 8 },
-  rsvpBtn: { flex: 1, borderWidth: 1.5, borderColor: '#e3e5ee', backgroundColor: '#fff', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
+  rsvpBtn: { flex: 1, borderWidth: 1.5, borderColor: '#ece2e8', backgroundColor: '#fff', borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
   rsvpGoing: { backgroundColor: colors.accent, borderColor: colors.accent },
-  rsvpGoingSel: { borderWidth: 2.5, borderColor: 'rgba(91,97,232,0.5)' },
+  rsvpGoingSel: { borderWidth: 2.5, borderColor: 'rgba(224, 90, 132,0.5)' },
   rsvpMaybeSel: { backgroundColor: colors.busy, borderColor: colors.busy },
   rsvpCantSel: { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a' },
   rsvpTxt: { fontSize: 13.5, fontWeight: '700' },
   evNames: { marginTop: 12, rowGap: 7 },
   evnRow: { flexDirection: 'row', alignItems: 'center', columnGap: 9 },
   evnTag: { fontSize: 10.5, fontWeight: '700', paddingVertical: 3, borderRadius: 7, width: 52, textAlign: 'center' },
-  evnGo: { color: colors.free, backgroundColor: 'rgba(34,197,94,0.14)' },
+  evnGo: { color: colors.free, backgroundColor: 'rgba(32, 201, 151,0.14)' },
   evnMb: { color: '#c98a00', backgroundColor: 'rgba(255,204,51,0.2)' },
-  evnNo: { color: colors.textGray, backgroundColor: '#f0f1f6' },
+  evnNo: { color: colors.textGray, backgroundColor: '#f6eef1' },
   evnList: { fontSize: 13, color: colors.textDark, fontWeight: '500', flex: 1 },
 
   sheetTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, textAlign: 'center', letterSpacing: -0.4 },
   sheetLabel: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 18, marginBottom: 9 },
-  cgInput: { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, fontSize: 15, color: colors.textDark, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
-  cgFrow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 13, marginBottom: 8, shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  cgInput: { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 14, paddingHorizontal: 16, fontSize: 15, color: colors.textDark, shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  cgFrow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 13, marginBottom: 8, shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   cgAvatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   cgAvatarTxt: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
   cgNm: { flex: 1, fontSize: 14.5, fontWeight: '600', color: colors.textDark },
   cgAdd: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
-  cgAdded: { backgroundColor: '#e9ecf5' },
+  cgAdded: { backgroundColor: '#f1e7ec' },
   cgAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
   sheetCta: { marginTop: 22, borderRadius: 18, padding: 16, alignItems: 'center' },
   sheetCtaTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
   peEmojis: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  peEmoji: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
-  peEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
+  peEmoji: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
+  peEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   peBest: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  peSlot: { backgroundColor: 'rgba(91,97,232,0.09)', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 13 },
-  peSlotSel: { backgroundColor: 'rgba(91,97,232,0.16)', borderColor: colors.accent },
+  peSlot: { backgroundColor: 'rgba(224, 90, 132,0.09)', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 13 },
+  peSlotSel: { backgroundColor: 'rgba(224, 90, 132,0.16)', borderColor: colors.accent },
   peSlotTxt: { fontSize: 13, fontWeight: '700', color: colors.accent },
   peBestEmpty: { fontSize: 12.5, color: colors.textGray },
 });

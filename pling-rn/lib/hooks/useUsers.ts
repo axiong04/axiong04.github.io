@@ -5,7 +5,7 @@ import type { UserDoc, Availability } from '@/lib/types';
 
 /** Minimal profile resolved from a uid — for rendering group members / plan guests. */
 export type MiniUser = {
-  uid: string; name: string; initials: string; avatarColor?: string;
+  uid: string; name: string; initials: string; avatarColor?: string; photoURL?: string;
   status: Availability; statusText: string; schedule?: string[];
 };
 
@@ -31,7 +31,7 @@ export function useUsers(uids: string[]) {
       onSnapshot(query(collection(db, 'users'), where(documentId(), 'in', c)), (snap) => {
         snap.docs.forEach((d) => {
           const x = d.data() as UserDoc;
-          acc.set(d.id, { uid: d.id, name: x.name, initials: x.initials, avatarColor: x.avatarColor, status: x.status, statusText: statusText(x), schedule: x.schedule });
+          acc.set(d.id, { uid: d.id, name: x.name, initials: x.initials, avatarColor: x.avatarColor, photoURL: x.photoURL, status: x.status, statusText: statusText(x), schedule: x.schedule });
         });
         setMap(new Map(acc));
       })

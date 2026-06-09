@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -8,12 +8,12 @@ import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { colors } from '@/theme/tokens';
 import { PROFILES, type Profile } from '@/data/mock';
 
-const GRAD = ['#7c83f0', '#6a6fe8'] as const;
+const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const COLS = ['MORN', 'AFT', 'EVE', 'NIGHT'];
-const CELL: Record<string, string> = { f: colors.free, m: 'rgba(255,204,51,0.5)', b: '#e7e9f3' };
+const CELL: Record<string, string> = { f: colors.free, m: 'rgba(255,204,51,0.5)', b: '#f1e7ec' };
 const STAR_PATH = 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z';
 const BACK = Easing.bezier(0.34, 1.4, 0.5, 1); // overshoot settle
 const FAV_DEFAULT = ['Emily Carter', 'Ashley Turner'];
@@ -142,7 +142,9 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
       {data && name && (
         <>
           <View style={st.head}>
-            <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{initials(name)}</Text></LinearGradient>
+            {data.photoUri
+              ? <Image source={{ uri: data.photoUri }} style={st.avatar} />
+              : <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{initials(name)}</Text></LinearGradient>}
             <Text style={st.name}>{name}</Text>
             {/* status + location on one line */}
             <View style={st.status}>
@@ -167,11 +169,11 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
             {data.week.map((row, r) => (
               <View key={r} style={st.wkRow}>
                 <Text style={[st.wkDayCol, st.wkDay]}>{DAYS[r]}</Text>
-                {row.split('').map((ch, c) => <View key={c} style={[st.wkCell, { backgroundColor: CELL[ch] ?? '#e7e9f3' }]} />)}
+                {row.split('').map((ch, c) => <View key={c} style={[st.wkCell, { backgroundColor: CELL[ch] ?? '#f1e7ec' }]} />)}
               </View>
             ))}
             <View style={st.legend}>
-              {[['#e7e9f3', 'Busy'], ['rgba(255,204,51,0.5)', 'Maybe'], [colors.free, 'Free']].map(([bg, l]) => (
+              {[['#f1e7ec', 'Busy'], ['rgba(255,204,51,0.5)', 'Maybe'], [colors.free, 'Free']].map(([bg, l]) => (
                 <View key={l} style={st.leg}><View style={[st.sw, { backgroundColor: bg }]} /><Text style={st.legTxt}>{l}</Text></View>
               ))}
             </View>
@@ -202,17 +204,17 @@ function Act({ icon, color, onPress }: { icon: any; color: string; onPress: () =
 
 const st = StyleSheet.create({
   head: { alignItems: 'center' },
-  avatar: { width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', shadowColor: '#6a6fe8', shadowOpacity: 0.4, shadowRadius: 26, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  avatar: { width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', shadowColor: '#9a5cf0', shadowOpacity: 0.4, shadowRadius: 26, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
   avatarTxt: { color: '#fff', fontSize: 30, fontWeight: '700' },
   name: { fontSize: 23, fontWeight: '800', color: colors.textDark, marginTop: 12, letterSpacing: -0.4 },
   status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 7, marginTop: 5 },
   dot: { width: 9, height: 9, borderRadius: 4.5 },
   statusTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray },
   // favorite star — top-right corner, icon top ~ avatar top, equal top/right margins
-  fav: { position: 'absolute', top: 30, right: 22, width: 36, height: 36, borderRadius: 11, borderWidth: 1, borderColor: '#e3e5f0', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  fav: { position: 'absolute', top: 30, right: 22, width: 36, height: 36, borderRadius: 11, borderWidth: 1, borderColor: '#ece2e8', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   // compact icon-only contacts
   actions: { flexDirection: 'row', justifyContent: 'center', columnGap: 22, marginTop: 24, marginBottom: 0 },
-  actBtn: { width: 52, height: 52, borderRadius: 17, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  actBtn: { width: 52, height: 52, borderRadius: 17, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#e1457e', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   section: { fontSize: 13, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 24, marginBottom: 12, marginHorizontal: 2 },
   wkRow: { flexDirection: 'row', alignItems: 'center', columnGap: 6, marginBottom: 6 },
   wkDayCol: { width: 32 },
@@ -230,11 +232,11 @@ const st = StyleSheet.create({
   recsWrap: { height: 46, marginTop: 14 },
   recsRow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', columnGap: 8 },
   recsInputRow: { flexDirection: 'row' },
-  recChip: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, backgroundColor: '#f0f1f6', borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  recChip: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, backgroundColor: '#f6eef1', borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   recChipSel: { backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.32, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   recChipTxt: { fontSize: 13.5, fontWeight: '700', color: colors.textDark },
   recChipTxtSel: { color: '#fff' },
-  recInput: { flex: 1, backgroundColor: '#f0f1f6', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, fontSize: 14, color: colors.textDark },
+  recInput: { flex: 1, backgroundColor: '#f6eef1', borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, fontSize: 14, color: colors.textDark },
   remove: { marginTop: 18, alignItems: 'center', paddingVertical: 6 },
   removeTxt: { color: colors.mutedRed, fontSize: 14, fontWeight: '600' },
 });

@@ -16,17 +16,21 @@ function RootNav() {
   const segments = useSegments();
   const router = useRouter();
   const inAuth = segments[0] === 'auth';
-  // signed in but never finished onboarding (no name/avatar yet)
-  const needsOnboard = !!uid && meReady && !(me?.name && me?.avatarColor);
 
-  /* Auth gate (backend only). Redirect via effect — NOT by returning <Redirect> from the
-     layout, which gates EVERY route including /auth and loops replaceState. Push to /auth when
-     signed out OR signed-in-without-a-profile (so onboarding runs there). The reverse
-     (complete → tabs) is owned by /auth, which routes in after writing users/{uid}. */
+  /* Auth gate (backend only) — the single source of truth for routing. Redirect via effect,
+     NOT by returning <Redirect> (which gates every route incl. /auth and loops replaceState).
+     CRITICAL: never decide onboarding-vs-app until the user doc has loaded (`meReady`), else a
+     complete, already-signed-in user flickers onto the onboarding screen on cold start (the doc
+     hadn't arrived yet) and only fixes on reload. All three cases handled here so /auth never
+     gets stuck showing onboarding to a complete user. */
   useEffect(() => {
     if (!USE_FIREBASE || loading) return;
-    if ((!uid || needsOnboard) && !inAuth) router.replace('/auth');
-  }, [uid, loading, inAuth, needsOnboard]);
+    if (!uid) { if (!inAuth) router.replace('/auth'); return; }
+    if (!meReady) return; // wait for the doc
+    const complete = !!(me?.name && me?.avatarColor);
+    if (!complete && !inAuth) router.replace('/auth');        // needs onboarding
+    else if (complete && inAuth) router.replace('/(tabs)');   // done → into the app
+  }, [uid, loading, inAuth, meReady, me?.name, me?.avatarColor]);
 
   // Register this device for push once signed in (no-op in Expo Go / on simulators).
   useEffect(() => {

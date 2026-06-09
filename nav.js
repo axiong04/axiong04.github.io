@@ -38,23 +38,30 @@
             '#lpBackToSite{position:fixed;top:22px;left:22px;z-index:9999;' +
             'display:inline-flex;align-items:center;gap:8px;padding:11px 18px 11px 15px;' +
             'background:rgba(255,255,255,0.82);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);' +
-            'border:1px solid rgba(91,97,232,0.15);border-radius:999px;color:#5b61e8;font-weight:700;font-size:14px;' +
+            'border:1px solid rgba(224, 90, 132,0.15);border-radius:999px;color:#e1457e;font-weight:700;font-size:14px;' +
             "font-family:'SF Pro Display',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;text-decoration:none;" +
-            'box-shadow:0 8px 24px rgba(91,97,232,0.18);transition:transform 0.18s ease,box-shadow 0.2s ease;}' +
-            '#lpBackToSite:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(91,97,232,0.24);}' +
-            '#lpBackToSite:active{transform:translateY(0) scale(0.97);}';
+            'box-shadow:0 8px 24px rgba(224, 90, 132,0.18);transition:transform 0.18s ease,box-shadow 0.2s ease;}' +
+            '#lpBackToSite:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(224, 90, 132,0.24);}' +
+            '#lpBackToSite:active{transform:translateY(0) scale(0.97);}' +
+            /* mobile: just the arrow, circular, no label — cleaner on a phone */
+            '@media (max-width:768px){#lpBackToSite{gap:0;padding:0;width:44px;height:44px;justify-content:center;}' +
+            '#lpBackToSite .lp-bts-label{display:none;}}';
         document.head.appendChild(s);
 
         var a = document.createElement('a');
         a.id = 'lpBackToSite';
         a.href = 'index.html';
+        a.setAttribute('aria-label', 'Back to site');
         a.innerHTML =
             '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
             'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
-            '<path d="M19 12H5M12 19l-7-7 7-7"/></svg> Back to site';
+            '<path d="M19 12H5M12 19l-7-7 7-7"/></svg><span class="lp-bts-label"> Back to site</span>';
         a.addEventListener('click', function () {
             try { sessionStorage.removeItem('pling_from_landing'); } catch (e) {}
         });
+
+        // flag so the page header can clear the fixed back button on mobile
+        document.documentElement.classList.add('lp-bts-on');
 
         function mount() { if (document.body) document.body.appendChild(a); }
         if (document.body) mount();

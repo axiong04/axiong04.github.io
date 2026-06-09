@@ -15,7 +15,7 @@ import { useMyStatus } from '@/lib/hooks/useMyStatus';
 import { usePlings, sendPling, acceptFriendRequest, dismissPling } from '@/lib/hooks/usePlings';
 import { friendToRow, profileFromFriend } from '@/lib/adapters';
 
-const GRAD = ['#7c83f0', '#6a6fe8'] as const;
+const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };
 
@@ -100,7 +100,7 @@ export default function Friends() {
               <Text style={st.fLoc}>wants to be friends</Text>
             </View>
             <View style={st.inviteBtns}>
-              <Pressable style={[st.pillBtn, { backgroundColor: '#f0f1f6' }]} onPress={() => r.pling && dismissPling(r.pling.id).catch(() => {})}><Text style={[st.pillTxt, { color: colors.textGray }]}>✕</Text></Pressable>
+              <Pressable style={[st.pillBtn, { backgroundColor: '#f6eef1' }]} onPress={() => r.pling && dismissPling(r.pling.id).catch(() => {})}><Text style={[st.pillTxt, { color: colors.textGray }]}>✕</Text></Pressable>
               <Pressable style={[st.pillBtn, { backgroundColor: colors.accent }]} onPress={() => { if (r.pling && uid) acceptFriendRequest(uid, r.pling).catch(() => {}); }}><Text style={[st.pillTxt, { color: '#fff' }]}>Add</Text></Pressable>
             </View>
           </Rise>
@@ -176,7 +176,7 @@ const st = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
 
-  addBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginBottom: 6, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  addBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginBottom: 6, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   addInput: { flex: 1, fontSize: 15, color: colors.textDark },
   addBtn: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   addBtnTxt: { color: '#fff', fontSize: 24, lineHeight: 26 },
@@ -189,9 +189,9 @@ const st = StyleSheet.create({
   pillBtn: { borderRadius: 11, paddingVertical: 8, paddingHorizontal: 14 },
   pillTxt: { fontSize: 13, fontWeight: '600' },
 
-  search: { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 13, paddingHorizontal: 16, fontSize: 15, color: colors.textDark, marginBottom: 4, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  search: { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 13, paddingHorizontal: 16, fontSize: 15, color: colors.textDark, marginBottom: 4, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
 
-  friend: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: '#fff', borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 12, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  friend: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: '#fff', borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 12, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   friendMain: { flex: 1, flexDirection: 'row', alignItems: 'center', columnGap: 14 },
   avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },

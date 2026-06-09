@@ -7,7 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { FirebaseRecaptchaVerifierModal } from 'expo-firebase-recaptcha';
 import {
   signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  RecaptchaVerifier, type ConfirmationResult, type User,
+  RecaptchaVerifier, onAuthStateChanged, type ConfirmationResult, type User,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { router } from 'expo-router';
@@ -76,10 +76,14 @@ export default function Auth() {
     setStep('profile');
   };
 
-  // Already signed in when this screen mounts (e.g. app reopened mid-onboarding, or routed
-  // here by the layout for an incomplete profile) → resolve onboarding vs tabs immediately.
+  // Already signed in when this screen mounts (or the session restores asynchronously on cold
+  // start) → resolve onboarding vs tabs. Using onAuthStateChanged (not a one-time currentUser
+  // read) so a session that restores AFTER mount still routes a complete user straight to the
+  // app instead of leaving them on the onboarding step until a manual reload.
   useEffect(() => {
-    if (USE_FIREBASE && auth?.currentUser) afterSignIn(auth.currentUser);
+    if (!USE_FIREBASE || !auth) return;
+    if (auth.currentUser) { afterSignIn(auth.currentUser); return; }
+    return onAuthStateChanged(auth, (u) => { if (u) afterSignIn(u); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -243,7 +247,7 @@ const st = StyleSheet.create({
   body: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 28, gap: 12 },
   brand: { fontSize: 40, fontWeight: '800', color: colors.accent, textAlign: 'center' },
   sub: { fontSize: 15, color: colors.textGray, textAlign: 'center', marginBottom: 12 },
-  seg: { flexDirection: 'row', backgroundColor: '#e6e8f5', borderRadius: 13, padding: 3, gap: 3, alignSelf: 'center', marginBottom: 4 },
+  seg: { flexDirection: 'row', backgroundColor: '#f1e7ec', borderRadius: 13, padding: 3, gap: 3, alignSelf: 'center', marginBottom: 4 },
   segBtn: { paddingVertical: 7, paddingHorizontal: 26, borderRadius: 10 },
   segBtnOn: { backgroundColor: '#fff' },
   segTxt: { fontSize: 13.5, fontWeight: '700', color: colors.textGray },

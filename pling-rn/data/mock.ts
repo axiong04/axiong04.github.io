@@ -5,6 +5,7 @@ import type { Availability } from '@/lib/types';
 export type MockFriend = {
   id: string; name: string; initials: string; status: Availability;
   avatarColor?: string; // gradient key (theme/tokens AVATAR_GRADIENTS)
+  avatarUri?: string;   // uploaded photo URL (overrides the initials avatar)
   loc: string; timer: string; locShared: boolean;
   dist: number;     // miles to you (arbitrary)
   freeMins: number; // remaining free minutes; 9999 if not free (sort key)
@@ -48,13 +49,6 @@ export const SUGGESTED_INVITE: { initials: string; name: string; sub: string }[]
   { initials: 'EW', name: 'Ethan W.', sub: 'new here' },
   { initials: 'OP', name: 'Olivia P.', sub: '3 wks' },
   { initials: 'DF', name: 'Daniel F.', sub: '1 wk' },
-];
-
-export const RECENT = [
-  { emoji: '🟢', text: 'Michael Brooks is free now', time: '1 hr ago' },
-  { emoji: '☕', text: 'Ashley wants to grab coffee', time: '8 min ago' },
-  { emoji: '🏀', text: 'Jacob started a pickup game at RPAC', time: '15 min ago' },
-  { emoji: '👤', text: 'Tyler Hughes joined Pling from your contacts', time: 'Yesterday' },
 ];
 
 export type You = 'invited' | 'going' | 'maybe' | 'cant' | 'host';
@@ -190,7 +184,7 @@ export const INVITE_PILLS = [
 ];
 
 /* ---- Friends screen: rows + profile records (profile.js parity) ---- */
-export type FriendRow = { name: string; initials: string; phone: string; locOn: boolean; fav?: boolean; avatarColor?: string; uid?: string };
+export type FriendRow = { name: string; initials: string; phone: string; locOn: boolean; fav?: boolean; avatarColor?: string; avatarUri?: string; uid?: string };
 export const FRIEND_ROWS: FriendRow[] = [
   { name: 'Emily Carter', initials: 'EC', phone: '+1 614 555 0182', locOn: true, fav: true, avatarColor: 'indigo' },
   { name: 'Jacob Miller', initials: 'JM', phone: '+1 614 555 0147', locOn: false, avatarColor: 'blue' },
@@ -206,7 +200,7 @@ export const FRIEND_ROWS: FriendRow[] = [
   { name: 'Kevin Zhang', initials: 'KZ', phone: '+1 614 555 0255', locOn: false, avatarColor: 'slate' },
 ];
 
-export type Profile = { status: Availability; statusText: string; loc: string; week: string[] };
+export type Profile = { status: Availability; statusText: string; loc: string; week: string[]; photoUri?: string };
 export const PROFILES: Record<string, Profile> = {
   'Emily Carter': { status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library', week: ['bbff', 'bmff', 'fbbm', 'bbff', 'fffm', 'mffb', 'bffb'] },
   'Jacob Miller': { status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym', week: ['ffbb', 'fmbf', 'bbff', 'ffmb', 'fbff', 'ffff', 'bbmf'] },

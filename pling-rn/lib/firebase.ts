@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { initializeFirestore, getFirestore, type Firestore } from 'firebase/firestore';
 import { getFunctions, type Functions } from 'firebase/functions';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 // @ts-ignore - getReactNativePersistence is exported at runtime by firebase/auth
 import { initializeAuth, getAuth, getReactNativePersistence, type Auth } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -29,6 +30,7 @@ export const firebaseConfig = {
 let _auth: Auth | null = null;
 let _db: Firestore | null = null;
 let _functions: Functions | null = null;
+let _storage: FirebaseStorage | null = null;
 
 if (USE_FIREBASE) {
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -42,8 +44,21 @@ if (USE_FIREBASE) {
       _auth = getAuth(app); // already initialized (fast refresh)
     }
   }
-  _db = getFirestore(app);
+  /* RN / Expo Go: the default WebChannel (WebSocket) transport often stalls — onSnapshot
+     listeners don't deliver updates until an app reload forces a reconnect (plings, status,
+     etc. appear late). Forcing long-polling makes realtime listeners fire reliably on device.
+     initializeFirestore must run exactly once; fall back to getFirestore on fast refresh. */
+  if (Platform.OS === 'web') {
+    _db = getFirestore(app);
+  } else {
+    try {
+      _db = initializeFirestore(app, { experimentalForceLongPolling: true });
+    } catch {
+      _db = getFirestore(app); // already initialized (fast refresh)
+    }
+  }
   _functions = getFunctions(app);
+  _storage = getStorage(app);
 }
 
 /* Exported as non-null for the hooks' call sites — those code paths only run when
@@ -51,3 +66,4 @@ if (USE_FIREBASE) {
 export const auth = _auth as Auth;
 export const db = _db as Firestore;
 export const functions = _functions as Functions;
+export const storage = _storage as FirebaseStorage;

@@ -29,11 +29,14 @@ import { useMyStatus } from '@/lib/hooks/useMyStatus';
 import { useFriends, useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
 import { useRoutines, createRoutine, updateRoutine, deleteRoutineDoc } from '@/lib/hooks/useRoutines';
 import { sendPling } from '@/lib/hooks/usePlings';
-import { createHangout } from '@/lib/hooks/useHangouts';
-import { friendToMock, friendsToInvite, profileFromMock, type InvitePerson } from '@/lib/adapters';
+import { createHangout, useHangouts, setRsvp as liveSetRsvp } from '@/lib/hooks/useHangouts';
+import { useUsers } from '@/lib/hooks/useUsers';
+import { friendToMock, friendsToInvite, profileFromMock, hangoutToHome, type InvitePerson } from '@/lib/adapters';
 import { getDeviceLocation } from '@/lib/location';
+import { uploadAvatar } from '@/lib/photo';
 import { routinesToGrid, isBusyNow } from '@/lib/schedule';
 import { seedDemo, unseedDemo } from '@/lib/seed';
+import type { Rsvp } from '@/lib/types';
 
 const AP = Animated.createAnimatedComponent(Pressable);
 const DURS: { label: string; secs: number | null }[] = [
@@ -139,7 +142,7 @@ export default function Home() {
   useEffect(() => {
     if (!isLive) return;
     const grid = routinesToGrid(liveRoutines);
-    if (JSON.stringify(grid) !== JSON.stringify(me?.schedule ?? [])) setUserField({ schedule: grid }).catch(() => {});
+    if (JSON.stringify(grid) !== JSON.stringify(me?.schedule ?? [])) setUserField({ schedule: grid }).catch((e: any) => flash("Couldn't save schedule — " + (e?.message ?? '')));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, liveRoutines, me?.schedule]);
 
@@ -174,7 +177,7 @@ export default function Home() {
   const heroP = useSharedValue(available ? 1 : 0);
   useEffect(() => { heroP.value = withTiming(available ? 1 : 0, { duration: D.heroCrossfade, easing: EASE }); }, [available]); // eslint-disable-line
   const greenStyle = useAnimatedStyle(() => ({ opacity: heroP.value }));
-  const heroShadow = useAnimatedStyle(() => ({ shadowColor: interpolateColor(heroP.value, [0, 1], ['rgba(106,111,232,0.4)', 'rgba(52,199,89,0.4)']) }));
+  const heroShadow = useAnimatedStyle(() => ({ shadowColor: interpolateColor(heroP.value, [0, 1], ['rgba(74, 74, 232, 0.4)', 'rgba(224, 90, 132, 0.4)']) }));
 
   const flash = (m: string) => { setToast(m); };
 
@@ -206,9 +209,11 @@ export default function Home() {
   const quickFriends = sortedFriends.slice(0, 4);
   // Live friends as invite rows (uid-keyed) when USE_FIREBASE, else the mock list (initials-keyed).
   const inviteList: InvitePerson[] = useMemo(
-    () => (USE_FIREBASE ? friendsToInvite(liveFriends) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }))),
-    [liveFriends],
+    () => (USE_FIREBASE ? friendsToInvite(liveFriends, me?.geo) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }))),
+    [liveFriends, me?.geo],
   );
+  // routine.friends stores uids (live) / initials (mock); resolve to initials for the joiner chips.
+  const initialsById = useMemo(() => new Map(inviteList.map((p) => [p.id, p.initials])), [inviteList]);
   const sortedSearch = useMemo(() => {
     const q = query.trim().toLowerCase();
     return [...inviteList]
@@ -216,12 +221,19 @@ export default function Home() {
       .filter((f) => f.name.toLowerCase().includes(q));
   }, [query, chSort, inviteList]);
 
+  // Live hangouts → Home invites/now feed (uid-resolved); mock state otherwise.
+  const liveHangouts = useHangouts(USE_FIREBASE ? uid : null);
+  const hMemberUids = useMemo(() => [...new Set(liveHangouts.flatMap((h) => h.members))], [liveHangouts]);
+  const hUsers = useUsers(USE_FIREBASE ? hMemberUids : []);
+  const homeHangouts = USE_FIREBASE && uid ? liveHangouts.map((h) => hangoutToHome(h, hUsers, uid)) : hangouts;
+
   const freeFriends = friendsData.filter((f) => f.status === 'free');
-  const invites = hangouts.filter((h) => h.you === 'invited');
-  const live = hangouts.filter((h) => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
+  const invites = homeHangouts.filter((h) => h.you === 'invited');
+  const live = homeHangouts.filter((h) => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
 
   const setRsvp = (id: string, choice: You) => {
-    setHangouts((hs) => hs.map((h) => (h.id === id ? { ...h, you: choice } : h)));
+    if (USE_FIREBASE && uid) liveSetRsvp(id, uid, choice as Rsvp).catch(() => {});
+    else setHangouts((hs) => hs.map((h) => (h.id === id ? { ...h, you: choice } : h)));
     flash('Replied · ' + (choice === 'going' ? "you're in 🎉" : choice));
   };
   function pickDur(d: { label: string; secs: number | null }) {
@@ -249,17 +261,23 @@ export default function Home() {
   function openNewRoutine() { setSetOpen(false); setTimeout(() => { setRtMode('add'); setRtInitial(null); setRtOpen(true); }, D.sheetBase + 60); }
   function openEditRoutine(r: MockRoutine) { setSetOpen(false); setTimeout(() => { setRtMode('edit'); setRtInitial(r); setRtOpen(true); }, D.sheetBase + 60); }
   function closeRoutine() { setRtOpen(false); setTimeout(() => { setSetView('schedule'); setSetOpen(true); }, D.sheetBase + 60); }
-  function saveRoutine(r: MockRoutine) {
+  async function saveRoutine(r: MockRoutine) {
     if (isLive) {
       const { id, ...rest } = r;
-      if (liveRoutines.some((x) => x.id === id)) updateRoutine(uid!, id, rest).catch(() => {});
-      else createRoutine(uid!, rest).catch(() => {});
+      try {
+        if (liveRoutines.some((x) => x.id === id)) await updateRoutine(uid!, id, rest);
+        else await createRoutine(uid!, rest);
+      } catch (e: any) { flash("Couldn't save routine — " + (e?.message ?? 'try again')); return; }
     } else {
       setRoutines((rs) => rs.some((x) => x.id === r.id) ? rs.map((x) => (x.id === r.id ? r : x)) : [...rs, r]);
     }
     flash(rtMode === 'edit' ? 'Routine updated' : 'Routine added 🎉');
   }
-  function deleteRoutine(id: string) { if (isLive) deleteRoutineDoc(uid!, id).catch(() => {}); else setRoutines((rs) => rs.filter((x) => x.id !== id)); flash('Routine deleted'); }
+  async function deleteRoutine(id: string) {
+    if (isLive) { try { await deleteRoutineDoc(uid!, id); } catch (e: any) { flash("Couldn't delete — " + (e?.message ?? '')); return; } }
+    else setRoutines((rs) => rs.filter((x) => x.id !== id));
+    flash('Routine deleted');
+  }
   // Start-a-hangout → live create with resolved invitees + a Join pling to each.
   function createHangoutNow() {
     if (isLive) {
@@ -278,7 +296,16 @@ export default function Home() {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) { flash('Photo access denied'); return; }
       const res = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.8 });
-      if (!res.canceled && res.assets?.[0]) { setPhoto(res.assets[0].uri); flash('Photo updated 📸'); }
+      if (res.canceled || !res.assets?.[0]) return;
+      const uri = res.assets[0].uri;
+      setPhoto(uri); // instant local preview
+      if (!isLive) { flash('Photo updated 📸'); return; }
+      flash('Uploading photo…');
+      try {
+        const url = await uploadAvatar(uid!, uri);   // → Firebase Storage
+        await setUserField({ photoURL: url });        // persisted on your user doc
+        flash('Photo updated 📸');
+      } catch (e: any) { setPhoto(null); flash("Couldn't upload — " + (e?.message ?? 'try again')); }
     } catch { flash("Couldn't open photos"); }
   }
 
@@ -299,9 +326,9 @@ export default function Home() {
         {/* hero */}
         <Rise delay={50}>
           <Animated.View style={[st.hero, heroShadow]}>
-            <LinearGradient colors={['#7c83f0', '#6a6fe8']} start={{ x: 0, y: 0 }} end={{ x: 0.74, y: 0.83 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['#B47CE0', '#E0A6E6']} start={{ x: 0, y: 0 }} end={{ x: 0.74, y: 0.83 }} style={StyleSheet.absoluteFill} />
             <Animated.View style={[StyleSheet.absoluteFill, greenStyle]}>
-              <LinearGradient colors={['#43c96f', '#2faf5c']} start={{ x: 0, y: 0 }} end={{ x: 0.74, y: 0.83 }} style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={['#ff8a5c', '#9a5cf0']} start={{ x: 0, y: 0 }} end={{ x: 0.74, y: 0.83 }} style={StyleSheet.absoluteFill} />
             </Animated.View>
             <HeroBubbles available={available} />
             <View style={st.heroTop}>
@@ -451,7 +478,14 @@ export default function Home() {
             <Text style={st.suggT1}>⚡ SUGGESTED</Text>
             <Text style={st.suggT2}>RPAC Gym</Text>
           </View>
-          <Pressable style={st.suggSend} onPress={() => { setChooserOpen(false); flash('Plinged RPAC Gym to your circle ⚡'); }}>
+          <Pressable style={st.suggSend} onPress={() => {
+            setChooserOpen(false);
+            if (isLive) {
+              const myName = me?.name ?? 'Someone';
+              liveFriends.forEach((f) => sendPling({ toUid: f.uid, fromUid: uid!, fromName: myName, emoji: '⚡', text: `${myName} is heading to RPAC Gym — join?`, action: 'Reply' }).catch(() => {}));
+            }
+            flash('Plinged RPAC Gym to your circle ⚡');
+          }}>
             <Ionicons name="arrow-forward" size={20} color="#fff" />
           </Pressable>
         </View>
@@ -523,10 +557,10 @@ export default function Home() {
               const on = added.has(f.id);
               return (
                 <View key={f.id} style={st.frow}>
-                  <Avatar initials={f.initials} size={38} color={f.avatarColor} />
+                  <Avatar initials={f.initials} size={38} color={f.avatarColor} uri={f.avatarUri} />
                   <View style={{ flex: 1 }}>
                     <Text style={st.frowN}>{f.name}</Text>
-                    <Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{!USE_FIREBASE && <Text style={st.frowDist}> · {dist(f.dist)}</Text>}</Text>
+                    <Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{f.dist > 0 && <Text style={st.frowDist}> · {dist(f.dist)}</Text>}</Text>
                   </View>
                   <Pressable style={[st.addBtn, on && st.addBtnOn]} onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
                     <Text style={[st.addBtnTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
@@ -541,7 +575,7 @@ export default function Home() {
       </AnimatedSheet>
 
       {/* settings */}
-      <RoutineEditor visible={rtOpen} mode={rtMode} initial={rtInitial} onClose={closeRoutine} onSave={saveRoutine} onDelete={deleteRoutine} />
+      <RoutineEditor visible={rtOpen} mode={rtMode} initial={rtInitial} onClose={closeRoutine} onSave={saveRoutine} onDelete={deleteRoutine} friends={inviteList} />
       <CalendarSheet visible={calSheetOpen} onClose={closeCalSheet} connected={cal.connected} onConnectApple={onConnectApple} onDisconnect={onDisconnectCal} />
 
       <AnimatedSheet visible={setOpen} onClose={() => setSetOpen(false)}>
@@ -565,7 +599,7 @@ export default function Home() {
               <SubHead title="Account" onBack={() => setSetView('main')} />
               <View style={{ alignItems: 'center', marginVertical: 6 }}>
                 <View>
-                  <Avatar initials={initialsOf(nameVal)} size={88} uri={photo} />
+                  <Avatar initials={initialsOf(nameVal)} size={88} uri={photo ?? me?.photoURL} />
                   <Pressable style={st.acctCam} onPress={pickPhoto}><Ionicons name="camera" size={15} color="#fff" /></Pressable>
                 </View>
                 <Pressable onPress={pickPhoto}><Text style={st.acctChange}>Change photo</Text></Pressable>
@@ -625,13 +659,13 @@ export default function Home() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 }}>
                     <View style={st.rIcon}><Text style={{ fontSize: 23 }}>{r.emoji}</Text></View>
                     <View style={{ flex: 1 }}><Text style={st.rTitle}>{r.name}</Text><Text style={st.rWhen}>{r.when}</Text></View>
-                    <Toggle on={r.on} onToggle={() => (isLive ? updateRoutine(uid!, r.id, { on: !r.on }).catch(() => {}) : setRoutines((rs) => rs.map((x, j) => (j === i ? { ...x, on: !x.on } : x))))} />
+                    <Toggle on={r.on} onToggle={() => (isLive ? updateRoutine(uid!, r.id, { on: !r.on }).catch((e: any) => flash("Couldn't update — " + (e?.message ?? ''))) : setRoutines((rs) => rs.map((x, j) => (j === i ? { ...x, on: !x.on } : x))))} />
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <View style={{ flexDirection: 'row', columnGap: 5 }}>
                       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, di) => (<View key={di} style={[st.day, r.days.includes(di) && st.dayOn]}><Text style={[st.dayTxt, r.days.includes(di) && { color: '#fff' }]}>{d}</Text></View>))}
                     </View>
-                    <View style={{ flexDirection: 'row' }}>{r.friends.map((i2, idx) => <View key={i2} style={[st.joiner, idx > 0 && { marginLeft: -8 }]}><Text style={st.joinerTxt}>{i2}</Text></View>)}</View>
+                    <View style={{ flexDirection: 'row' }}>{r.friends.map((i2, idx) => <View key={i2} style={[st.joiner, idx > 0 && { marginLeft: -8 }]}><Text style={st.joinerTxt}>{initialsById.get(i2) ?? i2}</Text></View>)}</View>
                   </View>
                 </Pressable>
               ))}
@@ -709,7 +743,7 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
       {!isInvited && h.going.length > 0 && (
         <View style={st.invFaces}>
           {h.going.map((i, idx) => (
-            <LinearGradient key={i + idx} colors={['#7c83f0', '#6a6fe8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[st.invFace, idx > 0 && { marginLeft: -8 }]}>
+            <LinearGradient key={i + idx} colors={['#ff8a5c', '#9a5cf0']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[st.invFace, idx > 0 && { marginLeft: -8 }]}>
               <Text style={st.invFaceTxt}>{i}</Text>
             </LinearGradient>
           ))}
@@ -731,10 +765,10 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
   );
 }
 function pillStyle(y: You) {
-  if (y === 'going') return { color: colors.free, backgroundColor: 'rgba(34,197,94,0.14)' };
+  if (y === 'going') return { color: colors.free, backgroundColor: 'rgba(32, 201, 151,0.14)' };
   if (y === 'maybe') return { color: '#c98a00', backgroundColor: 'rgba(255,204,51,0.2)' };
   if (y === 'cant') return { color: '#e23b3b', backgroundColor: 'rgba(255,90,90,0.14)' };
-  return { color: colors.accent, backgroundColor: 'rgba(91,97,232,0.12)' };
+  return { color: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.12)' };
 }
 function invBtnSel(c: You) {
   if (c === 'going') return { backgroundColor: colors.accent, borderColor: colors.accent };
@@ -759,12 +793,9 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  cardShadow: { shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  cardShadowSm: { shadowColor: '#5b61e8', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  cardShadow: { shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
-  gear: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
-  badge: { position: 'absolute', top: -6, right: -9, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: '#ff3b30', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 2, borderColor: 'rgba(255,255,255,0.92)' },
-  badgeTxt: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  gear: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#e1457e', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
 
   hero: { borderRadius: 26, padding: 22, paddingHorizontal: 20, overflow: 'hidden', shadowOpacity: 1, shadowRadius: 36, shadowOffset: { width: 0, height: 16 }, elevation: 10 },
@@ -776,47 +807,47 @@ const st = StyleSheet.create({
   chev: { color: 'rgba(255,255,255,0.7)', fontSize: 12 },
 
   feedHead: { marginTop: 24, marginBottom: 12, alignItems: 'center' },
-  segmented: { flexDirection: 'row', backgroundColor: '#e6e8f5', borderRadius: 13, padding: 3, columnGap: 3, width: '100%' },
+  segmented: { flexDirection: 'row', backgroundColor: '#f1e7ec', borderRadius: 13, padding: 3, columnGap: 3, width: '100%' },
   segBtn: { flex: 1, paddingVertical: 7, borderRadius: 10, alignItems: 'center' },
-  segBtnActive: { backgroundColor: '#fff', shadowColor: '#5b61e8', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  segBtnActive: { backgroundColor: '#fff', shadowColor: '#e1457e', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   segTxt: { fontSize: 13.5, fontWeight: '700', color: colors.textGray },
   segTxtActive: { color: colors.accent },
 
   sortRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 2, marginBottom: 12, zIndex: 30 },
   sortLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray },
-  sortChip: { flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(91,97,232,0.09)', paddingVertical: 6, paddingHorizontal: 11, borderRadius: 11 },
+  sortChip: { flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: 'rgba(224, 90, 132,0.09)', paddingVertical: 6, paddingHorizontal: 11, borderRadius: 11 },
   sortChipTxt: { fontSize: 12.5, fontWeight: '700', color: colors.accent },
   sortTri: { fontSize: 9, color: colors.accent },
-  sortMenu: { position: 'absolute', top: 36, right: 0, backgroundColor: '#fff', borderRadius: 14, padding: 6, minWidth: 158, shadowColor: '#5b61e8', shadowOpacity: 0.2, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, elevation: 12, zIndex: 40 },
+  sortMenu: { position: 'absolute', top: 36, right: 0, backgroundColor: '#fff', borderRadius: 14, padding: 6, minWidth: 158, shadowColor: '#e1457e', shadowOpacity: 0.2, shadowRadius: 32, shadowOffset: { width: 0, height: 12 }, elevation: 12, zIndex: 40 },
   sortOpt: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 12, borderRadius: 9 },
-  sortOptSel: { backgroundColor: 'rgba(91,97,232,0.09)' },
+  sortOptSel: { backgroundColor: 'rgba(224, 90, 132,0.09)' },
   sortOptTxt: { fontSize: 13.5, fontWeight: '600', color: colors.textDark },
 
-  counter: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(91,97,232,0.08)', borderRadius: 22, paddingVertical: 15, paddingHorizontal: 18, marginBottom: 12 },
+  counter: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1, borderColor: 'rgba(224, 90, 132,0.08)', borderRadius: 22, paddingVertical: 15, paddingHorizontal: 18, marginBottom: 12 },
   counterBig: { fontSize: 20, fontWeight: '800', color: colors.accent, letterSpacing: -0.4 },
   counterSub: { fontSize: 12.5, color: colors.accent, opacity: 0.62, marginTop: 2 },
-  counterFace: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(91,97,232,0.14)', borderWidth: 2.5, borderColor: '#f4f5fc', alignItems: 'center', justifyContent: 'center' },
-  counterFaceTxt: { fontSize: 11.5, fontWeight: '700', color: colors.accent },
+  counterFace: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(32, 201, 151,0.14)', borderWidth: 2.5, borderColor: '#f8f0f3', alignItems: 'center', justifyContent: 'center' },
+  counterFaceTxt: { fontSize: 11.5, fontWeight: '700', color: colors.free },
 
   friend: { backgroundColor: '#fff', borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', columnGap: 14, marginBottom: 12 },
   fName: { fontSize: 16, fontWeight: '600', color: colors.textDark },
   fLoc: { fontSize: 13, color: colors.textGray, marginTop: 1 },
   fDist: { color: colors.accent, fontWeight: '600' },
   seeAll: { textAlign: 'center', paddingVertical: 14, marginTop: 2, color: colors.accent, fontWeight: '700', fontSize: 13.5, letterSpacing: 0.1 },
-  timer: { fontSize: 12, fontWeight: '600', color: colors.free, backgroundColor: 'rgba(52,199,89,0.1)', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 10, overflow: 'hidden' },
-  timerAway: { color: colors.textGray, backgroundColor: '#f0f1f6' },
+  timer: { fontSize: 12, fontWeight: '600', color: colors.free, backgroundColor: 'rgba(32, 201, 151,0.1)', paddingVertical: 5, paddingHorizontal: 10, borderRadius: 10, overflow: 'hidden' },
+  timerAway: { color: colors.textGray, backgroundColor: '#f6eef1' },
 
   invSection: { fontSize: 14, fontWeight: '700', color: colors.textGray, marginTop: 4, marginBottom: 12, marginLeft: 2 },
   invCard: { backgroundColor: '#fff', borderRadius: 18, padding: 14, marginBottom: 12 },
-  invIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  invIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   invTitle: { fontSize: 15.5, fontWeight: '700', color: colors.textDark },
   invSub: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
   invPill: { fontSize: 10, fontWeight: '700', paddingVertical: 3, paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden' },
-  invBtn: { flex: 1, borderWidth: 1.5, borderColor: '#e3e5ee', backgroundColor: '#fff', borderRadius: 11, paddingVertical: 9, alignItems: 'center' },
+  invBtn: { flex: 1, borderWidth: 1.5, borderColor: '#ece2e8', backgroundColor: '#fff', borderRadius: 11, paddingVertical: 9, alignItems: 'center' },
   invBtnTxt: { fontSize: 13, fontWeight: '700', color: colors.textGray },
   empty: { textAlign: 'center', color: colors.textGray, fontSize: 13, paddingVertical: 12 },
 
-  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#5b61e8', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   fabTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
   toast: { position: 'absolute', left: '50%', backgroundColor: colors.textDark, paddingVertical: 11, paddingHorizontal: 18, borderRadius: 14, maxWidth: '80%', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 30, shadowOffset: { width: 0, height: 10 } },
   toastTxt: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
@@ -829,38 +860,38 @@ const st = StyleSheet.create({
   durSetBtn: { backgroundColor: colors.accent, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
   durSetTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 
-  suggBanner: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: 'rgba(91,97,232,0.08)', borderWidth: 1.5, borderColor: 'rgba(91,97,232,0.28)', borderRadius: 18, padding: 14 },
+  suggBanner: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: 'rgba(224, 90, 132,0.08)', borderWidth: 1.5, borderColor: 'rgba(224, 90, 132,0.28)', borderRadius: 18, padding: 14 },
   suggT1: { fontSize: 11, fontWeight: '700', color: colors.accent, letterSpacing: 0.4 },
   suggT2: { fontSize: 16, fontWeight: '800', color: colors.textDark, marginTop: 1 },
   suggSend: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   catDivider: { textAlign: 'center', fontSize: 12, fontWeight: '600', color: colors.textGray, marginTop: 12, marginBottom: 10 },
   catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  catBtn: { width: '47.8%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 10, backgroundColor: '#f4f5fa', borderRadius: 16, paddingVertical: 18 },
+  catBtn: { width: '47.8%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 10, backgroundColor: '#f8f0f3', borderRadius: 16, paddingVertical: 18 },
   catTxt: { fontSize: 15, fontWeight: '700', color: colors.textDark },
-  catCustom: { width: '100%', marginTop: 10, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#DCD6F7' },
+  catCustom: { width: '100%', marginTop: 10, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#f3d9e4' },
 
   chLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 16, marginBottom: 8, marginLeft: 2 },
   chActs: { flexDirection: 'row', columnGap: 8 },
   chEmoji: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
-  chEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
+  chEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   input: { backgroundColor: '#fff', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 15, fontSize: 15, color: colors.textDark, marginTop: 9 },
   chips: { flexDirection: 'row', columnGap: 8 },
   chip: { flex: 1, alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 12, paddingVertical: 10 },
-  chipSel: { borderColor: colors.accent, backgroundColor: 'rgba(91,97,232,0.07)' },
+  chipSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   chipTxt: { fontSize: 13, fontWeight: '600', color: colors.textDark },
   pillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e7e9f3', borderRadius: 11, paddingVertical: 7, paddingHorizontal: 11 },
-  pillNear: { borderColor: 'rgba(34,197,94,0.45)' },
+  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#f1e7ec', borderRadius: 11, paddingVertical: 7, paddingHorizontal: 11 },
+  pillNear: { borderColor: 'rgba(32, 201, 151,0.45)' },
   pillOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   pillTxt: { fontSize: 12.5, fontWeight: '700', color: colors.textDark },
   allBtn: { marginTop: 13, backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.accent, borderRadius: 14, padding: 15, alignItems: 'center' },
   allBtnTxt: { color: colors.accent, fontSize: 15, fontWeight: '800' },
-  frow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eef0f7', borderRadius: 14, padding: 9, marginBottom: 8 },
+  frow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: '#f6eef1', borderRadius: 14, padding: 9, marginBottom: 8 },
   frowN: { fontSize: 14.5, fontWeight: '600', color: colors.textDark },
   frowS: { fontSize: 12, color: colors.textGray, marginTop: 1 },
   frowDist: { color: colors.textGray, fontWeight: '500' },
   addBtn: { backgroundColor: colors.accent, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 14 },
-  addBtnOn: { backgroundColor: '#e9ecf5' },
+  addBtnOn: { backgroundColor: '#f1e7ec' },
   addBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
   invFaces: { flexDirection: 'row', marginTop: 8 },
   invFace: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
@@ -870,15 +901,15 @@ const st = StyleSheet.create({
 
   setTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginBottom: 4, letterSpacing: -0.4 },
   setLabel: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 22, marginBottom: 10, marginLeft: 2 },
-  menurow: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 15, paddingHorizontal: 16, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  mi: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  menurow: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 15, paddingHorizontal: 16, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  mi: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   menuA: { fontSize: 15.5, fontWeight: '700', color: colors.textDark },
   menuB: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
   menuChev: { color: colors.textGray, fontSize: 20 },
   subHead: { flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 4 },
-  backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#f4f5fa', alignItems: 'center', justifyContent: 'center' },
-  calBanner: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, marginTop: 10, shadowColor: '#5b61e8', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  calIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#f8f0f3', alignItems: 'center', justifyContent: 'center' },
+  calBanner: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, marginTop: 10, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  calIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   calT: { fontSize: 15, fontWeight: '600', color: colors.textDark },
   calS: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
   calSyncedRow: { flexDirection: 'row', alignItems: 'center', columnGap: 6, marginTop: 2 },
@@ -890,29 +921,17 @@ const st = StyleSheet.create({
   rowVal: { fontSize: 13, fontWeight: '600', color: colors.textGray },
   acctCam: { position: 'absolute', bottom: -2, right: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.appBg, alignItems: 'center', justifyContent: 'center' },
   acctChange: { marginTop: 11, color: colors.accent, fontSize: 14, fontWeight: '700' },
-  seedBtn: { marginTop: 16, backgroundColor: colors.accent, borderRadius: 16, padding: 15, alignItems: 'center' },
-  seedTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
   signout: { marginTop: 12, backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', shadowColor: '#ff3b30', shadowOpacity: 0.1, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   signoutTxt: { color: '#ff3b30', fontSize: 15, fontWeight: '700' },
   routine: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 10 },
-  rIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
+  rIcon: { width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   rTitle: { fontSize: 16, fontWeight: '700', color: colors.textDark },
   rWhen: { fontSize: 13, color: colors.textGray, marginTop: 1 },
-  day: { width: 26, height: 26, borderRadius: 8, backgroundColor: '#f0f1f6', alignItems: 'center', justifyContent: 'center' },
+  day: { width: 26, height: 26, borderRadius: 8, backgroundColor: '#f6eef1', alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: colors.accent },
   dayTxt: { fontSize: 11, fontWeight: '700', color: colors.textGray },
-  joiner: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(91,97,232,0.14)', borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  joiner: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(224, 90, 132,0.14)', borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   joinerTxt: { fontSize: 10.5, fontWeight: '700', color: colors.accent },
   addRoutine: { marginTop: 4, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 1.5, borderColor: colors.offline, borderStyle: 'dashed', borderRadius: 18, padding: 16, alignItems: 'center' },
   addRoutineTxt: { color: colors.accent, fontSize: 15, fontWeight: '600' },
-
-  notifCard: { position: 'absolute', left: 16, right: 16, backgroundColor: colors.appBg, borderRadius: 22, padding: 14, shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 50, shadowOffset: { width: 0, height: 22 }, elevation: 24 },
-  notifHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 4, marginBottom: 11, marginTop: 4 },
-  notifHT: { fontSize: 13, fontWeight: '800', color: colors.textGray, letterSpacing: 0.4 },
-  notifClear: { fontSize: 12, fontWeight: '700', color: colors.accent },
-  notifItem: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 13, marginBottom: 9 },
-  notifEmoji: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(91,97,232,0.1)', alignItems: 'center', justifyContent: 'center' },
-  notifTx: { fontSize: 13.5, color: colors.textDark, lineHeight: 18 },
-  notifTime: { fontSize: 11.5, color: colors.textGray, marginTop: 2 },
-  notifBtn: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
 });

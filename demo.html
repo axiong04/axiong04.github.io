@@ -13,7 +13,7 @@
            ============================================================ */
 
         html, body {
-            background: linear-gradient(160deg, #e9e6ff 0%, #f3effd 50%, #ffe9f3 100%);
+            background: linear-gradient(160deg, #fff0e8 0%, #fdeaf2 50%, #f0e9ff 100%);
             min-height: 100vh;
         }
         body {
@@ -96,7 +96,7 @@
 
         /* ----- Cold open + End card ----- */
         .demo-card-screen {
-            background: linear-gradient(160deg, #7c83f0 0%, #6a6fe8 60%, #8a6ff0 100%);
+            background: linear-gradient(160deg, #ff8a5c 0%, #9a5cf0 60%, #a96cf0 100%);
             color: #fff;
             display: flex;
             align-items: center;
@@ -141,17 +141,17 @@
             background: #fff;
             border-radius: 28px;
             padding: 30px 26px;
-            box-shadow: 0 20px 50px rgba(91,97,232,0.18);
+            box-shadow: 0 20px 50px rgba(224, 90, 132,0.18);
             text-align: center;
         }
         .demo-linkup-check {
             width: 70px; height: 70px;
             border-radius: 50%;
-            background: linear-gradient(140deg, #43c96f, #2faf5c);
+            background: linear-gradient(140deg, #20C997, #1aa67f);
             margin: 0 auto 16px;
             display: flex; align-items: center; justify-content: center;
             color: #fff;
-            box-shadow: 0 14px 28px rgba(52,199,89,0.4);
+            box-shadow: 0 14px 28px rgba(32, 201, 151,0.4);
             animation: linkupPop 0.5s cubic-bezier(0.34,1.6,0.64,1);
         }
         @keyframes linkupPop { from{transform:scale(0);} to{transform:scale(1);} }
@@ -166,7 +166,7 @@
         .demo-linkup-where {
             margin-top: 18px; font-size: 14px; font-weight: 600;
             color: var(--accent);
-            background: rgba(91,97,232,0.08);
+            background: rgba(224, 90, 132,0.08);
             padding: 10px 14px; border-radius: 12px;
             display: inline-block;
         }
@@ -174,7 +174,7 @@
         /* ----- Emily lock screen (no prototype equivalent — custom) ----- */
         .demo-lockbg {
             position: absolute; inset: 0;
-            background: linear-gradient(160deg, #b6b9f5 0%, #d6c3f2 100%);
+            background: linear-gradient(160deg, #ffb59c 0%, #f3b6d0 100%);
             display: flex; flex-direction: column; align-items: center;
             border-radius: 46px;
             overflow: hidden;
@@ -206,7 +206,7 @@
             position: absolute; top: 0; left: 50%;
             transform: translateX(-50%);
             width: 126px; height: 34px;
-            background: #c4cad8;
+            background: #ccc4cc;
             border-radius: 0 0 20px 20px;
             z-index: 20;
         }
@@ -253,14 +253,14 @@
             border-radius: 13px;
             padding: 9px 16px;
             font-size: 13px; font-weight: 700;
-            box-shadow: 0 6px 16px rgba(91,97,232,0.4);
+            box-shadow: 0 6px 16px rgba(224, 90, 132,0.4);
             flex-shrink: 0;
             font-family: inherit;
             transition: transform 0.15s, background 0.3s, box-shadow 0.3s;
         }
         .demo-join-btn.joined {
             background: var(--free);
-            box-shadow: 0 6px 16px rgba(52,199,89,0.4);
+            box-shadow: 0 6px 16px rgba(32, 201, 151,0.4);
         }
 
         /* ----- tap dot ----- */
@@ -270,8 +270,8 @@
             width: 32px; height: 32px;
             border-radius: 50%;
             background: rgba(255,255,255,0.92);
-            border: 1.5px solid rgba(91,97,232,0.55);
-            box-shadow: 0 6px 20px rgba(91,97,232,0.35), 0 0 0 6px rgba(91,97,232,0.12);
+            border: 1.5px solid rgba(224, 90, 132,0.55);
+            box-shadow: 0 6px 20px rgba(224, 90, 132,0.35), 0 0 0 6px rgba(224, 90, 132,0.12);
             transform: translate(-50%, -50%);
             pointer-events: none;
             opacity: 0;
@@ -284,7 +284,7 @@
             position: absolute;
             inset: -4px;
             border-radius: 50%;
-            border: 2px solid rgba(91,97,232,0.7);
+            border: 2px solid rgba(224, 90, 132,0.7);
             opacity: 0;
         }
         .demo-dot.ripple::after { animation: demoRipple 0.6s ease-out; }
@@ -309,7 +309,7 @@
         .demo-caption {
             display: inline-block;
             font-size: 22px; font-weight: 700;
-            color: #1d1f2b;
+            color: #241b26;
             letter-spacing: -0.3px;
             line-height: 1.35;
             background: rgba(255,255,255,0.78);
@@ -317,7 +317,7 @@
             -webkit-backdrop-filter: blur(14px);
             padding: 14px 24px;
             border-radius: 18px;
-            box-shadow: 0 10px 30px rgba(91,97,232,0.18);
+            box-shadow: 0 10px 30px rgba(224, 90, 132,0.18);
             opacity: 0;
             transform: translateY(8px);
             transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.32,0.72,0,1);
@@ -330,7 +330,7 @@
             top: 16px; left: 0; right: 0;
             margin: 0 auto;
             width: 220px; height: 3px;
-            background: rgba(91,97,232,0.18);
+            background: rgba(224, 90, 132,0.18);
             border-radius: 2px; overflow: hidden;
             z-index: 200;
         }
@@ -341,13 +341,13 @@
         }
         .demo-controls button {
             background: rgba(255,255,255,0.85);
-            border: 1px solid rgba(91,97,232,0.15);
+            border: 1px solid rgba(224, 90, 132,0.15);
             color: var(--accent);
             border-radius: 14px;
             padding: 7px 14px;
             font-size: 13px; font-weight: 700;
             font-family: inherit; cursor: pointer;
-            box-shadow: 0 4px 12px rgba(91,97,232,0.12);
+            box-shadow: 0 4px 12px rgba(224, 90, 132,0.12);
         }
         .demo-controls button:active { transform: scale(0.96); }
         /* when embedded in the landing page, hide debug chrome (Restart + progress) */
@@ -756,8 +756,8 @@ async function plingedConfirm() {
     btn.style.transform = 'scale(0.94)';
     await sleep(150);
     btn.style.transform = 'scale(1)';
-    btn.style.background = '#22C55E';
-    btn.style.boxShadow = '0 14px 30px rgba(52,199,89,0.5)';
+    btn.style.background = '#20C997';
+    btn.style.boxShadow = '0 14px 30px rgba(32, 201, 151,0.5)';
     btn.textContent = '✓  Plinged!';
     await sleep(80);
 }

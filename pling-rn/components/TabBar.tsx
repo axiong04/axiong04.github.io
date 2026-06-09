@@ -8,10 +8,10 @@ import { colors } from '@/theme/tokens';
 /* Custom frosted bottom nav — exact port of .nav (00-foundation §7).
    92px panel + safe-area inset, rgba(255,255,255,0.92) over a blur(20px) backdrop,
    1px top hairline, space-around. Each item: 24×24 SVG icon (active strokeWidth 2.2 vs 2),
-   10.5/600 label (#9094a6 inactive → #5b61e8 active), 5px accent nav-dot when active. */
+   10.5/600 label (#71636c inactive → #e1457e active), 5px accent nav-dot when active. */
 
-const ACTIVE = colors.accent;   // #5b61e8
-const INACTIVE = colors.textGray; // #9094a6
+const ACTIVE = colors.accent;   // #e1457e
+const INACTIVE = colors.textGray; // #71636c
 
 /* SVG glyphs, 24×24 viewBox, fill none, stroke=currentColor, round caps/joins. */
 function NavIcon({ name, color, sw }: { name: string; color: string; sw: number }) {

@@ -10,8 +10,8 @@ const SVG_FONT = Platform.OS === 'web'
   ? '-apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
   : undefined;
 
-/* Gradient app-name logo. CSS: linear-gradient(120deg, #5b61e8, #8a6ff0) clipped to text,
-   font 30 / 800 / -0.5. The trailing "!" is solid #8a6ff0 — the gradient's end color — so
+/* Gradient app-name logo. CSS: linear-gradient(120deg, #e1457e, #a96cf0) clipped to text,
+   font 30 / 800 / -0.5. The trailing "!" is solid #a96cf0 — the gradient's end color — so
    spanning the gradient across the word keeps it visually exact.
 
    react-native-svg (not MaskedView): masked-view doesn't apply the mask on react-native-web
@@ -33,13 +33,13 @@ export function AppName() {
         <Defs>
           {/* 120deg = 30deg below horizontal → y2 = tan(30deg)*w ≈ 0.577*w (was too shallow) */}
           <LinearGradient id="appNameGrad" x1="0" y1="0" x2={w} y2={w * 0.5774} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#5b61e8" />
-            <Stop offset="1" stopColor="#8a6ff0" />
+            <Stop offset="0" stopColor="#e1457e" />
+            <Stop offset="1" stopColor="#a96cf0" />
           </LinearGradient>
         </Defs>
         <SvgText x="0" y={FS} fontSize={FS} fontWeight="800" fontFamily={SVG_FONT} letterSpacing={-0.5} textAnchor="start">
           <TSpan fill="url(#appNameGrad)">{APP_NAME}</TSpan>
-          <TSpan fill="#8a6ff0">!</TSpan>
+          <TSpan fill="#a96cf0">!</TSpan>
         </SvgText>
       </Svg>
     </View>

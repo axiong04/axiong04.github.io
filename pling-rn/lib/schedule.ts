@@ -3,7 +3,6 @@
    Derived from a user's recurring routines; shown on the profile THIS WEEK heatmap,
    aggregated into a circle's best-times heat, and used to auto-set busy during blocks. */
 
-export const SLOT_LABELS = ['MORN', 'AFT', 'EVE', 'NIGHT'];
 const FREE_ROW = 'ffff';
 const FREE_GRID = () => [FREE_ROW, FREE_ROW, FREE_ROW, FREE_ROW, FREE_ROW, FREE_ROW, FREE_ROW];
 
@@ -61,7 +60,7 @@ export function isBusyNow(schedule?: string[] | null): boolean {
 
 /** Aggregate member schedules into a circle heat matrix = # free per cell.
     Members without a schedule count as free (optimistic). */
-export function heatFromSchedules(schedules: (string[] | undefined)[], total: number): number[][] {
+export function heatFromSchedules(schedules: (string[] | undefined)[]): number[][] {
   const heat = Array.from({ length: 7 }, () => [0, 0, 0, 0]);
   const grids = schedules.map((s) => (s?.length ? s : FREE_GRID()));
   for (let d = 0; d < 7; d++) for (let s = 0; s < 4; s++) {

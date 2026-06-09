@@ -18,12 +18,19 @@ export function useRoutines(uid: string | null) {
   return routines;
 }
 
+/* Firestore rejects any object containing an `undefined` value ("Unsupported field value:
+   undefined") and aborts the WHOLE write — a common silent cause of "not saving" when an
+   optional field (slots/start/end) is missing. Drop undefined keys before writing. */
+function clean<T extends Record<string, unknown>>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+}
+
 export async function createRoutine(uid: string, r: RoutineData) {
-  return addDoc(collection(db, 'users', uid, 'routines'), r);
+  return addDoc(collection(db, 'users', uid, 'routines'), clean(r as Record<string, unknown>));
 }
 
 export async function updateRoutine(uid: string, id: string, patch: Partial<RoutineData>) {
-  await updateDoc(doc(db, 'users', uid, 'routines', id), patch as Record<string, unknown>);
+  await updateDoc(doc(db, 'users', uid, 'routines', id), clean(patch as Record<string, unknown>));
 }
 
 export async function deleteRoutineDoc(uid: string, id: string) {

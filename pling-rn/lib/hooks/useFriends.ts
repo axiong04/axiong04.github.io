@@ -105,6 +105,7 @@ export function useFriends(uid: string | null) {
             name: u.name,
             initials: u.initials,
             avatarColor: u.avatarColor,
+            photoURL: u.photoURL,
             status: u.status,
             location: sharesLoc ? u.location : null,
             geo: sharesLoc ? (u.geo ?? undefined) : undefined,
@@ -112,7 +113,8 @@ export function useFriends(uid: string | null) {
             freeUntil: u.freeUntil,
           });
         });
-        setFriends([...map.values()]);
+        // stable order (by uid) so the index-based "Recommended" tiebreak doesn't reshuffle across snapshots
+        setFriends([...map.values()].sort((a, b) => (a.uid < b.uid ? -1 : 1)));
       })
     );
     return () => unsubs.forEach((u) => u());

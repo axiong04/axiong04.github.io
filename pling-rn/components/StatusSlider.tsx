@@ -78,7 +78,7 @@ export function StatusSlider({ available, onChange }: { available: boolean; onCh
         )}
         <Animated.View style={[styles.knob, knobStyle]}>
           <Animated.View style={arrowStyle}>
-            <Ionicons name="arrow-forward" size={24} color={available ? colors.free : colors.accent} />
+            <Ionicons name="arrow-forward" size={24} color={colors.accent} />
           </Animated.View>
         </Animated.View>
       </View>
@@ -108,11 +108,11 @@ function PulseChar({ delay, ch }: { delay: number; ch: string }) {
 const styles = StyleSheet.create({
   track: { height: 66, borderRadius: 33, backgroundColor: 'rgba(255,255,255,0.16)', justifyContent: 'center', overflow: 'hidden', marginBottom: 13 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 33 },
-  hint: { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', columnGap: 4 },
-  hintRight: { right: 0, paddingRight: 24 },
-  hintLeft: { left: 0, paddingLeft: 24 },
+  hint: { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 4 },
+  hintRight: { left: 0, right: 0 },
+  hintLeft: { left: 0, right: 0 },
   hintTxt: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.8)', letterSpacing: 0.3 },
-  arrows: { flexDirection: 'row', columnGap: 1 },
+  arrows: { flexDirection: 'row', columnGap: 5 },
   arrowChar: { color: 'rgba(255,255,255,0.85)', fontSize: 16, fontWeight: '700' },
   knob: { position: 'absolute', top: 5, left: 5, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 5 },
 });
