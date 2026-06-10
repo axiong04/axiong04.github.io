@@ -6,7 +6,7 @@ import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { type MockRoutine } from '@/data/mock';
 import { type InvitePerson } from '@/lib/adapters';
-import { timeToSlots } from '@/lib/schedule';
+import { timeToSlots, normalizeTime } from '@/lib/schedule';
 
 const EMOJIS = ['🏋️', '📚', '🏃', '☕', '🍜', '🎮', '✨'];
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -50,10 +50,12 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
   const [days, setDays] = useState<Set<number>>(new Set([0, 2, 4]));
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
+  const [err, setErr] = useState('');
 
   // sync fields from the routine being edited (or reset for add) on open
   useEffect(() => {
     if (!visible) return;
+    setErr('');
     if (mode === 'edit' && initial) {
       setName(initial.name);
       setEmoji(initial.emoji);
@@ -70,15 +72,23 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
   const list = friends.filter((f) => f.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   const save = () => {
+    // validate + normalize times so "01"/"12"/"1pm"/"9:30am" all become "HH:MM" (24h) — and a bad
+    // time is rejected with a clear message instead of silently saving a routine that occupies no slots.
+    const ns = normalizeTime(start);
+    if (!ns) { setErr('Enter a valid start time — e.g. 7:00, 13:30, or 1pm'); return; }
+    const hasEnd = end.trim().length > 0;
+    const ne = hasEnd ? normalizeTime(end) : '';
+    if (hasEnd && !ne) { setErr("End time isn't valid — e.g. 8:00 or 2pm (or leave it blank)"); return; }
+    setErr('');
     const r: MockRoutine = {
       id: initial?.id ?? 'r' + Date.now(),
       emoji, name: name.trim() || 'New routine',
-      when: whenLabel(start, end),
+      when: whenLabel(ns, ne || ''),
       days: [...days].sort((a, b) => a - b),
       friends: [...picked],
       on: initial?.on ?? true,
-      start, end,
-      slots: timeToSlots(start, end), // which availability slots this block occupies
+      start: ns, end: ne || '',
+      slots: timeToSlots(ns, ne || ''), // which availability slots this block occupies
     };
     onSave(r);
     onClose();
@@ -99,10 +109,11 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
 
       <Text style={st.label}>WHEN?</Text>
       <View style={st.times}>
-        <TextInput style={[st.input, { flex: 1, marginTop: 0 }]} placeholder="07:00" placeholderTextColor={colors.textGray} value={start} onChangeText={setStart} maxLength={5} keyboardType="numbers-and-punctuation" />
+        <TextInput style={[st.input, { flex: 1, marginTop: 0 }, !!err && st.inputErr]} placeholder="7:00 / 1pm" placeholderTextColor={colors.textGray} value={start} onChangeText={(v) => { setStart(v); if (err) setErr(''); }} maxLength={7} keyboardType="numbers-and-punctuation" />
         <Text style={st.sep}>→</Text>
-        <TextInput style={[st.input, { flex: 1, marginTop: 0 }]} placeholder="08:00 (optional)" placeholderTextColor={colors.textGray} value={end} onChangeText={setEnd} maxLength={5} keyboardType="numbers-and-punctuation" />
+        <TextInput style={[st.input, { flex: 1, marginTop: 0 }]} placeholder="8:00 (optional)" placeholderTextColor={colors.textGray} value={end} onChangeText={(v) => { setEnd(v); if (err) setErr(''); }} maxLength={7} keyboardType="numbers-and-punctuation" />
       </View>
+      {!!err && <Text style={st.err}>{err}</Text>}
 
       <Text style={st.label}>REPEATS ON</Text>
       <View style={st.days}>
@@ -153,6 +164,8 @@ const st = StyleSheet.create({
   emoji: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   emojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   times: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
+  inputErr: { borderWidth: 1.5, borderColor: colors.mutedRed },
+  err: { color: colors.mutedRed, fontSize: 12.5, fontWeight: '600', marginTop: 7, marginLeft: 2 },
   sep: { fontSize: 16, color: colors.textGray, fontWeight: '700' },
   days: { flexDirection: 'row', columnGap: 7 },
   day: { flex: 1, height: 40, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },

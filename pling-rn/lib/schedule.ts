@@ -15,16 +15,37 @@ export function hourToSlot(h: number): number {
   return 3;                   // night
 }
 
-const toMins = (t: string): number | null => {
-  const m = /(\d{1,2}):(\d{2})/.exec(t.trim());
-  return m ? (+m[1] % 24) * 60 + (+m[2] % 60) : null;
-};
+/* Parse a time string → minutes since midnight (0–1439), or null if invalid. Accepts:
+   "7", "07", "12", "13" (bare hour, 24h) · "9:30", "13:45" (24h) · "1pm", "9:30am", "12 AM" (12h).
+   Bare hours like "01"/"12" now work — the old parser required a colon, so they silently failed. */
+export function parseTime(raw: string): number | null {
+  const t = (raw ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!t) return null;
+  const m = /^(\d{1,2})(?::(\d{2}))?(am|pm|a|p)?$/.exec(t);
+  if (!m) return null;
+  let h = +m[1];
+  const min = m[2] ? +m[2] : 0;
+  const mer = m[3];
+  if (min > 59) return null;
+  if (mer) {
+    if (h < 1 || h > 12) return null;            // 12h clock: 1–12 only
+    h = mer[0] === 'p' ? (h === 12 ? 12 : h + 12) : (h === 12 ? 0 : h);
+  } else if (h > 23) return null;                // 24h clock: 0–23
+  return h * 60 + min;
+}
+
+/** Normalize any accepted time string → "HH:MM" (24h), or null if invalid. */
+export function normalizeTime(raw: string): string | null {
+  const m = parseTime(raw);
+  if (m == null) return null;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
 
 /** Which slots a time range covers (sampled every 30 min). end<=start defaults to +1h. */
 export function timeToSlots(start: string, end: string): number[] {
-  let s = toMins(start);
+  const s = parseTime(start);
   if (s == null) return [];
-  let e = toMins(end);
+  let e = parseTime(end);
   if (e == null || e <= s) e = s + 60;
   const slots = new Set<number>();
   for (let t = s; t < e; t += 30) slots.add(hourToSlot(Math.floor((t / 60) % 24)));

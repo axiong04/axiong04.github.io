@@ -733,6 +733,27 @@ export default function Home() {
                 </Pressable>
               ))}
               <Pressable style={st.addRoutine} onPress={openNewRoutine}><Text style={[st.addRoutineTxt, { color: theme.accent }]}>+ New routine</Text></Pressable>
+
+              {/* Personal weekly availability — derived from your routines (busy blocks). */}
+              <Text style={st.setLabel}>YOUR WEEK</Text>
+              <View style={[st.schedCard, st.cardShadow]}>
+                <View style={st.schedRow}>
+                  <View style={st.schedDayCol} />
+                  {['MORN', 'AFT', 'EVE', 'NIGHT'].map((c) => <Text key={c} style={st.schedHead}>{c}</Text>)}
+                </View>
+                {routinesToGrid(routinesData).map((row, r) => (
+                  <View key={r} style={st.schedRow}>
+                    <Text style={[st.schedDayCol, st.schedDay]}>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r]}</Text>
+                    {row.split('').map((ch, c) => <View key={c} style={[st.schedCell, { backgroundColor: ch === 'b' ? '#f1e7ec' : colors.free }]} />)}
+                  </View>
+                ))}
+                <View style={st.schedLegend}>
+                  {([[colors.free, 'Free'], ['#f1e7ec', 'Busy']] as const).map(([bg, l]) => (
+                    <View key={l} style={st.schedLeg}><View style={[st.schedSw, { backgroundColor: bg }]} /><Text style={st.schedLegTxt}>{l}</Text></View>
+                  ))}
+                </View>
+              </View>
+              <View style={{ height: 20 }} />
             </>
           )}
           {setView === 'notif' && (
@@ -1007,4 +1028,15 @@ const st = StyleSheet.create({
   joinerTxt: { fontSize: 10.5, fontWeight: '700', color: colors.accent },
   addRoutine: { marginTop: 4, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 1.5, borderColor: colors.offline, borderStyle: 'dashed', borderRadius: 18, padding: 16, alignItems: 'center' },
   addRoutineTxt: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  // personal weekly schedule heatmap (Schedule tab, scroll down)
+  schedCard: { backgroundColor: '#fff', borderRadius: 18, padding: 15 },
+  schedRow: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginBottom: 5 },
+  schedDayCol: { width: 34 },
+  schedDay: { fontSize: 11.5, fontWeight: '700', color: colors.textDark },
+  schedHead: { flex: 1, fontSize: 9, fontWeight: '700', color: colors.textGray, textAlign: 'center', letterSpacing: 0.3 },
+  schedCell: { flex: 1, height: 26, borderRadius: 8 },
+  schedLegend: { flexDirection: 'row', justifyContent: 'center', columnGap: 16, marginTop: 11 },
+  schedLeg: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
+  schedSw: { width: 12, height: 12, borderRadius: 4 },
+  schedLegTxt: { fontSize: 11.5, fontWeight: '600', color: colors.textGray },
 });
