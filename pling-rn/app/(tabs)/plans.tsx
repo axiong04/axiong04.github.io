@@ -8,15 +8,14 @@ import { NotifBell } from '@/components/NotifBell';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Rise } from '@/components/Rise';
 import { colors, gradForColor } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
-import { PLANS as SEED, SUGGESTED_INVITE, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
+import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useHangouts, setRsvp as liveSetRsvp, deleteHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
-import { useFriends } from '@/lib/hooks/useFriends';
-import { useMyStatus } from '@/lib/hooks/useMyStatus';
 import { sendPling } from '@/lib/hooks/usePlings';
-import { useUsers } from '@/lib/hooks/useUsers';
+import { useMe, useMyFriends, useUsers } from '@/lib/live';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
 import { heatFromSchedules } from '@/lib/schedule';
 import type { Rsvp } from '@/lib/types';
@@ -27,6 +26,16 @@ const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
 const PA_EMOJIS = ['🍽️', '🎬', '🏀', '📚', '🎉'];
+/* Activity Ideas — full-width paged suggestion cards (native-ad shaped: icon ·
+   title · time/place · attendees · CTA) so sponsored activities can slot in
+   later without a layout change. tag: 'rec' = Recommended, 'spon' = paid unit. */
+const ACTIVITY_IDEAS: { emoji: string; title: string; time: string; place: string; faces: string[]; note: string; tag?: 'rec' | 'spon' }[] = [
+  { emoji: '☕', title: 'Coffee run', time: 'Today · 3:30 PM', place: 'Berry Café', faces: ['TH', 'SB'], note: 'Tyler + Sarah are down', tag: 'rec' },
+  { emoji: '🏀', title: 'Pickup hoops', time: 'Today · 5 PM', place: 'RPAC Courts', faces: ['JM', 'EW'], note: '2 friends free then' },
+  { emoji: '🧋', title: 'BOGO boba · Vivi', time: 'Thru Friday', place: 'High St', faces: [], note: '120+ students went this week', tag: 'spon' },
+  { emoji: '📚', title: 'Library grind', time: 'Tonight · 7 PM', place: 'Thompson 11th floor', faces: ['AT'], note: "Ashley's already in" },
+  { emoji: '🎮', title: 'Game night', time: 'Fri · 9 PM', place: 'Morrill lounge', faces: ['MB', 'SB', 'EW'], note: '+3 down' },
+];
 type SortMode = 'rec' | 'dist' | 'time';
 const SORT_LABEL: Record<SortMode, string> = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
 
@@ -47,18 +56,20 @@ const BADGE: Record<string, { cls: 'host' | 'going' | 'maybe' | 'cant' | 'respon
 
 export default function Plans() {
   const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
   const { uid } = useAuth();
-  const friends = useFriends(USE_FIREBASE ? uid : null);
-  const { me } = useMyStatus(USE_FIREBASE ? uid : null);
+  const friendsRaw = useMyFriends();
+  const { me } = useMe();
+  // hide seeded demo_* friends when "Fake dev data" is OFF
+  const friends = me?.devData ? friendsRaw : friendsRaw.filter((f) => !f.uid.startsWith('demo_'));
   // live friends as invite rows (uid-keyed); mock falls back to the demo lists
   const inviteList: InvitePerson[] = USE_FIREBASE ? friendsToInvite(friends, me?.geo) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }));
-  const suggested = USE_FIREBASE
-    ? inviteList.slice(0, 8).map((p) => ({ id: p.id, name: p.name, initials: p.initials, sub: p.sub, avatarColor: p.avatarColor }))
-    : SUGGESTED_INVITE.map((s) => ({ id: s.initials, name: s.name, initials: s.initials, sub: s.sub, avatarColor: undefined as string | undefined }));
   const [plansLocal, setPlansLocal] = useState<MockPlan[]>(() => SEED.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
   const [evId, setEvId] = useState<string | null>(null);
   const [paOpen, setPaOpen] = useState(false);
-  const [added, setAddedSugg] = useState<Set<string>>(new Set());
+  const [paInitial, setPaInitial] = useState<{ emoji: string; name: string; place?: string } | null>(null);
+  const [ideaIdx, setIdeaIdx] = useState(0);
+  const [ideaW, setIdeaW] = useState(0);   // measured page width for snap + dots
   const [toast, setToast] = useState('');
   const flash = (m: string) => setToast(m);
   const [joinCode, setJoinCode] = useState('');
@@ -73,7 +84,12 @@ export default function Plans() {
   };
 
   // Live hangouts when USE_FIREBASE, else mock. Resolve member uids → names/initials.
-  const liveHangouts = useHangouts(USE_FIREBASE ? uid : null);
+  // When "Fake dev data" is OFF, hide seeded demo_* hangouts so no demo plans show.
+  const liveHangoutsRaw = useHangouts(USE_FIREBASE ? uid : null);
+  const liveHangouts = useMemo(
+    () => (me?.devData ? liveHangoutsRaw : liveHangoutsRaw.filter((h) => !h.id.startsWith('demo_'))),
+    [liveHangoutsRaw, me?.devData],
+  );
   const memberUids = useMemo(() => [...new Set(liveHangouts.flatMap((h) => h.members))], [liveHangouts]);
   const users = useUsers(USE_FIREBASE ? memberUids : []);
   const plans = USE_FIREBASE && uid ? liveHangouts.map((h) => hangoutToPlan(h, users, uid)) : plansLocal;
@@ -139,31 +155,75 @@ export default function Plans() {
 
       <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
         {USE_FIREBASE && (
-          <Rise delay={60} style={st.joinBar}>
+          <Rise delay={60} style={[st.joinBar, { shadowColor: theme.accent }]}>
             <TextInput style={st.joinInput} placeholder="Join by code" placeholderTextColor={colors.textGray} value={joinCode} onChangeText={setJoinCode} autoCapitalize="characters" maxLength={6} onSubmitEditing={onJoinCode} returnKeyType="go" editable={!joining} />
-            <Pressable onPress={onJoinCode} disabled={joining}><View style={[st.joinBtn, joining && { opacity: 0.6 }]}><Text style={st.joinBtnTxt}>Join</Text></View></Pressable>
+            <Pressable onPress={onJoinCode} disabled={joining}><View style={[st.joinBtn, { backgroundColor: theme.accent }, joining && { opacity: 0.6 }]}><Text style={st.joinBtnTxt}>Join</Text></View></Pressable>
           </Rise>
         )}
-        {suggested.length > 0 && <Rise delay={100}><Text style={[st.sectionLabel, { marginTop: 8 }]}>SUGGESTED TO INVITE</Text></Rise>}
-        {suggested.length > 0 && <Rise delay={120}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 2, paddingHorizontal: 1 }}>
-            {suggested.map((s) => {
-              const on = added.has(s.id);
-              return (
-                <View key={s.id} style={st.suggChip}>
-                  <View style={st.suggAv}>
-                    <LinearGradient colors={gradForColor(s.avatarColor)} start={GS} end={GE} style={st.suggAvatar}><Text style={st.suggAvatarTxt}>{s.initials}</Text></LinearGradient>
-                    <Pressable style={[st.suggAdd, on && st.suggAddOn]} onPress={() => { setAddedSugg((p) => { const n = new Set(p); n.has(s.id) ? n.delete(s.id) : n.add(s.id); return n; }); if (!on) flash('Reminder set to invite ' + s.name); }}>
-                      <Text style={st.suggAddTxt}>{on ? '✓' : '+'}</Text>
-                    </Pressable>
-                  </View>
-                  <Text style={st.suggNm} numberOfLines={1}>{s.name}</Text>
-                  <Text style={st.suggSub}>{s.sub}</Text>
-                </View>
-              );
-            })}
-          </ScrollView>
-        </Rise>}
+        <Rise delay={100}><Text style={[st.sectionLabel, { marginTop: 8 }]}>Suggested</Text></Rise>
+        <Rise delay={120}>
+          <View onLayout={(e) => setIdeaW(e.nativeEvent.layout.width)}>
+            {ideaW > 0 && (
+              <ScrollView
+                horizontal showsHorizontalScrollIndicator={false}
+                snapToInterval={ideaW + 12} decelerationRate="fast" scrollEventThrottle={16}
+                onScroll={(e) => {
+                  const i = Math.max(0, Math.min(ACTIVITY_IDEAS.length - 1, Math.round(e.nativeEvent.contentOffset.x / (ideaW + 12))));
+                  if (i !== ideaIdx) setIdeaIdx(i);
+                }}
+                contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
+              >
+                {ACTIVITY_IDEAS.map((a) => (
+                  <Pressable
+                    key={a.title}
+                    style={[
+                      st.ideaCard,
+                      { width: ideaW, shadowColor: theme.accent },
+                      a.tag === 'rec' && { borderColor: `rgba(${theme.accentRgb}, 0.45)`, shadowOpacity: 0.16, shadowRadius: 20, elevation: 5 },
+                    ]}
+                    onPress={() => { setPaInitial({ emoji: a.emoji, name: a.title, place: a.place }); setPaOpen(true); }}
+                  >
+                    {a.tag === 'rec' && (
+                      <View style={st.ideaBadge}>
+                        <LinearGradient colors={theme.grad} start={GS} end={GE} style={StyleSheet.absoluteFill} />
+                        <Text style={st.ideaBadgeTxt}>★ RECOMMENDED</Text>
+                      </View>
+                    )}
+                    {a.tag === 'spon' && (
+                      <View style={[st.ideaBadge, st.ideaBadgeSpon]}>
+                        <Text style={[st.ideaBadgeTxt, { color: colors.textGray }]}>SPONSORED</Text>
+                      </View>
+                    )}
+                    <View style={[st.ideaIc, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]}><Text style={{ fontSize: 26 }}>{a.emoji}</Text></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={st.ideaNm} numberOfLines={1}>{a.title}</Text>
+                      <Text style={st.ideaMeta} numberOfLines={1}>
+                        <Text style={{ color: theme.accent, fontWeight: '700' }}>{a.time}</Text> · {a.place}
+                      </Text>
+                      <View style={st.ideaFaces}>
+                        {a.faces.map((f, i) => (
+                          <LinearGradient key={f + i} colors={GRAD} start={GS} end={GE} style={[st.ideaFace, i > 0 && { marginLeft: -7 }]}>
+                            <Text style={st.ideaFaceTxt}>{f}</Text>
+                          </LinearGradient>
+                        ))}
+                        <Text style={[st.ideaCnt, a.faces.length === 0 && { marginLeft: 0 }]} numberOfLines={1}>{a.note}</Text>
+                      </View>
+                    </View>
+                    <View style={[st.ideaGo, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}>
+                      <Ionicons name="arrow-forward" size={16} color={theme.accent} />
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+          {/* dot pager */}
+          <View style={st.ideaDots}>
+            {ACTIVITY_IDEAS.map((_, i) => (
+              <View key={i} style={[st.ideaDot, { backgroundColor: `rgba(${theme.accentRgb}, 0.22)` }, i === ideaIdx && { width: 18, backgroundColor: theme.accent }]} />
+            ))}
+          </View>
+        </Rise>
 
         {hosting.length > 0 && <Text style={[st.sectionLabel, { marginTop: 8 }]}>YOU'RE HOSTING</Text>}
         {hosting.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} />)}
@@ -174,13 +234,13 @@ export default function Plans() {
         <View style={{ height: 180 }} />
       </ScrollView>
 
-      <Rise delay={50} style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }]}>
-        <Pressable onPress={() => setPaOpen(true)}><Text style={st.fabTxt}>+ Plan Activity</Text></Pressable>
+      <Rise delay={50} style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14, backgroundColor: theme.accent, shadowColor: theme.accent }]}>
+        <Pressable onPress={() => { setPaInitial(null); setPaOpen(true); }}><Text style={st.fabTxt}>+ Plan Activity</Text></Pressable>
       </Rise>
 
       <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
 
-      <CreatePlanSheet visible={paOpen} onClose={() => setPaOpen(false)} flash={flash} friends={inviteList} mySchedule={me?.schedule}
+      <CreatePlanSheet visible={paOpen} onClose={() => setPaOpen(false)} flash={flash} friends={inviteList} mySchedule={me?.schedule} initial={paInitial}
         onCreate={(plan) => {
           if (USE_FIREBASE && uid) {
             const members = (plan.people ?? []).filter((p) => p.i !== 'ME').map((p) => p.i); // ids are uids in live
@@ -201,19 +261,20 @@ export default function Plans() {
 
 /* ---------- Up card ---------- */
 function UpCard({ p, onOpen }: { p: MockPlan; onOpen: () => void }) {
+  const { theme } = useTheme();
   const c = countsOf(p);
   const status = userStatusOf(p);
   const badge = BADGE[status];
   const faces = p.invited.slice(0, 5);
   const more = p.invited.length - 5;
   return (
-    <Pressable style={[st.upCard, p.mine && st.upMine]} onPress={onOpen}>
+    <Pressable style={[st.upCard, { shadowColor: theme.accent }, p.mine && st.upMine]} onPress={onOpen}>
       <View style={st.upTop}>
-        <View style={st.upIcon}><Text style={{ fontSize: 23 }}>{p.emoji}</Text></View>
+        <View style={[st.upIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 23 }}>{p.emoji}</Text></View>
         <View style={st.upHead}>
           <View style={st.upTextcol}>
             <Text style={st.upName}>{p.name}</Text>
-            <Text style={st.upWhen}>{p.when}</Text>
+            <Text style={[st.upWhen, { color: theme.accent }]}>{p.when}</Text>
             <Text style={st.upLoc}>{p.loc}</Text>
           </View>
           {badge.cls === 'respond'
@@ -228,7 +289,7 @@ function UpCard({ p, onOpen }: { p: MockPlan; onOpen: () => void }) {
           ))}
           {more > 0 && <View style={[st.upFaceMore, { marginLeft: -9 }]}><Text style={st.upFaceMoreTxt}>+{more}</Text></View>}
         </View>
-        <View style={st.readout}>
+        <View style={[st.readout, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]}>
           <Text style={{ color: colors.free, fontWeight: '700', fontSize: 11.5 }}>{c.going} Going</Text>
           <Text style={{ color: colors.offline, fontWeight: '700', fontSize: 11.5 }}> · </Text>
           <Text style={{ color: '#c98a00', fontWeight: '700', fontSize: 11.5 }}>{c.maybe} Maybe</Text>
@@ -241,10 +302,11 @@ const badgeColor = (cls: string) => cls === 'maybe' ? '#c98a00' : cls === 'cant'
 const badgeStyle = (cls: string) => cls === 'maybe' ? { backgroundColor: 'rgba(255,204,51,0.2)' } : cls === 'cant' ? { backgroundColor: 'rgba(217,83,79,0.12)' } : { backgroundColor: 'rgba(32, 201, 151,0.13)' };
 
 function RespondBadge() {
+  const { theme } = useTheme();
   const sh = useSharedValue(0);
   useEffect(() => { sh.value = withRepeat(withSequence(withTiming(1, { duration: 1200, easing: EASE }), withTiming(0, { duration: 1200, easing: EASE })), -1); }, []); // eslint-disable-line
   const s = useAnimatedStyle(() => ({ shadowRadius: 12 + sh.value * 6, shadowOpacity: 0.32 + sh.value * 0.23 }));
-  return <Animated.View style={[st.badge, { backgroundColor: colors.accent, shadowColor: '#e1457e', shadowOffset: { width: 0, height: 4 }, elevation: 6 }, s]}><Text style={[st.badgeDot, { color: '#fff' }]}>•</Text><Text style={[st.badgeTxt, { color: '#fff' }]}>Respond</Text></Animated.View>;
+  return <Animated.View style={[st.badge, { backgroundColor: theme.accent, shadowColor: theme.accent, shadowOffset: { width: 0, height: 4 }, elevation: 6 }, s]}><Text style={[st.badgeDot, { color: '#fff' }]}>•</Text><Text style={[st.badgeTxt, { color: '#fff' }]}>Respond</Text></Animated.View>;
 }
 
 /* ---------- Toast ---------- */
@@ -264,6 +326,7 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
 
 /* ---------- Event detail modal ---------- */
 function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; flash: (m: string) => void; topInset: number }) {
+  const { theme } = useTheme();
   const [mounted, setMounted] = useState(!!plan);
   const [disp, setDisp] = useState<MockPlan | null>(plan);
   const [tab, setTab] = useState<'going' | 'maybe' | 'other'>('going');
@@ -295,9 +358,9 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flas
           <Pressable style={st.evBack} onPress={onClose}><Ionicons name="chevron-back" size={22} color={colors.textDark} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={st.evScroll} showsVerticalScrollIndicator={false}>
-          <View style={st.evIconLg}><Text style={{ fontSize: 32 }}>{p.emoji}</Text></View>
+          <View style={[st.evIconLg, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 32 }}>{p.emoji}</Text></View>
           <Text style={st.evTitle}>{p.name}</Text>
-          <Text style={st.evWhen}>{p.when}</Text>
+          <Text style={[st.evWhen, { color: theme.accent }]}>{p.when}</Text>
           <Pressable style={st.evLoc} onPress={() => Linking.openURL('https://maps.google.com/?q=' + encodeURIComponent(p.loc))}>
             <Text>📍</Text><Text style={st.evLocTxt}>{p.loc}</Text>
           </Pressable>
@@ -323,15 +386,15 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flas
 
           <View style={st.evTabs}>
             {([['going', 'Going', c.going], ['maybe', 'Maybe', c.maybe], ['other', 'Invited', c.other]] as const).map(([key, label, n]) => (
-              <Pressable key={key} style={[st.evTab, tab === key && st.evTabActive]} onPress={() => setTab(key)}>
-                <Text style={[st.evTabTxt, tab === key && { color: colors.accent }]}>{label} <Text style={st.evTabCt}>{n}</Text></Text>
+              <Pressable key={key} style={[st.evTab, tab === key && st.evTabActive, tab === key && { shadowColor: theme.accent }]} onPress={() => setTab(key)}>
+                <Text style={[st.evTabTxt, tab === key && { color: theme.accent }]}>{label} <Text style={st.evTabCt}>{n}</Text></Text>
               </Pressable>
             ))}
           </View>
 
           {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
             : list.map((x) => (
-              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, x.i === 'ME' && st.evRowYou]}>
+              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, x.i === 'ME' && st.evRowYou, x.i === 'ME' && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
                 <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
                 <View style={{ flex: 1 }}>
                   <Text style={st.evRowN}>{x.i === 'ME' ? 'You' : x.name}</Text>
@@ -343,13 +406,13 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flas
           {p.mine && (
             <View style={st.evHost}>
               <Text style={st.evHostLabel}>HOST TOOLS</Text>
-              <Pressable style={[st.evNudge, nudged && st.evNudgeDone]} onPress={() => { setNudged(true); onNudge(p.id); setTimeout(() => setNudged(false), 2200); }}>
-                <Text style={[st.evNudgeTxt, nudged && { color: '#fff' }]}>{nudged ? '✓ Nudged pending invites' : '⚡ Nudge Pending Invites'}</Text>
+              <Pressable style={[st.evNudge, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }, nudged && st.evNudgeDone]} onPress={() => { setNudged(true); onNudge(p.id); setTimeout(() => setNudged(false), 2200); }}>
+                <Text style={[st.evNudgeTxt, { color: theme.accent }, nudged && { color: '#fff' }]}>{nudged ? '✓ Nudged pending invites' : '⚡ Nudge Pending Invites'}</Text>
               </Pressable>
               <View style={{ marginTop: 22 }}>
                 <Text style={[st.evHostLabel, { marginTop: 4 }]}>HOST ANNOUNCEMENT PINBOARD</Text>
                 <TextInput style={st.evPin} multiline textAlignVertical="top" value={note} onChangeText={setNote} placeholder="Pin a note for attendees — logistics, what to bring, where to meet…" placeholderTextColor={colors.textGray} />
-                <Pressable style={st.evPinSave} onPress={() => onSaveNote(p.id, note)}><Text style={st.evPinSaveTxt}>Save note</Text></Pressable>
+                <Pressable style={[st.evPinSave, { backgroundColor: theme.accent }]} onPress={() => onSaveNote(p.id, note)}><Text style={st.evPinSaveTxt}>Save note</Text></Pressable>
               </View>
               <Pressable style={st.evDelete} onPress={() => Alert.alert('Delete event', `Delete "${p.name}"? This can't be undone.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(p.id) }])}>
                 <Text style={st.evDeleteTxt}>Delete event</Text>
@@ -363,7 +426,8 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flas
 }
 
 /* ---------- Create-plan sheet ---------- */
-function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedule }: { visible: boolean; onClose: () => void; onCreate: (p: MockPlan) => void; flash: (m: string) => void; friends: InvitePerson[]; mySchedule?: string[] }) {
+function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedule, initial }: { visible: boolean; onClose: () => void; onCreate: (p: MockPlan) => void; flash: (m: string) => void; friends: InvitePerson[]; mySchedule?: string[]; initial?: { emoji: string; name: string; place?: string } | null }) {
+  const { theme } = useTheme();
   const [emoji, setEmoji] = useState('🍽️');
   const [name, setName] = useState('');
   const [where, setWhere] = useState('');
@@ -375,7 +439,8 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
   const [sortOpen, setSortOpen] = useState(false);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
-  useEffect(() => { if (visible) { setEmoji('🍽️'); setName(''); setWhere(''); setWhen(''); setPills(new Set()); setSearchOpen(false); setQ(''); setAdded(new Set()); } }, [visible]);
+  // reset on open; an Activity Idea pre-fills the emoji + title + place
+  useEffect(() => { if (visible) { setEmoji(initial?.emoji ?? '🍽️'); setName(initial?.name ?? ''); setWhere(initial?.place ?? ''); setWhen(''); setPills(new Set()); setSearchOpen(false); setQ(''); setAdded(new Set()); } }, [visible, initial]);
 
   const rows = useMemo(() => [...friends].sort((a, b) => sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), [q, sort, friends]);
 
@@ -404,19 +469,29 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
       <View style={st.paGroup}>
         <Text style={st.paLabel}>WHAT'S THE PLAN?</Text>
         <View style={st.paActs}>
-          {PA_EMOJIS.map((e) => <Pressable key={e} style={[st.paEmoji, emoji === e && st.paEmojiSel]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>)}
-          <Pressable style={[st.paEmoji, st.paCustom, emoji === '🎯' && st.paEmojiSel]} onPress={() => setEmoji('🎯')}><Text style={{ fontSize: 20, color: colors.accent }}>➕</Text></Pressable>
+          {PA_EMOJIS.map((e) => <Pressable key={e} style={[st.paEmoji, { shadowColor: theme.accent }, emoji === e && st.paEmojiSel, emoji === e && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>)}
+          {/* custom slot — also hosts a pre-filled Activity Idea emoji that isn't in the quick row */}
+          {(() => {
+            const isCustom = !PA_EMOJIS.includes(emoji);
+            return (
+              <Pressable style={[st.paEmoji, { shadowColor: theme.accent }, st.paCustom, isCustom && st.paEmojiSel, isCustom && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setEmoji('🎯')}>
+                {isCustom && emoji !== '🎯'
+                  ? <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                  : <Text style={{ fontSize: 20, color: theme.accent }}>➕</Text>}
+              </Pressable>
+            );
+          })()}
         </View>
-        <Pressable style={st.paSugg} onPress={() => { setEmoji('🍽️'); setName('Smash & Subs'); setWhere('Your place'); flash('Suggestion applied ✨'); }}>
+        <Pressable style={[st.paSugg, { borderColor: `rgba(${theme.accentRgb}, 0.28)` }]} onPress={() => { setEmoji('🍽️'); setName('Smash & Subs'); setWhere('Your place'); flash('Suggestion applied ✨'); }}>
           <Text style={{ fontSize: 22 }}>⚡</Text>
-          <View style={{ flex: 1 }}><Text style={st.paSuggT1}>SUGGESTED</Text><Text style={st.paSuggT2} numberOfLines={1}>Smash & Subs at your place</Text></View>
+          <View style={{ flex: 1 }}><Text style={[st.paSuggT1, { color: theme.accent }]}>SUGGESTED</Text><Text style={st.paSuggT2} numberOfLines={1}>Smash & Subs at your place</Text></View>
         </Pressable>
       </View>
 
       <View style={st.paGroup}>
         <View style={st.paDuo}>
-          <View style={st.paField}><Text style={st.paLabel}>THE MOVE</Text><TextInput style={st.paInput} placeholder="Name it" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} maxLength={32} /></View>
-          <View style={st.paField}><Text style={st.paLabel}>WHERE?</Text><TextInput style={st.paInput} placeholder="Add a place" placeholderTextColor={colors.textGray} value={where} onChangeText={setWhere} maxLength={32} /></View>
+          <View style={st.paField}><Text style={st.paLabel}>THE MOVE</Text><TextInput style={[st.paInput, { shadowColor: theme.accent }]} placeholder="Name it" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} maxLength={32} /></View>
+          <View style={st.paField}><Text style={st.paLabel}>WHERE?</Text><TextInput style={[st.paInput, { shadowColor: theme.accent }]} placeholder="Add a place" placeholderTextColor={colors.textGray} value={where} onChangeText={setWhere} maxLength={32} /></View>
         </View>
       </View>
 
@@ -427,26 +502,26 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
             {INVITE_PILLS.map((p) => {
               const on = pills.has(p.label);
               return (
-                <Pressable key={p.label} style={[st.paPill, p.near && !on && st.paPillNear, on && st.paPillOn]} onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
+                <Pressable key={p.label} style={[st.paPill, p.near && !on && st.paPillNear, on && st.paPillOn, on && { backgroundColor: theme.accent, borderColor: theme.accent }]} onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
                   <Text style={[st.paPillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{p.label}</Text>
                 </Pressable>
               );
             })}
           </View>
         )}
-        <Pressable style={st.paAllBtn} onPress={() => setSearchOpen((o) => !o)}><Text style={st.paAllBtnTxt}>{searchOpen ? 'Close friend search' : (USE_FIREBASE ? 'Choose friends' : 'Search all friends')}</Text></Pressable>
+        <Pressable style={[st.paAllBtn, { borderColor: theme.accent }]} onPress={() => setSearchOpen((o) => !o)}><Text style={[st.paAllBtnTxt, { color: theme.accent }]}>{searchOpen ? 'Close friend search' : (USE_FIREBASE ? 'Choose friends' : 'Search all friends')}</Text></Pressable>
         {searchOpen && (
           <View style={{ marginTop: 10 }}>
-            <TextInput style={[st.paInput, { marginBottom: 10 }]} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+            <TextInput style={[st.paInput, { marginBottom: 10, shadowColor: theme.accent }]} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
             <View style={st.sortRow}>
               <Text style={st.sortLabel}>ALL FRIENDS</Text>
               <View>
-                <Pressable style={st.sortChip} onPress={() => setSortOpen((o) => !o)}><Text style={st.sortChipTxt}>{SORT_LABEL[sort]}</Text><Text style={st.sortTri}>▾</Text></Pressable>
+                <Pressable style={[st.sortChip, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]} onPress={() => setSortOpen((o) => !o)}><Text style={[st.sortChipTxt, { color: theme.accent }]}>{SORT_LABEL[sort]}</Text><Text style={[st.sortTri, { color: theme.accent }]}>▾</Text></Pressable>
                 {sortOpen && (
-                  <Rise duration={D.riseMenu} style={st.sortMenu}>
+                  <Rise duration={D.riseMenu} style={[st.sortMenu, { shadowColor: theme.accent }]}>
                     {(['rec', 'dist', 'time'] as SortMode[]).map((m) => (
-                      <Pressable key={m} style={[st.sortOpt, m === sort && st.sortOptSel]} onPress={() => { setSort(m); setSortOpen(false); }}>
-                        <Text style={[st.sortOptTxt, m === sort && { color: colors.accent }]}>{SORT_LABEL[m]}</Text>{m === sort && <Ionicons name="checkmark" size={12} color={colors.accent} />}
+                      <Pressable key={m} style={[st.sortOpt, m === sort && st.sortOptSel, m === sort && { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]} onPress={() => { setSort(m); setSortOpen(false); }}>
+                        <Text style={[st.sortOptTxt, m === sort && { color: theme.accent }]}>{SORT_LABEL[m]}</Text>{m === sort && <Ionicons name="checkmark" size={12} color={theme.accent} />}
                       </Pressable>
                     ))}
                   </Rise>
@@ -460,7 +535,7 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
                 <View key={f.id} style={st.frow}>
                   <LinearGradient colors={gradForColor(f.avatarColor)} start={GS} end={GE} style={st.frowAvatar}><Text style={st.frowAvatarTxt}>{f.initials}</Text></LinearGradient>
                   <View style={{ flex: 1 }}><Text style={st.frowN}>{f.name}</Text><Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{f.dist > 0 && <Text style={st.frowDist}> · {f.dist} mi</Text>}</Text></View>
-                  <Pressable style={[st.frowAdd, on && st.frowAddOn]} onPress={() => { setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; }); if (!on) flash('Inviting ' + f.name); }}><Text style={[st.frowAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text></Pressable>
+                  <Pressable style={[st.frowAdd, { backgroundColor: theme.accent }, on && st.frowAddOn]} onPress={() => { setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; }); if (!on) flash('Inviting ' + f.name); }}><Text style={[st.frowAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text></Pressable>
                 </View>
               );
             })}
@@ -471,10 +546,10 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
       <View style={st.paGroup}>
         <Text style={st.paLabel}>WHEN?</Text>
         <TextInput style={st.paInput} placeholder="e.g. Fri 7:00 PM" placeholderTextColor={colors.textGray} value={when} onChangeText={setWhen} maxLength={28} />
-        <Pressable style={st.paAuto} onPress={autoTime}><Text style={{ fontSize: 16 }}>⚡</Text><Text style={st.paAutoTxt}>{checking ? 'Checking schedules…' : 'Auto-choose best time'}</Text></Pressable>
+        <Pressable style={[st.paAuto, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)`, borderColor: `rgba(${theme.accentRgb}, 0.28)` }]} onPress={autoTime}><Text style={{ fontSize: 16 }}>⚡</Text><Text style={[st.paAutoTxt, { color: theme.accent }]}>{checking ? 'Checking schedules…' : 'Auto-choose best time'}</Text></Pressable>
       </View>
 
-      <Pressable style={st.paCreate} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || 'TBD', loc: where.trim() || 'TBD', invited: ['ME', ...added], going: 1, maybe: 0, mine: true, day: 0, people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...[...added].map((i) => ({ i, name: i, st: 'invited' as const, circle: '' }))] })}>
+      <Pressable style={[st.paCreate, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || 'TBD', loc: where.trim() || 'TBD', invited: ['ME', ...added], going: 1, maybe: 0, mine: true, day: 0, people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...[...added].map((i) => ({ i, name: i, st: 'invited' as const, circle: '' }))] })}>
         <Text style={st.paCreateTxt}>Create plan</Text>
       </Pressable>
       <View style={{ height: 10 }} />
@@ -495,15 +570,21 @@ const st = StyleSheet.create({
   joinBtnTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
   empty: { textAlign: 'center', fontSize: 13.5, color: colors.textGray, padding: 22, lineHeight: 21 },
 
-  suggChip: { width: 86, backgroundColor: '#fff', borderRadius: 18, paddingTop: 13, paddingBottom: 11, paddingHorizontal: 8, alignItems: 'center', rowGap: 7, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
-  suggAv: { position: 'relative' },
-  suggAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  suggAvatarTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  suggAdd: { position: 'absolute', top: -3, right: -3, width: 21, height: 21, borderRadius: 10.5, backgroundColor: colors.accent, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  suggAddOn: { backgroundColor: colors.free },
-  suggAddTxt: { color: '#fff', fontSize: 13, fontWeight: '700', lineHeight: 15 },
-  suggNm: { fontSize: 12, fontWeight: '600', color: colors.textDark, textAlign: 'center' },
-  suggSub: { fontSize: 10, color: colors.textGray, marginTop: -3 },
+  /* Activity Ideas — full-width paged suggestion cards + dot pager */
+  ideaCard: { backgroundColor: '#fff', borderRadius: 20, borderWidth: 1.5, borderColor: 'transparent', paddingVertical: 15, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', columnGap: 13, shadowColor: '#e1457e', shadowOpacity: 0.07, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  ideaIc: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  ideaNm: { fontSize: 16, fontWeight: '800', color: colors.textDark, letterSpacing: -0.2 },
+  ideaMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
+  ideaFaces: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  ideaFace: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff' },
+  ideaFaceTxt: { color: '#fff', fontSize: 8.5, fontWeight: '700' },
+  ideaCnt: { fontSize: 11.5, fontWeight: '600', color: colors.textGray, marginLeft: 7, flexShrink: 1 },
+  ideaGo: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  ideaBadge: { position: 'absolute', top: 11, right: 12, borderRadius: 999, overflow: 'hidden', paddingVertical: 4, paddingHorizontal: 9, zIndex: 2 },
+  ideaBadgeSpon: { backgroundColor: '#f1e7ec' },
+  ideaBadgeTxt: { color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  ideaDots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', columnGap: 6, marginTop: 9, marginBottom: 2 },
+  ideaDot: { width: 6, height: 6, borderRadius: 999 },
 
   upCard: { backgroundColor: '#fff', borderRadius: 22, padding: 16, marginBottom: 12, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   upMine: { borderWidth: 1.5, borderColor: 'rgba(32, 201, 151,0.35)' },

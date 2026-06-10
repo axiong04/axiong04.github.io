@@ -4,13 +4,13 @@ import { BlurView } from 'expo-blur';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { colors } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 
 /* Custom frosted bottom nav — exact port of .nav (00-foundation §7).
    92px panel + safe-area inset, rgba(255,255,255,0.92) over a blur(20px) backdrop,
    1px top hairline, space-around. Each item: 24×24 SVG icon (active strokeWidth 2.2 vs 2),
    10.5/600 label (#71636c inactive → #e1457e active), 5px accent nav-dot when active. */
 
-const ACTIVE = colors.accent;   // #e1457e
 const INACTIVE = colors.textGray; // #71636c
 
 /* SVG glyphs, 24×24 viewBox, fill none, stroke=currentColor, round caps/joins. */
@@ -47,6 +47,7 @@ function NavIcon({ name, color, sw }: { name: string; color: string; sw: number 
 
 export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
   return (
     <View style={[st.nav, { paddingBottom: Math.max(insets.bottom - 8, 6) }]}>
       <BlurView intensity={20} tint="light" style={StyleSheet.absoluteFill} />
@@ -57,7 +58,7 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           const { options } = descriptors[route.key];
           const label = (options.title ?? route.name) as string;
           const active = state.index === i;
-          const color = active ? ACTIVE : INACTIVE;
+          const color = active ? theme.accent : INACTIVE;
           const onPress = () => {
             const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!active && !event.defaultPrevented) navigation.navigate(route.name);
@@ -66,7 +67,7 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
             <Pressable key={route.key} style={st.item} onPress={onPress} accessibilityRole="button" accessibilityState={active ? { selected: true } : {}}>
               <NavIcon name={route.name} color={color} sw={active ? 2.2 : 2} />
               <Text style={[st.label, { color }]}>{label}</Text>
-              <View style={[st.dot, active && { backgroundColor: ACTIVE }]} />
+              <View style={[st.dot, active && { backgroundColor: theme.accent }]} />
             </Pressable>
           );
         })}

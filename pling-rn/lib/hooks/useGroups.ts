@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
-  collection, onSnapshot, query, where, doc, addDoc, updateDoc,
+  collection, onSnapshot, query, where, doc, addDoc, updateDoc, limit,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { logEvent } from '@/lib/events';
 import type { Group, GroupEvent, Rsvp } from '@/lib/types';
 
 /** Groups you're a member of. Events live in groups/{id}/events subcollection. */
@@ -10,7 +11,7 @@ export function useGroups(uid: string | null) {
   const [groups, setGroups] = useState<Group[]>([]);
   useEffect(() => {
     if (!uid) { setGroups([]); return; }
-    const q = query(collection(db, 'groups'), where('members', 'array-contains', uid));
+    const q = query(collection(db, 'groups'), where('members', 'array-contains', uid), limit(50));
     return onSnapshot(q, (snap) => {
       setGroups(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Group)));
     });
@@ -30,17 +31,23 @@ export function useGroupEvents(groupId: string | null) {
   return events;
 }
 
+/* NOTE: no `heat` field. Firestore rejects nested arrays (array-of-arrays) and aborts the
+   whole write — that silent failure is why created groups never appeared in the console.
+   Best-times heat is derived live from member schedules in groupToMock, never stored. */
 export async function createGroup(name: string, emoji: string, memberUids: string[]) {
-  return addDoc(collection(db, 'groups'), {
-    name, emoji, members: memberUids,
-    heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]),
-  });
+  const ref = await addDoc(collection(db, 'groups'), { name, emoji, members: memberUids });
+  logEvent(memberUids[0], 'group_created', { withUids: memberUids.slice(1) }); // creator is first uid
+  return ref;
 }
 
 export async function proposeEvent(groupId: string, ev: Omit<GroupEvent, 'id'>) {
-  return addDoc(collection(db, 'groups', groupId, 'events'), ev);
+  const ref = await addDoc(collection(db, 'groups', groupId, 'events'), ev);
+  const host = Object.keys(ev.rsvps ?? {})[0]; // proposer is the first (going) rsvp
+  logEvent(host, 'event_proposed', { activity: ev.title, place: ev.place });
+  return ref;
 }
 
 export async function setEventRsvp(groupId: string, eventId: string, uid: string, choice: Rsvp) {
   await updateDoc(doc(db, 'groups', groupId, 'events', eventId), { [`rsvps.${uid}`]: choice });
+  logEvent(uid, 'event_rsvp', { choice });
 }

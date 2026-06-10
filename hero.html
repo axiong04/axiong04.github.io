@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pling — Hero</title>
-    <link rel="stylesheet" href="styles.css?v=16">
+    <link rel="stylesheet" href="styles.css?v=23">
+    <script src="nav.js?v=9"></script>
     <style>
         /* ============================================================
            HERO ANIMATION — a single phone clicking through the real app.
@@ -42,8 +43,8 @@
             width: 30px; height: 30px;
             border-radius: 50%;
             background: rgba(255,255,255,0.92);
-            border: 1.5px solid rgba(224, 90, 132,0.55);
-            box-shadow: 0 6px 18px rgba(224, 90, 132,0.35), 0 0 0 6px rgba(224, 90, 132,0.12);
+            border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+            box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.35), 0 0 0 6px rgba(var(--accent-rgb), 0.12);
             transform: translate(-50%, -50%);
             pointer-events: none;
             opacity: 0;
@@ -55,7 +56,7 @@
             content: '';
             position: absolute; inset: -4px;
             border-radius: 50%;
-            border: 2px solid rgba(224, 90, 132,0.7);
+            border: 2px solid rgba(var(--accent-rgb), 0.7);
             opacity: 0;
         }
         #dot.ripple::after { animation: dotRipple 0.6s ease-out; }
@@ -208,10 +209,15 @@ function resetApp() {
 // TOUR — one phone, clicking through the menus. Edit freely.
 // ============================================================
 async function tour() {
+    // PERF: bail between steps when the landing scrolls this iframe off-screen
+    // (`paused` flips via postMessage) — otherwise a full ~12s tour keeps
+    // animating the nested app invisibly.
+
     // 1) slide to Available (the signature gesture)
     await moveDotTo('#knob', 420);
     await slideToAvailable(1050);
     await sleep(750);
+    if (paused) return;
 
     // 2) open a friend's profile
     await moveDotTo('.friend[onclick*="Emily Carter"]', 520);
@@ -219,6 +225,7 @@ async function tour() {
     hideDot();
     call('openProfile', 'Emily Carter');
     await sleep(950);
+    if (paused) { call('closeProfile'); return; }
 
     // 3) tap a recommended activity inside the profile
     await sleep(150);
@@ -231,6 +238,7 @@ async function tour() {
     hideDot();
     call('closeProfile');
     await sleep(650);
+    if (paused) return;
 
     // 4) open the duration picker from the status card
     await moveDotTo('.duration-pill', 520);
@@ -248,6 +256,7 @@ async function tour() {
     await sleep(550);
     call('closeDur');
     await sleep(600);
+    if (paused) return;
 
     // 5) open settings
     await moveDotTo('.gear', 520);
@@ -263,6 +272,7 @@ async function tour() {
     hideDot();
     call('closeSettings');
     await sleep(650);
+    if (paused) return;
 
     // 6) start-a-hangout (only visible while Available)
     await moveDotTo('.start-hangout', 520);

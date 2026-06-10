@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { logEvent } from '@/lib/events';
 import type { UserDoc, Availability } from '@/lib/types';
 
 /** Your own user doc + a setter that writes status changes live.
@@ -26,6 +27,7 @@ export function useMyStatus(uid: string | null) {
         : null;
     // merge: create-or-update (never throws "no document to update")
     await setDoc(doc(db, 'users', uid), { status, freeUntil, updatedAt: serverTimestamp() }, { merge: true });
+    logEvent(uid, status === 'free' ? 'status_free' : 'status_busy', { durationMins: freeForMins });
   }
 
   /** Merge-write arbitrary fields on your user doc (settings, name, geo, …). */

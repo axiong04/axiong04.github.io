@@ -12,7 +12,7 @@ import { AppName } from '@/components/AppName';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Toggle } from '@/components/Toggle';
 import { Rise, FadeUp } from '@/components/Rise';
-import { Avatar, Dot } from '@/components/ui';
+import { Avatar, Dot, EmptyState } from '@/components/ui';
 import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { FRIENDS, HANGOUTS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type MockRoutine, type You } from '@/data/mock';
@@ -20,19 +20,20 @@ import { RoutineEditor } from '@/components/RoutineEditor';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
 import { colors } from '@/theme/tokens';
+import { useTheme, THEMES, THEME_ORDER, type ThemeKey, type ResolvedTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { USE_FIREBASE, durToMins } from '@/lib/config';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useMyStatus } from '@/lib/hooks/useMyStatus';
-import { useFriends, useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
+import { useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
+import { useMe, useMyFriends, useUsers } from '@/lib/live';
 import { useRoutines, createRoutine, updateRoutine, deleteRoutineDoc } from '@/lib/hooks/useRoutines';
 import { sendPling } from '@/lib/hooks/usePlings';
 import { createHangout, useHangouts, setRsvp as liveSetRsvp } from '@/lib/hooks/useHangouts';
-import { useUsers } from '@/lib/hooks/useUsers';
 import { friendToMock, friendsToInvite, profileFromMock, hangoutToHome, type InvitePerson } from '@/lib/adapters';
 import { getDeviceLocation } from '@/lib/location';
+import { useLocationWatch } from '@/lib/hooks/useLocation';
 import { uploadAvatar } from '@/lib/photo';
 import { routinesToGrid, isBusyNow } from '@/lib/schedule';
 import { seedDemo, unseedDemo } from '@/lib/seed';
@@ -56,6 +57,7 @@ const fmtCountdown = (s: number) => {
 export default function Home() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { theme, saved: savedTheme, setTheme } = useTheme();
   const [feed, setFeed] = useState<'friends' | 'invites'>('friends');
   const [sort, setSort] = useState<SortMode>('rec');
   const [sortOpen, setSortOpen] = useState(false);
@@ -72,7 +74,7 @@ export default function Home() {
   const [rtMode, setRtMode] = useState<'add' | 'edit'>('add');
   const [rtInitial, setRtInitial] = useState<MockRoutine | null>(null);
   const [calSheetOpen, setCalSheetOpen] = useState(false);
-  const [setView, setSetView] = useState<'main' | 'account' | 'schedule' | 'notif' | 'privacy'>('main');
+  const [setView, setSetView] = useState<'main' | 'account' | 'appearance' | 'schedule' | 'notif' | 'privacy'>('main');
   const [name, setName] = useState('You');
   const [editingName, setEditingName] = useState(false);
   const [devBusy, setDevBusy] = useState(false);
@@ -100,7 +102,7 @@ export default function Home() {
   const [hangouts, setHangouts] = useState<MockHangout[]>(HANGOUTS.map((h) => ({ ...h })));
 
   const { uid } = useAuth();
-  const { me, setStatus, setUserField } = useMyStatus(USE_FIREBASE ? uid : null);
+  const { me, setStatus, setUserField } = useMe();
   const [localAvail, setLocalAvail] = useState(false);
   const available = USE_FIREBASE ? me?.status === 'free' : localAvail;
   const onSlide = (v: boolean) => (USE_FIREBASE ? setStatus(v ? 'free' : 'busy', durToMins(durLabel)) : setLocalAvail(v));
@@ -133,6 +135,11 @@ export default function Home() {
       setUserField({ privacy: { ...priv, location: false }, location: null, geo: null } as any);
     }
   }
+  // Continuously track position while location sharing is on — snaps once on enable,
+  // then re-writes only after 125m moves (Accuracy.Balanced = wifi/cell, not GPS chip).
+  useLocationWatch(isLive && priv.location, (geo, place) => {
+    setUserField({ geo, location: place || 'Shared' }).catch(() => {});
+  });
   const saveName = (v: string) => { if (isLive) setUserField({ name: v.trim() || 'You', initials: initialsOf(v) }); else setName(v); };
   // routines: live subcollection or local mock
   const liveRoutines = useRoutines(USE_FIREBASE ? uid : null);
@@ -173,11 +180,16 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [available, durTotal, durLabel]);
 
-  // ---- hero gradient/shadow crossfade ----
-  const heroP = useSharedValue(available ? 1 : 0);
-  useEffect(() => { heroP.value = withTiming(available ? 1 : 0, { duration: D.heroCrossfade, easing: EASE }); }, [available]); // eslint-disable-line
-  const greenStyle = useAnimatedStyle(() => ({ opacity: heroP.value }));
-  const heroShadow = useAnimatedStyle(() => ({ shadowColor: interpolateColor(heroP.value, [0, 1], ['rgba(74, 74, 232, 0.4)', 'rgba(224, 90, 132, 0.4)']) }));
+  // ---- hero background, driven by slider drag progress (real time) ----
+  // dragP (0=busy, 1=available) is updated by StatusSlider during a drag and eased (300ms) on
+  // release; also follows external status flips (auto-off, tap) via the slider's effect. busy =
+  // theme.busy (washed/derived from grad), available = theme.grad (vivid). Both stacked; the
+  // available layer's opacity = dragP, so the card blooms from the muted wash to the vivid
+  // gradient continuously as you slide. (expo-linear-gradient can't animate stop COLORS via
+  // reanimated — it processColor()s them at render — so we crossfade opacity between the two.)
+  const dragP = useSharedValue(available ? 1 : 0);
+  const availOverlay = useAnimatedStyle(() => ({ opacity: dragP.value }));
+  const heroShadow = useAnimatedStyle(() => ({ shadowColor: interpolateColor(dragP.value, [0, 1], [theme.busyShadow, theme.availShadow]) }));
 
   const flash = (m: string) => { setToast(m); };
 
@@ -191,7 +203,12 @@ export default function Home() {
   const fabStyle = useAnimatedStyle(() => ({ opacity: fabP.value, transform: [{ translateY: 220 * (1 - fabP.value) }] }));
 
   // Live friends when USE_FIREBASE, else mock. (uid is null in mock mode → hook no-ops.)
-  const liveFriends = useFriends(USE_FIREBASE ? uid : null);
+  // When "Fake dev data" is OFF, hide seeded demo_* friends.
+  const liveFriendsRaw = useMyFriends();
+  const liveFriends = useMemo(
+    () => (me?.devData ? liveFriendsRaw : liveFriendsRaw.filter((f) => !f.uid.startsWith('demo_'))),
+    [liveFriendsRaw, me?.devData],
+  );
   const favSet = useFavorites(USE_FIREBASE ? uid : null);
   const friendsData = USE_FIREBASE ? liveFriends.map((f, i) => friendToMock(f, i, favSet, me?.geo)) : FRIENDS;
 
@@ -222,7 +239,12 @@ export default function Home() {
   }, [query, chSort, inviteList]);
 
   // Live hangouts → Home invites/now feed (uid-resolved); mock state otherwise.
-  const liveHangouts = useHangouts(USE_FIREBASE ? uid : null);
+  const liveHangoutsRaw = useHangouts(USE_FIREBASE ? uid : null);
+  // When "Fake dev data" is OFF, hide seeded demo_* hangouts so no demo plans/invites show.
+  const liveHangouts = useMemo(
+    () => (me?.devData ? liveHangoutsRaw : liveHangoutsRaw.filter((h) => !h.id.startsWith('demo_'))),
+    [liveHangoutsRaw, me?.devData],
+  );
   const hMemberUids = useMemo(() => [...new Set(liveHangouts.flatMap((h) => h.members))], [liveHangouts]);
   const hUsers = useUsers(USE_FIREBASE ? hMemberUids : []);
   const homeHangouts = USE_FIREBASE && uid ? liveHangouts.map((h) => hangoutToHome(h, hUsers, uid)) : hangouts;
@@ -315,8 +337,8 @@ export default function Home() {
       <View style={st.header}>
         <AppName />
         <View style={{ flexDirection: 'row', columnGap: 10 }}>
-          <Pressable style={st.gear} onPress={() => { setSetView('main'); setSetOpen(true); }}>
-            <Ionicons name="settings-outline" size={22} color={colors.accent} />
+          <Pressable style={[st.gear, { shadowColor: theme.accent }]} onPress={() => { setSetView('main'); setSetOpen(true); }}>
+            <Ionicons name="settings-outline" size={22} color={theme.accent} />
           </Pressable>
           <NotifBell topInset={insets.top} />
         </View>
@@ -326,9 +348,9 @@ export default function Home() {
         {/* hero */}
         <Rise delay={50}>
           <Animated.View style={[st.hero, heroShadow]}>
-            <LinearGradient colors={['#B47CE0', '#E0A6E6']} start={{ x: 0, y: 0 }} end={{ x: 0.74, y: 0.83 }} style={StyleSheet.absoluteFill} />
-            <Animated.View style={[StyleSheet.absoluteFill, greenStyle]}>
-              <LinearGradient colors={['#ff8a5c', '#9a5cf0']} start={{ x: 0, y: 0 }} end={{ x: 0.74, y: 0.83 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={theme.busy} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <Animated.View style={[StyleSheet.absoluteFill, availOverlay]}>
+              <LinearGradient colors={theme.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
             </Animated.View>
             <HeroBubbles available={available} />
             <View style={st.heroTop}>
@@ -338,7 +360,7 @@ export default function Home() {
               </View>
             </View>
             <View style={{ zIndex: 1 }}>
-              <StatusSlider available={available} onChange={onSlide} />
+              <StatusSlider available={available} onChange={onSlide} progress={dragP} />
               <Pressable style={st.durationPill} onPress={() => setDurOpen(true)}>
                 <Text style={st.durationText}>{pill}</Text>
                 <Text style={st.chev}>▾</Text>
@@ -351,8 +373,8 @@ export default function Home() {
         <Rise delay={100} style={st.feedHead}>
           <View style={st.segmented}>
             {(['friends', 'invites'] as const).map((k) => (
-              <Pressable key={k} style={[st.segBtn, feed === k && st.segBtnActive]} onPress={() => setFeed(k)}>
-                <Text style={[st.segTxt, feed === k && st.segTxtActive]}>{k === 'friends' ? 'Friends' : 'Invites'}</Text>
+              <Pressable key={k} style={[st.segBtn, feed === k && st.segBtnActive, feed === k && { shadowColor: theme.accent }]} onPress={() => setFeed(k)}>
+                <Text style={[st.segTxt, feed === k && st.segTxtActive, feed === k && { color: theme.accent }]}>{k === 'friends' ? 'Friends' : 'Invites'}</Text>
               </Pressable>
             ))}
           </View>
@@ -364,33 +386,35 @@ export default function Home() {
             <View style={st.sortRow}>
               <Text style={st.sortLabel}>FRIENDS</Text>
               <View>
-                <Pressable style={st.sortChip} onPress={() => setSortOpen((o) => !o)}>
-                  <Text style={st.sortChipTxt}>{SORT_LABEL[sort]}</Text>
-                  <Text style={st.sortTri}>▾</Text>
+                <Pressable style={[st.sortChip, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]} onPress={() => setSortOpen((o) => !o)}>
+                  <Text style={[st.sortChipTxt, { color: theme.accent }]}>{SORT_LABEL[sort]}</Text>
+                  <Text style={[st.sortTri, { color: theme.accent }]}>▾</Text>
                 </Pressable>
                 {sortOpen && (
-                  <Rise duration={D.riseMenu} style={st.sortMenu}>
+                  <Rise duration={D.riseMenu} style={[st.sortMenu, { shadowColor: theme.accent }]}>
                     {(['rec', 'dist', 'time'] as SortMode[]).map((m) => (
-                      <Pressable key={m} style={[st.sortOpt, m === sort && st.sortOptSel]} onPress={() => { setSort(m); setSortOpen(false); }}>
-                        <Text style={[st.sortOptTxt, m === sort && { color: colors.accent }]}>{SORT_LABEL[m]}</Text>
-                        {m === sort && <Ionicons name="checkmark" size={12} color={colors.accent} />}
+                      <Pressable key={m} style={[st.sortOpt, m === sort && { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]} onPress={() => { setSort(m); setSortOpen(false); }}>
+                        <Text style={[st.sortOptTxt, m === sort && { color: theme.accent }]}>{SORT_LABEL[m]}</Text>
+                        {m === sort && <Ionicons name="checkmark" size={12} color={theme.accent} />}
                       </Pressable>
                     ))}
                   </Rise>
                 )}
               </View>
             </View>
-            <View style={st.counter}>
-              <View style={{ flex: 1 }}>
-                <Text style={st.counterBig}>{freeFriends.length} friends free</Text>
-                <Text style={st.counterSub}>right now · good time to link up</Text>
+            {friendsData.length > 0 && (
+              <View style={[st.counter, { borderColor: `rgba(${theme.accentRgb}, 0.08)` }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[st.counterBig, { color: theme.accent }]}>{freeFriends.length} friends free</Text>
+                  <Text style={[st.counterSub, { color: theme.accent }]}>right now · good time to link up</Text>
+                </View>
+                <View style={{ flexDirection: 'row' }}>
+                  {freeFriends.slice(0, 3).map((f, idx) => (
+                    <View key={f.id} style={[st.counterFace, idx > 0 && { marginLeft: -9 }]}><Text style={st.counterFaceTxt}>{f.initials}</Text></View>
+                  ))}
+                </View>
               </View>
-              <View style={{ flexDirection: 'row' }}>
-                {freeFriends.slice(0, 3).map((f, idx) => (
-                  <View key={f.id} style={[st.counterFace, idx > 0 && { marginLeft: -9 }]}><Text style={st.counterFaceTxt}>{f.initials}</Text></View>
-                ))}
-              </View>
-            </View>
+            )}
             {quickFriends.map((f, i) => (
               <Rise key={f.id} delay={160 + i * 40}>
                 <Pressable style={[st.friend, st.cardShadow]} onPress={() => setProfile(f.name)}>
@@ -400,15 +424,19 @@ export default function Home() {
                       <Text style={st.fName}>{f.name}</Text>
                       {f.fav && <Text style={{ color: '#FFC233', fontSize: 13, marginLeft: 6 }}>★</Text>}
                     </View>
-                    <Text style={st.fLoc}>{f.loc} · <Text style={st.fDist}>{dist(f.dist)}</Text></Text>
+                    <Text style={st.fLoc}>{f.loc} · <Text style={[st.fDist, { color: theme.accent }]}>{dist(f.dist)}</Text></Text>
                   </View>
                   {!!f.timer && <Text style={[st.timer, f.status !== 'free' && st.timerAway]}>{f.timer}</Text>}
                 </Pressable>
               </Rise>
             ))}
-            <Pressable onPress={() => router.push('/friends')}>
-              <Text style={st.seeAll}>See all friends →</Text>
-            </Pressable>
+            {friendsData.length === 0
+              ? <EmptyState emoji="👋" title="No friends yet" sub="Add friends to see who's free to hang. Head to the Friends tab to add by phone number." />
+              : (
+                <Pressable onPress={() => router.push('/friends')}>
+                  <Text style={[st.seeAll, { color: theme.accent }]}>See all friends →</Text>
+                </Pressable>
+              )}
           </View>
 
           {/* INVITES */}
@@ -424,7 +452,7 @@ export default function Home() {
       </ScrollView>
 
       {/* FAB — hidden while Busy, bounces up when Available */}
-      <AP style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }, fabStyle]} pointerEvents={available ? 'auto' : 'none'} onPress={() => setChooserOpen(true)}>
+      <AP style={[st.fab, { backgroundColor: theme.accent, shadowColor: theme.accent }, { bottom: Math.max(80, 58 + insets.bottom) + 14 }, fabStyle]} pointerEvents={available ? 'auto' : 'none'} onPress={() => setChooserOpen(true)}>
         <Text style={st.fabTxt}>+ Start a hangout</Text>
       </AP>
 
@@ -459,26 +487,26 @@ export default function Home() {
           const sel = durLabel === (d.secs == null ? 'Until I turn it off' : 'Free for ' + d.label);
           return (
             <Pressable key={d.label} style={st.durOpt} onPress={() => pickDur(d)}>
-              <Text style={[st.durOptTxt, sel && { color: colors.accent }]}>{d.label === 'Until I turn it off' ? 'Until I turn it off' : d.label}</Text>
-              {sel && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+              <Text style={[st.durOptTxt, sel && { color: theme.accent }]}>{d.label === 'Until I turn it off' ? 'Until I turn it off' : d.label}</Text>
+              {sel && <Ionicons name="checkmark" size={18} color={theme.accent} />}
             </Pressable>
           );
         })}
         <View style={st.durCustomRow}>
           <TextInput style={st.durCustomInput} placeholder="Custom — e.g. 90 min" placeholderTextColor={colors.textGray} value={customDur} onChangeText={setCustomDur} maxLength={18} returnKeyType="done" onSubmitEditing={setCustomDuration} />
-          <Pressable style={st.durSetBtn} onPress={setCustomDuration}><Text style={st.durSetTxt}>Set</Text></Pressable>
+          <Pressable style={[st.durSetBtn, { backgroundColor: theme.accent }]} onPress={setCustomDuration}><Text style={st.durSetTxt}>Set</Text></Pressable>
         </View>
         <View style={{ height: 10 }} />
       </AnimatedSheet>
 
       {/* chooser */}
       <AnimatedSheet visible={chooserOpen} onClose={() => setChooserOpen(false)} variant="chooser" scroll={false}>
-        <View style={st.suggBanner}>
+        <View style={[st.suggBanner, { backgroundColor: `rgba(${theme.accentRgb}, 0.08)`, borderColor: `rgba(${theme.accentRgb}, 0.28)` }]}>
           <View style={{ flex: 1 }}>
-            <Text style={st.suggT1}>⚡ SUGGESTED</Text>
+            <Text style={[st.suggT1, { color: theme.accent }]}>⚡ SUGGESTED</Text>
             <Text style={st.suggT2}>RPAC Gym</Text>
           </View>
-          <Pressable style={st.suggSend} onPress={() => {
+          <Pressable style={[st.suggSend, { backgroundColor: theme.accent }]} onPress={() => {
             setChooserOpen(false);
             if (isLive) {
               const myName = me?.name ?? 'Someone';
@@ -508,23 +536,23 @@ export default function Home() {
         <Text style={st.chLabel}>WHAT ARE YOU DOING?</Text>
         <View style={st.chActs}>
           {CH_EMOJIS.map((e) => (
-            <Pressable key={e} style={[st.chEmoji, chEmoji === e && st.chEmojiSel]} onPress={() => setChEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>
+            <Pressable key={e} style={[st.chEmoji, chEmoji === e && st.chEmojiSel, chEmoji === e && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setChEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>
           ))}
         </View>
         <TextInput style={st.input} placeholder="Name it (e.g. Coffee run)" placeholderTextColor={colors.textGray} value={chName} onChangeText={setChName} />
         <Text style={st.chLabel}>WHERE?</Text>
         <TextInput style={st.input} placeholder="Add a place" placeholderTextColor={colors.textGray} value={chPlace} onChangeText={setChPlace} />
         <Text style={st.chLabel}>WHEN?</Text>
-        <View style={st.chips}>{['Now', '+30 min', '+1 hr'].map((w) => (<Pressable key={w} style={[st.chip, chWhen === w && st.chipSel]} onPress={() => setChWhen(w)}><Text style={[st.chipTxt, chWhen === w && { color: colors.accent }]}>{w}</Text></Pressable>))}</View>
+        <View style={st.chips}>{['Now', '+30 min', '+1 hr'].map((w) => (<Pressable key={w} style={[st.chip, chWhen === w && st.chipSel, chWhen === w && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setChWhen(w)}><Text style={[st.chipTxt, chWhen === w && { color: theme.accent }]}>{w}</Text></Pressable>))}</View>
         <Text style={st.chLabel}>HOW LONG?</Text>
-        <View style={st.chips}>{['30 min', '1 hr', '2 hr'].map((d) => (<Pressable key={d} style={[st.chip, chDur === d && st.chipSel]} onPress={() => setChDur(d)}><Text style={[st.chipTxt, chDur === d && { color: colors.accent }]}>{d}</Text></Pressable>))}</View>
+        <View style={st.chips}>{['30 min', '1 hr', '2 hr'].map((d) => (<Pressable key={d} style={[st.chip, chDur === d && st.chipSel, chDur === d && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setChDur(d)}><Text style={[st.chipTxt, chDur === d && { color: theme.accent }]}>{d}</Text></Pressable>))}</View>
         <Text style={st.chLabel}>WHO'S COMING?</Text>
         {!USE_FIREBASE && (
           <View style={st.pillWrap}>
             {INVITE_PILLS.map((p) => {
               const on = pills.has(p.label);
               return (
-                <Pressable key={p.label} style={[st.pill, p.near && !on && st.pillNear, on && st.pillOn]}
+                <Pressable key={p.label} style={[st.pill, p.near && !on && st.pillNear, on && st.pillOn, on && { backgroundColor: theme.accent, borderColor: theme.accent }]}
                   onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
                   <Text style={[st.pillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{p.label}</Text>
                 </Pressable>
@@ -532,20 +560,20 @@ export default function Home() {
             })}
           </View>
         )}
-        <Pressable style={st.allBtn} onPress={() => setSearchOpen((o) => !o)}><Text style={st.allBtnTxt}>{searchOpen ? 'Close friend search' : (USE_FIREBASE ? 'Choose friends' : 'Search all friends')}</Text></Pressable>
+        <Pressable style={[st.allBtn, { borderColor: theme.accent }]} onPress={() => setSearchOpen((o) => !o)}><Text style={[st.allBtnTxt, { color: theme.accent }]}>{searchOpen ? 'Close friend search' : (USE_FIREBASE ? 'Choose friends' : 'Search all friends')}</Text></Pressable>
         {searchOpen && (
           <View style={{ marginTop: 10 }}>
             <TextInput style={[st.input, { marginTop: 0, marginBottom: 10 }]} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
             <View style={st.sortRow}>
               <Text style={st.sortLabel}>ALL FRIENDS</Text>
               <View>
-                <Pressable style={st.sortChip} onPress={() => setChSortOpen((o) => !o)}><Text style={st.sortChipTxt}>{SORT_LABEL[chSort]}</Text><Text style={st.sortTri}>▾</Text></Pressable>
+                <Pressable style={[st.sortChip, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]} onPress={() => setChSortOpen((o) => !o)}><Text style={[st.sortChipTxt, { color: theme.accent }]}>{SORT_LABEL[chSort]}</Text><Text style={[st.sortTri, { color: theme.accent }]}>▾</Text></Pressable>
                 {chSortOpen && (
-                  <Rise duration={D.riseMenu} style={st.sortMenu}>
+                  <Rise duration={D.riseMenu} style={[st.sortMenu, { shadowColor: theme.accent }]}>
                     {(['rec', 'dist', 'time'] as SortMode[]).map((m) => (
-                      <Pressable key={m} style={[st.sortOpt, m === chSort && st.sortOptSel]} onPress={() => { setChSort(m); setChSortOpen(false); }}>
-                        <Text style={[st.sortOptTxt, m === chSort && { color: colors.accent }]}>{SORT_LABEL[m]}</Text>
-                        {m === chSort && <Ionicons name="checkmark" size={12} color={colors.accent} />}
+                      <Pressable key={m} style={[st.sortOpt, m === chSort && { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }]} onPress={() => { setChSort(m); setChSortOpen(false); }}>
+                        <Text style={[st.sortOptTxt, m === chSort && { color: theme.accent }]}>{SORT_LABEL[m]}</Text>
+                        {m === chSort && <Ionicons name="checkmark" size={12} color={theme.accent} />}
                       </Pressable>
                     ))}
                   </Rise>
@@ -562,7 +590,7 @@ export default function Home() {
                     <Text style={st.frowN}>{f.name}</Text>
                     <Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{f.dist > 0 && <Text style={st.frowDist}> · {dist(f.dist)}</Text>}</Text>
                   </View>
-                  <Pressable style={[st.addBtn, on && st.addBtnOn]} onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
+                  <Pressable style={[st.addBtn, !on && { backgroundColor: theme.accent }, on && st.addBtnOn]} onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
                     <Text style={[st.addBtnTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
                   </Pressable>
                 </View>
@@ -570,7 +598,7 @@ export default function Home() {
             })}
           </View>
         )}
-        <Pressable style={st.createBtn} onPress={createHangoutNow}><Text style={st.createTxt}>Create hangout</Text></Pressable>
+        <Pressable style={[st.createBtn, { backgroundColor: theme.accent }]} onPress={createHangoutNow}><Text style={st.createTxt}>Create hangout</Text></Pressable>
         <View style={{ height: 10 }} />
       </AnimatedSheet>
 
@@ -584,9 +612,9 @@ export default function Home() {
             <>
               <Text style={st.setTitle}>Settings</Text>
               <View style={{ marginTop: 16, rowGap: 10 }}>
-                {([['👤', 'Account', 'Profile, phone number, sign out', 'account'], ['📅', 'Schedule & Availability', 'Calendar sync, recurring routines', 'schedule'], ['🔔', 'Notifications', 'Pings, nudges, sounds', 'notif'], ['🔒', 'Privacy', 'Location, who can see you', 'privacy']] as const).map(([e, a, b, v]) => (
-                  <Pressable key={v} style={st.menurow} onPress={() => setSetView(v)}>
-                    <View style={st.mi}><Text style={{ fontSize: 20 }}>{e}</Text></View>
+                {([['👤', 'Account', 'Profile, phone number, sign out', 'account'], ['🎨', 'Appearance', 'Accent color & theme', 'appearance'], ['📅', 'Schedule & Availability', 'Calendar sync, recurring routines', 'schedule'], ['🔔', 'Notifications', 'Pings, nudges, sounds', 'notif'], ['🔒', 'Privacy', 'Location, who can see you', 'privacy']] as const).map(([e, a, b, v]) => (
+                  <Pressable key={v} style={[st.menurow, { shadowColor: theme.accent }]} onPress={() => setSetView(v)}>
+                    <View style={[st.mi, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 20 }}>{e}</Text></View>
                     <View style={{ flex: 1 }}><Text style={st.menuA}>{a}</Text><Text style={st.menuB}>{b}</Text></View>
                     <Text style={st.menuChev}>›</Text>
                   </Pressable>
@@ -600,9 +628,9 @@ export default function Home() {
               <View style={{ alignItems: 'center', marginVertical: 6 }}>
                 <View>
                   <Avatar initials={initialsOf(nameVal)} size={88} uri={photo ?? me?.photoURL} />
-                  <Pressable style={st.acctCam} onPress={pickPhoto}><Ionicons name="camera" size={15} color="#fff" /></Pressable>
+                  <Pressable style={[st.acctCam, { backgroundColor: theme.accent }]} onPress={pickPhoto}><Ionicons name="camera" size={15} color="#fff" /></Pressable>
                 </View>
-                <Pressable onPress={pickPhoto}><Text style={st.acctChange}>Change photo</Text></Pressable>
+                <Pressable onPress={pickPhoto}><Text style={[st.acctChange, { color: theme.accent }]}>Change photo</Text></Pressable>
               </View>
               {editingName ? (
                 <TextInput style={st.input} value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} autoFocus onBlur={() => { saveName(name); setEditingName(false); }} onSubmitEditing={() => { saveName(name); setEditingName(false); }} returnKeyType="done" />
@@ -632,11 +660,35 @@ export default function Home() {
               }}><Text style={st.signoutTxt}>Sign out</Text></Pressable>
             </>
           )}
+          {setView === 'appearance' && (
+            <>
+              <SubHead title="Appearance" onBack={() => setSetView('main')} />
+              <Text style={st.setSub}>Pick an accent color for Pling</Text>
+              <Text style={st.setLabel}>THEME</Text>
+              <View style={st.thmGrid}>
+                {THEME_ORDER.map((k: ThemeKey) => {
+                  const t = THEMES[k];
+                  const sel = savedTheme === k;
+                  return (
+                    <Pressable key={k} style={[st.thmCard, st.cardShadow, sel && { borderColor: theme.accent }]} onPress={() => { setTheme(k); flash(t.name + ' theme applied 🎨'); }}>
+                      <LinearGradient colors={t.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.thmDot} />
+                      <Text style={st.thmName}>{t.name}</Text>
+                      {sel && <Ionicons name="checkmark" size={17} color={theme.accent} />}
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable style={st.thmDone} onPress={() => setSetOpen(false)}>
+                <LinearGradient colors={theme.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                <Text style={st.thmDoneTxt}>Done</Text>
+              </Pressable>
+            </>
+          )}
           {setView === 'schedule' && (
             <>
               <SubHead title="Schedule & Availability" onBack={() => setSetView('main')} />
-              <View style={st.calBanner}>
-                <View style={st.calIcon}><Text style={{ fontSize: 20 }}>📅</Text></View>
+              <View style={[st.calBanner, { shadowColor: theme.accent }]}>
+                <View style={[st.calIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 20 }}>📅</Text></View>
                 <View style={{ flex: 1 }}>
                   <Text style={st.calT}>Sync your calendar</Text>
                   {cal.connected ? (
@@ -645,7 +697,7 @@ export default function Home() {
                     <Text style={st.calS}>Auto-set busy during classes and events</Text>
                   )}
                 </View>
-                <Pressable style={st.connectBtn} onPress={openCalSheet}><Text style={st.connectTxt}>{cal.connected ? 'Manage' : 'Connect'}</Text></Pressable>
+                <Pressable style={[st.connectBtn, { backgroundColor: theme.accent }]} onPress={openCalSheet}><Text style={st.connectTxt}>{cal.connected ? 'Manage' : 'Connect'}</Text></Pressable>
               </View>
               {cal.connected && (
                 <View style={st.calSources}>
@@ -657,19 +709,19 @@ export default function Home() {
               {routinesData.map((r, i) => (
                 <Pressable key={r.id} style={[st.routine, st.cardShadow]} onPress={() => openEditRoutine(r)}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 }}>
-                    <View style={st.rIcon}><Text style={{ fontSize: 23 }}>{r.emoji}</Text></View>
+                    <View style={[st.rIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 23 }}>{r.emoji}</Text></View>
                     <View style={{ flex: 1 }}><Text style={st.rTitle}>{r.name}</Text><Text style={st.rWhen}>{r.when}</Text></View>
                     <Toggle on={r.on} onToggle={() => (isLive ? updateRoutine(uid!, r.id, { on: !r.on }).catch((e: any) => flash("Couldn't update — " + (e?.message ?? ''))) : setRoutines((rs) => rs.map((x, j) => (j === i ? { ...x, on: !x.on } : x))))} />
                   </View>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <View style={{ flexDirection: 'row', columnGap: 5 }}>
-                      {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, di) => (<View key={di} style={[st.day, r.days.includes(di) && st.dayOn]}><Text style={[st.dayTxt, r.days.includes(di) && { color: '#fff' }]}>{d}</Text></View>))}
+                      {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, di) => (<View key={di} style={[st.day, r.days.includes(di) && st.dayOn, r.days.includes(di) && { backgroundColor: theme.accent }]}><Text style={[st.dayTxt, r.days.includes(di) && { color: '#fff' }]}>{d}</Text></View>))}
                     </View>
-                    <View style={{ flexDirection: 'row' }}>{r.friends.map((i2, idx) => <View key={i2} style={[st.joiner, idx > 0 && { marginLeft: -8 }]}><Text style={st.joinerTxt}>{initialsById.get(i2) ?? i2}</Text></View>)}</View>
+                    <View style={{ flexDirection: 'row' }}>{r.friends.map((i2, idx) => <View key={i2} style={[st.joiner, { backgroundColor: `rgba(${theme.accentRgb}, 0.14)` }, idx > 0 && { marginLeft: -8 }]}><Text style={[st.joinerTxt, { color: theme.accent }]}>{initialsById.get(i2) ?? i2}</Text></View>)}</View>
                   </View>
                 </Pressable>
               ))}
-              <Pressable style={st.addRoutine} onPress={openNewRoutine}><Text style={st.addRoutineTxt}>+ New routine</Text></Pressable>
+              <Pressable style={st.addRoutine} onPress={openNewRoutine}><Text style={[st.addRoutineTxt, { color: theme.accent }]}>+ New routine</Text></Pressable>
             </>
           )}
           {setView === 'notif' && (
@@ -705,37 +757,40 @@ function SetSlide({ children }: { children: React.ReactNode }) {
 }
 
 function SubHead({ title, onBack }: { title: string; onBack: () => void }) {
+  const { theme } = useTheme();
   return (
     <View style={st.subHead}>
-      <Pressable style={st.backBtn} onPress={onBack}><Ionicons name="chevron-back" size={20} color={colors.accent} /></Pressable>
+      <Pressable style={st.backBtn} onPress={onBack}><Ionicons name="chevron-back" size={20} color={theme.accent} /></Pressable>
       <Text style={[st.setTitle, { textAlign: 'left', flex: 1, marginBottom: 0 }]}>{title}</Text>
     </View>
   );
 }
 function SetRow({ icon, t, s, right, onPress }: { icon: string; t: string; s: string; right: React.ReactNode; onPress?: () => void }) {
+  const { theme } = useTheme();
   const inner = (
     <>
-      <View style={st.calIcon}><Text style={{ fontSize: 20 }}>{icon}</Text></View>
+      <View style={[st.calIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 20 }}>{icon}</Text></View>
       <View style={{ flex: 1 }}><Text style={st.calT}>{t}</Text><Text style={st.calS}>{s}</Text></View>
       {right}
     </>
   );
   return onPress
-    ? <Pressable style={st.calBanner} onPress={onPress}>{inner}</Pressable>
-    : <View style={st.calBanner}>{inner}</View>;
+    ? <Pressable style={[st.calBanner, { shadowColor: theme.accent }]} onPress={onPress}>{inner}</Pressable>
+    : <View style={[st.calBanner, { shadowColor: theme.accent }]}>{inner}</View>;
 }
 
 function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You) => void }) {
+  const { theme } = useTheme();
   const pill = { host: 'Hosting', going: 'Going', maybe: 'Maybe', cant: "Can't", invited: '' }[h.you];
   const isInvited = h.you === 'invited';
   return (
     <View style={[st.invCard, st.cardShadow, h.you === 'cant' && { opacity: 0.58 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12 }}>
-        <View style={st.invIcon}><Text style={{ fontSize: 21 }}>{h.emoji}</Text></View>
+        <View style={[st.invIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 21 }}>{h.emoji}</Text></View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8 }}>
             <Text style={st.invTitle}>{h.title}</Text>
-            {!isInvited && pill ? <Text style={[st.invPill, pillStyle(h.you)]}>{pill}</Text> : null}
+            {!isInvited && pill ? <Text style={[st.invPill, pillStyle(h.you, theme)]}>{pill}</Text> : null}
           </View>
           <Text style={st.invSub}>{isInvited ? `${h.host} invited you · ${h.place}` : `${h.host} · ${h.place} · ${h.when}`}</Text>
         </View>
@@ -754,7 +809,7 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
           {(['going', 'maybe', 'cant'] as You[]).map((c) => {
             const sel = h.you === c;
             return (
-              <Pressable key={c} style={[st.invBtn, sel && invBtnSel(c)]} onPress={() => onRsvp(h.id, c)}>
+              <Pressable key={c} style={[st.invBtn, sel && invBtnSel(c, theme)]} onPress={() => onRsvp(h.id, c)}>
                 <Text style={[st.invBtnTxt, sel && { color: c === 'maybe' ? '#5b4b00' : '#fff' }]}>{c === 'going' ? 'Going' : c === 'maybe' ? 'Maybe' : "Can't"}</Text>
               </Pressable>
             );
@@ -764,14 +819,14 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
     </View>
   );
 }
-function pillStyle(y: You) {
+function pillStyle(y: You, theme: ResolvedTheme) {
   if (y === 'going') return { color: colors.free, backgroundColor: 'rgba(32, 201, 151,0.14)' };
   if (y === 'maybe') return { color: '#c98a00', backgroundColor: 'rgba(255,204,51,0.2)' };
   if (y === 'cant') return { color: '#e23b3b', backgroundColor: 'rgba(255,90,90,0.14)' };
-  return { color: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.12)' };
+  return { color: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.12)` };
 }
-function invBtnSel(c: You) {
-  if (c === 'going') return { backgroundColor: colors.accent, borderColor: colors.accent };
+function invBtnSel(c: You, theme: ResolvedTheme) {
+  if (c === 'going') return { backgroundColor: theme.accent, borderColor: theme.accent };
   if (c === 'maybe') return { backgroundColor: colors.busy, borderColor: colors.busy };
   return { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a' };
 }
@@ -901,6 +956,13 @@ const st = StyleSheet.create({
 
   setTitle: { fontSize: 22, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginBottom: 4, letterSpacing: -0.4 },
   setLabel: { fontSize: 12.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 22, marginBottom: 10, marginLeft: 2 },
+  setSub: { fontSize: 13.5, color: colors.textGray, marginTop: 2, marginLeft: 2 },
+  thmGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  thmCard: { width: '48.5%', flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 13, paddingHorizontal: 14, borderWidth: 1.5, borderColor: 'transparent' },
+  thmDot: { width: 34, height: 34, borderRadius: 17 },
+  thmName: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.textDark },
+  thmDone: { marginTop: 20, borderRadius: 18, paddingVertical: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  thmDoneTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
   menurow: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 15, paddingHorizontal: 16, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   mi: { width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   menuA: { fontSize: 15.5, fontWeight: '700', color: colors.textDark },

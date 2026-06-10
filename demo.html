@@ -353,6 +353,23 @@
         /* when embedded in the landing page, hide debug chrome (Restart + progress) */
         .demo-embedded .demo-controls,
         .demo-embedded .demo-progress { display: none !important; }
+        /* back-to-site button — top-left, hidden when embedded in the landing iframe */
+        .demo-back {
+            position: fixed; top: 22px; left: 22px; z-index: 300;
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 11px 18px 11px 15px;
+            background: rgba(255,255,255,0.82);
+            -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+            border: 1px solid rgba(224, 90, 132,0.15); border-radius: 999px;
+            color: #e1457e; font-weight: 700; font-size: 14px;
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            text-decoration: none;
+            box-shadow: 0 8px 24px rgba(224, 90, 132,0.18);
+            transition: transform 0.18s ease, box-shadow 0.2s ease;
+        }
+        .demo-back:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(224, 90, 132,0.24); }
+        .demo-back:active { transform: translateY(0) scale(0.97); }
+        .demo-embedded .demo-back { display: none; }
     </style>
 </head>
 <body>
@@ -362,6 +379,12 @@
       /* hide debug chrome when this demo is embedded in an iframe (the landing page) */
       if (window.self !== window.top) { document.documentElement.classList.add('demo-embedded'); }
     </script>
+
+    <!-- back to marketing site — only when viewed directly (hidden when embedded) -->
+    <a class="demo-back" href="index.html" aria-label="Back to site">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <span>Back to site</span>
+    </a>
 
     <div class="demo-progress"><div class="demo-progress-bar" id="progressBar"></div></div>
     <div class="demo-controls">

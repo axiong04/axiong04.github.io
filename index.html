@@ -26,13 +26,13 @@
 <meta name="theme-color" content="#ff8a5c">
 
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e1457e'/%3E%3Cstop offset='1' stop-color='%23a96cf0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='46' font-family='SF Pro Display,Helvetica,Arial,sans-serif' font-size='42' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EP%3C/text%3E%3C/svg%3E">
-    <link rel="stylesheet" href="landing.css?v=10">
+    <link rel="stylesheet" href="landing.css?v=20">
 </head>
 <body>
 <nav class="lp-nav" id="lp-nav">
   <div class="lp-nav-inner">
     <a href="#home" class="lp-nav-brand" aria-label="Pling home">
-      <span class="lp-nav-mark">Pling<span class="lp-nav-bang">!</span></span>
+      <span class="lp-nav-mark" aria-hidden="true"><span class="lp-ltr" style="--i:0">P</span><span class="lp-ltr" style="--i:1">l</span><span class="lp-ltr" style="--i:2">i</span><span class="lp-ltr" style="--i:3">n</span><span class="lp-ltr" style="--i:4">g</span><span class="lp-ltr lp-nav-bang" style="--i:5">!</span></span>
     </a>
 
     <button class="lp-nav-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="lp-nav-links">
@@ -42,7 +42,7 @@
     <div class="lp-nav-links" id="lp-nav-links">
       <a href="#how" class="lp-nav-link">How it works</a>
       <a href="#features" class="lp-nav-link">Features</a>
-      <a href="app.html?from=landing" class="lp-nav-link">Try it</a>
+      <a href="#demo" class="lp-nav-link">Try it</a>
       <a href="#faq" class="lp-nav-link">FAQ</a>
       <a href="#join" class="lp-btn lp-btn-primary lp-nav-cta">Join the beta</a>
     </div>
@@ -53,8 +53,6 @@
   <div class="lp-container lp-hero-inner">
 
     <div class="lp-hero-copy">
-      <span class="lp-eyebrow lp-hero-eyebrow lp-reveal">Hang out more. Plan less</span>
-
       <h1 class="lp-hero-title lp-reveal">
         Getting people together
         <span class="lp-hero-title-accent">shouldn't be this hard.</span>
@@ -62,7 +60,6 @@
 
       <p class="lp-lead lp-hero-lead lp-reveal">
         <strong class="lp-hero-lead-strong">Hanging out takes ten texts and three group chats before anyone actually leaves.</strong>
-        Pling cuts it to two taps.
       </p>
 
       <div class="lp-hero-cta lp-reveal">
@@ -87,8 +84,8 @@
         <div class="lp-hero-device-screen">
           <iframe
             class="lp-lazy lp-hero-iframe"
-            data-src="hero.html?v=3"
-            data-src-mobile="hero.html?static=1&v=3"
+            data-src="hero.html?v=5"
+            data-src-mobile="hero.html?static=1&v=5"
             title="Pling app tour"
             loading="lazy"
             scrolling="no"
@@ -118,7 +115,7 @@
         <div class="lp-demo-screen">
           <iframe
             class="lp-lazy lp-demo-iframe lp-fit"
-            data-src="demo.html?v=5"
+            data-src="demo.html?v=6"
             data-native-w="1100"
             title="Pling walkthrough"
             loading="lazy"
@@ -131,10 +128,13 @@
     <div class="lp-demo-textblock">
       <p class="lp-eyebrow lp-demo-eyebrow">See it move</p>
       <h2 class="lp-h2">The whole loop in 30 seconds</h2>
-      <a href="app.html?from=landing" class="lp-btn lp-btn-primary lp-demo-cta">
-        Try it yourself
-        <svg class="lp-hero-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </a>
+      <div class="lp-demo-cta-row">
+        <a href="demo.html?from=landing" class="lp-btn lp-demo-cta">Watch the demo</a>
+        <a href="app.html?from=landing" class="lp-btn lp-demo-cta">
+          Try it yourself
+          <svg class="lp-hero-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
     </div>
 
   </div>
@@ -197,7 +197,7 @@
         <span class="lp-why-tag">We skipped it</span>
         <h3 class="lp-why-no">Group chat</h3>
         <p class="lp-why-why">
-          iMessage already wins. Pling starts the hangout. You text like you always do.
+          You already have one. Pling just <em>starts the hangout</em>.
         </p>
       </li>
 
@@ -205,7 +205,7 @@
         <span class="lp-why-tag">We skipped it</span>
         <h3 class="lp-why-no">A public feed</h3>
         <p class="lp-why-why">
-          Nothing to post, nothing to scroll. Open it, see who&rsquo;s free, close it.
+          <em>Nothing to post, nothing to scroll.</em> Open it, see who&rsquo;s free, close it.
         </p>
       </li>
 
@@ -213,8 +213,7 @@
         <span class="lp-why-tag">We skipped it</span>
         <h3 class="lp-why-no">Followers &amp; clout</h3>
         <p class="lp-why-why">
-          No counts, no likes, no flex. Your circle is your contacts, capped small.
-          Friends, not an audience.
+          <em>No counts, no likes</em>, no flex. Just your circle &mdash; friends, not an audience.
         </p>
       </li>
 
@@ -222,8 +221,7 @@
         <span class="lp-why-tag">Off by default</span>
         <h3 class="lp-why-no">Always-on location</h3>
         <p class="lp-why-why">
-          Off by default. Flip it on for one friend when you want, off again after.
-          Never just sitting on a map.
+          <em>Off by default.</em> Flip it on for one friend when you want, off again after.
         </p>
       </li>
     </ul>
@@ -285,7 +283,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a1">
-          <p>Yep. Always free. No paywall, no "upgrade to see your friends."</p>
+          <p><em>Yes, always free.</em> No paywall, no "upgrade to see your friends." No ads, ever.</p>
         </div>
       </div>
 
@@ -295,7 +293,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a2">
-          <p>Only if you turn it on. It's <strong>off by default</strong> and set per friend. On for the people you'd actually meet, off for everyone else.</p>
+          <p>Only if you turn it on. It's <em>off by default</em> and set per friend. On for the people you'd actually meet, off for everyone else. Location sharing is opt-in per friend. You control exactly who sees you and when.</p>
         </div>
       </div>
 
@@ -305,7 +303,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a3">
-          <p>From your phone contacts. No usernames, no follow requests. Stays small, like the 10 to 20 people you'd text "you up?"</p>
+          <p>From your phone contacts. <em>No username</em>, <em>no requests</em>. Stays small, like the 10 to 20 people you'd text "you up?"</p>
         </div>
       </div>
 
@@ -315,7 +313,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a7">
-          <p>Yep. The Plans tab pulls in different friend groups, finds a time everyone's free, and tracks a live headcount. Built for the Friday party.</p>
+          <p><em>Yes.</em> The Plans tab pulls in different friend groups, finds a time everyone's free, and tracks a live headcount. Built for the Friday party.</p>
         </div>
       </div>
 
@@ -325,7 +323,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a8">
-          <p>It learns from what you actually do, like coffee, gym, study blocks, and suggests those when your brain's fried. Pick one, it pulls in whoever's free.</p>
+          <p>It learns from what you <em>actually like</em> — coffee, gym, study blocks — and suggests those when your brain's fried. Pick one, it pulls in whoever's free.</p>
         </div>
       </div>
 
@@ -335,7 +333,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a4">
-          <p>Both. iPhone, Pixel, whatever. Same live status for everyone.</p>
+          <p><em>Both.</em> iPhone, Pixel, whatever. Same live status for everyone.</p>
         </div>
       </div>
 
@@ -345,7 +343,7 @@
           <span class="lp-faq-ic" aria-hidden="true">+</span>
         </button>
         <div class="lp-faq-a" id="lp-faq-a5">
-          <p>Nope. iMessage already does chat. Pling just shows who's free. Then you text like normal.</p>
+          <p>Pling doesn't have its own messaging. Use <em>whatever you already use to chat</em> — iMessage, WhatsApp, Snapchat, whatever your group is on. Pling just gets everyone in the same place.</p>
         </div>
       </div>
 
@@ -412,8 +410,7 @@
     <div class="lp-footer-top">
       <div class="lp-footer-brand">
         <span class="lp-footer-mark">Pling<span class="lp-footer-bang">!</span></span>
-        <p class="lp-footer-tag">See who's free, right now.</p>
-        <p class="lp-footer-osu">Built for OSU. <span aria-hidden="true">🌰</span></p>
+        <p class="lp-footer-tag">Pling — straightforward socializing.</p>
       </div>
 
       <nav class="lp-footer-nav" aria-label="Footer">
@@ -425,14 +422,27 @@
     </div>
 
     <div class="lp-footer-bottom">
-      <p class="lp-footer-privacy">
-        <span class="lp-footer-dot" aria-hidden="true"></span>
-        Privacy-first. Location is <strong>off by default</strong> and toggleable per friend.
-      </p>
       <p class="lp-footer-copy">© 2026 Pling.</p>
     </div>
   </div>
 </footer>
+
+<!-- Floating accent-theme picker — bottom-right, click to open -->
+<div class="lp-theme-fab" id="lpThemeFab">
+  <div class="lp-theme-pop" id="lpThemePop" role="dialog" aria-label="Accent color" hidden>
+    <span class="lp-theme-pop-title">Theme</span>
+    <div class="lp-theme-dots" id="lpThemeDots" role="group" aria-label="Accent color"><!-- swatches injected by JS --></div>
+  </div>
+  <button type="button" class="lp-theme-toggle" id="lpThemeToggle" aria-label="Change theme" aria-expanded="false" aria-controls="lpThemePop">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="13.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
+      <circle cx="17.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/>
+      <circle cx="8.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/>
+      <circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/>
+      <path d="M12 2C6.5 2 2 6 2 11c0 4.5 3.5 7.5 7.5 7.5 1.5 0 2-1 2-1.7 0-.5-.3-.9-.6-1.2-.3-.3-.5-.6-.5-1 0-.8.7-1.4 1.5-1.4H14c3.3 0 6-2.5 6-5.7C20 4.9 16.4 2 12 2z"/>
+    </svg>
+  </button>
+</div>
 
 <!-- ============================================================
      SIGNUP BACKEND — Firebase Firestore (free Spark tier)
@@ -469,22 +479,130 @@
 
   const configured = !JSON.stringify(firebaseConfig).includes("REPLACE_ME");
   if (configured) {
-    try {
-      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
-      const { getFirestore, collection, addDoc, serverTimestamp } =
-        await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
-      const db = getFirestore(initializeApp(firebaseConfig));
-      // exposed to the classic signup handler below
-      window.plingSignup = (email) => addDoc(collection(db, "signups"), {
+    // PERF: don't pull the Firebase SDK (~150KB) into every page view just for
+    // the signup form. Import lazily on first call; prewarm when a visitor
+    // focuses the email field so submit feels instant.
+    let sdkPromise = null;
+    function loadSdk() {
+      if (!sdkPromise) {
+        sdkPromise = Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js"),
+        ]).then(([appMod, fsMod]) => {
+          const db = fsMod.getFirestore(appMod.initializeApp(firebaseConfig));
+          return { fsMod, db };
+        });
+      }
+      return sdkPromise;
+    }
+    // exposed to the classic signup handler below
+    window.plingSignup = (email) => loadSdk().then(({ fsMod, db }) =>
+      fsMod.addDoc(fsMod.collection(db, "signups"), {
         email: email,
         source: "landing",
-        createdAt: serverTimestamp(),
+        createdAt: fsMod.serverTimestamp(),
         userAgent: navigator.userAgent.slice(0, 300),
+      })
+    );
+    document.addEventListener("focusin", function prewarm(e) {
+      if (e.target && e.target.matches && e.target.matches(".lp-join-input, .lp-signup-form input")) {
+        loadSdk().catch(() => {});
+        document.removeEventListener("focusin", prewarm);
+      }
+    });
+  }
+</script>
+
+<script>
+/* ============================================================
+   PLING — landing accent-theme picker (footer)
+   Same 8 presets as the app. Maps a theme onto the landing's --lp-* vars and
+   persists under the shared 'pling_theme' key, so the marketing site and the
+   prototype stay on the same accent. Semantic green (--lp-free) is never touched.
+   ============================================================ */
+(function () {
+  'use strict';
+  var THEMES = {
+    sunset:     { name: 'Sunset',     accent: '#e1457e', g1: '#ff8a5c', g2: '#9a5cf0' },
+    berry:      { name: 'Berry',      accent: '#6366f1', g1: '#f472b6', g2: '#6366f1' },
+    lagoon:     { name: 'Lagoon',     accent: '#a855f7', g1: '#22d3ee', g2: '#a855f7' },
+    watermelon: { name: 'Watermelon', accent: '#fb7185', g1: '#fb7185', g2: '#34d399' },
+    citrus:     { name: 'Citrus Pop', accent: '#ec4899', g1: '#fbbf24', g2: '#ec4899' },
+    graphite:   { name: 'Graphite',   accent: '#475569', g1: '#64748b', g2: '#334155' }
+  };
+  var ORDER = ['sunset', 'berry', 'lagoon', 'watermelon', 'citrus', 'graphite'];
+
+  function hexToRgb(h) {
+    h = String(h).replace('#', '');
+    if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
+    var n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function getSaved() {
+    try { return JSON.parse(localStorage.getItem('pling_theme') || 'null'); } catch (e) { return null; }
+  }
+  function resolve(s) {
+    if (s && s.custom) { return { accent: s.custom, g1: s.custom, g2: s.custom, _custom: true }; }
+    if (typeof s === 'string' && THEMES[s]) return THEMES[s];
+    return THEMES.sunset;
+  }
+  function apply(s) {
+    var t = resolve(s);
+    var r = document.documentElement.style, rgb = hexToRgb(t.accent);
+    r.setProperty('--lp-accent', t.accent);
+    r.setProperty('--lp-grad-start', t.g1);
+    r.setProperty('--lp-grad-end', t.g2);
+    r.setProperty('--lp-border', 'rgba(' + rgb.join(', ') + ', 0.12)');
+    r.setProperty('--lp-shadow-sm', '0 4px 14px rgba(' + rgb.join(', ') + ', 0.10)');
+    r.setProperty('--lp-shadow-md', '0 12px 34px rgba(' + rgb.join(', ') + ', 0.14)');
+    r.setProperty('--lp-shadow-lg', '0 30px 60px rgba(' + rgb.join(', ') + ', 0.18)');
+  }
+  function currentKey() {
+    var s = getSaved();
+    if (s && s.custom) return null;
+    return (typeof s === 'string' && THEMES[s]) ? s : 'sunset';
+  }
+
+  // apply ASAP (saved theme), then wire the dots once the DOM is ready
+  apply(getSaved());
+
+  function build() {
+    var host = document.getElementById('lpThemeDots');
+    if (!host) return;
+    var cur = currentKey();
+    host.innerHTML = ORDER.map(function (key) {
+      var t = THEMES[key];
+      return '<button type="button" class="lp-theme-dot' + (key === cur ? ' sel' : '') +
+        '" data-key="' + key + '" title="' + t.name + '" aria-label="' + t.name +
+        '" style="background:linear-gradient(135deg,' + t.g1 + ',' + t.g2 + ')"></button>';
+    }).join('');
+    host.addEventListener('click', function (e) {
+      var btn = e.target.closest('.lp-theme-dot');
+      if (!btn) return;
+      var key = btn.getAttribute('data-key');
+      try { localStorage.setItem('pling_theme', JSON.stringify(key)); } catch (err) {}
+      apply(key);
+      Array.prototype.forEach.call(host.children, function (c) {
+        c.classList.toggle('sel', c.getAttribute('data-key') === key);
       });
-    } catch (err) {
-      console.error("Pling: Firebase init failed — falling back to local success.", err);
+    });
+
+    // floating button open/close
+    var fab = document.getElementById('lpThemeFab');
+    var toggle = document.getElementById('lpThemeToggle');
+    var pop = document.getElementById('lpThemePop');
+    if (fab && toggle && pop) {
+      var openPop = function () { pop.hidden = false; requestAnimationFrame(function () { fab.classList.add('open'); }); toggle.setAttribute('aria-expanded', 'true'); };
+      var closePop = function () { fab.classList.remove('open'); toggle.setAttribute('aria-expanded', 'false'); setTimeout(function () { if (!fab.classList.contains('open')) pop.hidden = true; }, 220); };
+      toggle.addEventListener('click', function (e) { e.stopPropagation(); fab.classList.contains('open') ? closePop() : openPop(); });
+      document.addEventListener('click', function (e) { if (fab.classList.contains('open') && !fab.contains(e.target)) closePop(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fab.classList.contains('open')) closePop(); });
     }
   }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', build, { once: true });
+  } else { build(); }
+})();
 </script>
 
 <script>
@@ -564,6 +682,21 @@
         });
       }, { threshold: 0.05 });
       frames.forEach(function (f) { vis.observe(f); });
+    })();
+
+    /* ---------- Pause hero decorations off-screen ----------
+       The hero's infinite animations (device float, chips, pulse dot) keep the
+       compositor busy long after the user scrolls past. Toggle a class that
+       freezes them while the hero isn't visible. */
+    (function pauseHeroOffscreen() {
+      var hero = document.querySelector('.lp-hero');
+      if (!hero || !supportsIO) return;
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          hero.classList.toggle('lp-offscreen', !entry.isIntersecting);
+        });
+      }, { threshold: 0.02 });
+      io.observe(hero);
     })();
 
     /* ---------- Fit embedded demos ----------
@@ -709,6 +842,32 @@
       document.addEventListener('click', function (e) {
         if (nav.classList.contains('open') && !nav.contains(e.target)) setOpen(false);
       });
+    })();
+
+    /* ---------- Easter egg: click the "Pling!" logo → letters jump in sequence.
+       Also auto-bounces on its own every few minutes (skipped under
+       reduced-motion / while the tab is hidden). ---------- */
+    (function plingLogo() {
+      var brand = document.querySelector('.lp-nav-brand');
+      if (!brand) return;
+      var mark = brand.querySelector('.lp-nav-mark');
+      if (!mark) return;
+      function play() {
+        mark.classList.remove('lp-jump');
+        void mark.offsetWidth;        // reflow so the animation restarts every time
+        mark.classList.add('lp-jump');
+      }
+      brand.addEventListener('click', play);
+
+      var rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+      if (rm && rm.matches) return;
+      (function scheduleBounce() {
+        var delay = 120000 + Math.random() * 180000; // random 2–5 min
+        setTimeout(function () {
+          if (!document.hidden) play();              // don't bounce off-screen
+          scheduleBounce();
+        }, delay);
+      })();
     })();
 
     /* ---------- Signup form (writes to Firebase if configured, else local success) ---------- */

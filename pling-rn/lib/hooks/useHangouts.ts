@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
   collection, onSnapshot, query, where, doc, updateDoc, addDoc,
-  deleteDoc, arrayUnion, arrayRemove, serverTimestamp,
+  deleteDoc, arrayUnion, arrayRemove, serverTimestamp, limit,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase';
+import { logEvent } from '@/lib/events';
 import type { Hangout, Rsvp } from '@/lib/types';
 
 /* Join a private hangout by its share code. Read is members-only, so this goes through a
@@ -22,7 +23,7 @@ export function useHangouts(uid: string | null) {
 
   useEffect(() => {
     if (!uid) return;
-    const q = query(collection(db, 'hangouts'), where('members', 'array-contains', uid));
+    const q = query(collection(db, 'hangouts'), where('members', 'array-contains', uid), limit(50));
     return onSnapshot(q, (snap) => {
       setHangouts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout)));
     });
@@ -33,6 +34,7 @@ export function useHangouts(uid: string | null) {
 
 export async function setRsvp(hangoutId: string, uid: string, choice: Rsvp) {
   await updateDoc(doc(db, 'hangouts', hangoutId), { [`rsvps.${uid}`]: choice });
+  logEvent(uid, 'rsvp', { hangoutId, choice });
 }
 
 /** Host pins/updates the announcement note on a hangout. */
@@ -42,6 +44,7 @@ export async function updateHangoutNote(hangoutId: string, note: string) {
 
 export async function addMember(hangoutId: string, uid: string) {
   await updateDoc(doc(db, 'hangouts', hangoutId), { members: arrayUnion(uid) });
+  logEvent(uid, 'hangout_joined', { hangoutId });
 }
 
 export async function leaveHangout(hangoutId: string, uid: string) {
@@ -56,11 +59,13 @@ export async function deleteHangout(hangoutId: string) {
 }
 
 export async function createHangout(host: string, data: Omit<Hangout, 'id' | 'hostId' | 'createdAt' | 'rsvps' | 'members'> & { members?: string[] }) {
-  return addDoc(collection(db, 'hangouts'), {
+  const ref = await addDoc(collection(db, 'hangouts'), {
     ...data,
     hostId: host,
     members: [host, ...(data.members ?? [])],
     rsvps: { [host]: 'going' },
     createdAt: serverTimestamp(),
   });
+  logEvent(host, 'hangout_created', { hangoutId: ref.id, activity: data.title, place: data.place, withUids: data.members });
+  return ref;
 }

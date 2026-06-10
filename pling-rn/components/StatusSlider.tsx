@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, withRepeat, withSequence, withDelay, runOnJS } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming, withRepeat, withSequence, withDelay, runOnJS, type SharedValue } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '@/theme/tokens';
-import { KNOB as KNOB_EASE, EASE, D } from '@/theme/easings';
+import { useTheme } from '@/theme/ThemeProvider';
+import { KNOB as KNOB_EASE, EASE, EASE_OUT, D } from '@/theme/easings';
 
 const KNOB = 56;
 const PAD = 5;
@@ -12,36 +12,49 @@ const PAD = 5;
 /* Exact port of the prototype slide-to-set control:
    track h66, knob 56 inset 5, fill width 56+x, knob settle 320ms bezier(0.34,1.4,0.5,1),
    no transition while dragging, midpoint flip, track-tap toggles, pulsing hint arrows. */
-export function StatusSlider({ available, onChange }: { available: boolean; onChange: (v: boolean) => void }) {
+export function StatusSlider({ available, onChange, progress }: { available: boolean; onChange: (v: boolean) => void; progress?: SharedValue<number> }) {
+  const { theme } = useTheme();
   const [trackW, setTrackW] = useState(0);
   const x = useSharedValue(0);          // knob translateX 0..maxX
   const maxX = useSharedValue(0);
   const start = useSharedValue(0);
   const dragging = useSharedValue(false);
   const av = useSharedValue(available ? 1 : 0); // arrow rotate driver
+  // Drag progress 0(busy)..1(available) for the hero card background. Tracks the finger in real
+  // time during a drag; on release animates to the nearest end over 300ms ease-out — independent
+  // of the knob's springy settle, so the card eases cleanly to its end color.
+  const setProg = (v: number) => { 'worklet'; if (progress) progress.value = v; };
+  const animProg = (to: number) => { 'worklet'; if (progress) progress.value = withTiming(to, { duration: 300, easing: EASE_OUT }); };
 
   function onLayout(e: LayoutChangeEvent) {
     const w = e.nativeEvent.layout.width;
     setTrackW(w);
     const mx = Math.max(0, w - KNOB - PAD * 2);
     maxX.value = mx;
-    if (!dragging.value) x.value = available ? mx : 0;
+    if (!dragging.value) { x.value = available ? mx : 0; setProg(available ? 1 : 0); }
   }
 
   // external changes (auto-off, tap) animate the knob to the settled position
   useEffect(() => {
     av.value = withTiming(available ? 1 : 0, { duration: D.knobStroke, easing: EASE });
-    if (!dragging.value) x.value = withTiming(available ? maxX.value : 0, { duration: D.knobSettle, easing: KNOB_EASE });
+    if (!dragging.value) {
+      x.value = withTiming(available ? maxX.value : 0, { duration: D.knobSettle, easing: KNOB_EASE });
+      animProg(available ? 1 : 0);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [available, trackW]);
 
   const pan = Gesture.Pan()
     .onBegin(() => { dragging.value = true; start.value = x.value; })
-    .onUpdate((e) => { x.value = Math.min(Math.max(0, start.value + e.translationX), maxX.value); })
+    .onUpdate((e) => {
+      x.value = Math.min(Math.max(0, start.value + e.translationX), maxX.value);
+      setProg(maxX.value > 0 ? x.value / maxX.value : 0); // real-time, follows the finger
+    })
     .onEnd(() => {
       const toAvail = x.value > maxX.value / 2;
       x.value = withTiming(toAvail ? maxX.value : 0, { duration: D.knobSettle, easing: KNOB_EASE });
       av.value = withTiming(toAvail ? 1 : 0, { duration: D.knobStroke, easing: EASE });
+      animProg(toAvail ? 1 : 0); // 300ms ease-out to the nearest end
       runOnJS(onChange)(toAvail);
     })
     .onFinalize(() => { dragging.value = false; }); // always clears — even if Pan loses the Race to a Tap (onEnd wouldn't fire)
@@ -53,6 +66,7 @@ export function StatusSlider({ available, onChange }: { available: boolean; onCh
     const toAvail = x.value < maxX.value / 2; // knob on the left (busy) → go available
     x.value = withTiming(toAvail ? maxX.value : 0, { duration: D.knobSettle, easing: KNOB_EASE });
     av.value = withTiming(toAvail ? 1 : 0, { duration: D.knobStroke, easing: EASE });
+    animProg(toAvail ? 1 : 0);
     runOnJS(onChange)(toAvail);
   });
 
@@ -78,7 +92,7 @@ export function StatusSlider({ available, onChange }: { available: boolean; onCh
         )}
         <Animated.View style={[styles.knob, knobStyle]}>
           <Animated.View style={arrowStyle}>
-            <Ionicons name="arrow-forward" size={24} color={colors.accent} />
+            <Ionicons name="arrow-forward" size={24} color={theme.accent} />
           </Animated.View>
         </Animated.View>
       </View>

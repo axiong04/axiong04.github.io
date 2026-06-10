@@ -6,6 +6,14 @@
     --grad-start: #ff8a5c;
     --grad-end: #9a5cf0;
     --accent: #e1457e;
+    --accent-2: #a96cf0;        /* wordmark / avatar 2nd gradient stop — themeable */
+    --accent-rgb: 224, 90, 132; /* accent in r,g,b for rgba() shadows */
+    /* status hero cards — available = brand gradient, busy = hardcoded gradient; themeable.
+       Defaults are Sunset's; nav.js sets --busy-* per theme. */
+    --avail-1: #ff8a5c; --avail-2: #9a5cf0;
+    --busy-1: #3d2b8f;  --busy-2: #5b4acd;
+    --avail-shadow: rgba(224, 90, 132, 0.4);
+    --busy-shadow: rgba(61, 43, 143, 0.42);
     --free: #20C997;   /* availability/free ONLY — green has one meaning */
     --color-free: #20C997;  /* alias */
     --busy: #ffcc33;
@@ -81,11 +89,11 @@ body {
     font-size: 30px;
     font-weight: 800;
     letter-spacing: -0.5px;
-    background: linear-gradient(120deg, var(--accent), #a96cf0);
+    background: linear-gradient(120deg, var(--accent), var(--accent-2));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
-.app-name .bang { -webkit-text-fill-color: #a96cf0; }
+.app-name .bang { -webkit-text-fill-color: var(--accent-2); }
 /* page title variant (Friends, Plans, etc.) */
 .page-title {
     font-size: 28px;
@@ -104,6 +112,7 @@ body {
     flex-shrink: 0;
 }
 .gear:active { transform: scale(0.92); }
+.gear svg { stroke: var(--accent); }
 
 .content {
     flex: 1;

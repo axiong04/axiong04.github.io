@@ -1,3 +1,90 @@
+/* ---- Pling theme engine (shared across every prototype page) ----
+   A theme = an accent + a 2-stop gradient + a wordmark 2nd stop. Applying a theme
+   just overrides CSS custom properties on <html>, so anything using var(--accent),
+   var(--accent-2), var(--grad-start/-end), var(--shadow) recolors instantly.
+   Saved theme lives in localStorage('pling_theme'); applied here before paint so
+   every page (Home/Circles/Plans/Friends) stays in sync. The `free` green is a
+   fixed semantic — themes never touch it. */
+/* Per theme: accent (+ a2 wordmark stop), the brand gradient g1→g2 (also the AVAILABLE status
+   card) — two distinct colors travelling a wide hue distance — and the BUSY gradient b1→b2.
+   All hardcoded, no derivation. */
+window.PLING_THEMES = {
+    sunset:     { name: 'Sunset',     accent: '#e1457e', g1: '#ff8a5c', g2: '#9a5cf0', a2: '#a96cf0', b1: '#3d2b8f', b2: '#5b4acd' },
+    berry:      { name: 'Berry',      accent: '#6366f1', g1: '#f472b6', g2: '#6366f1', a2: '#f472b6', b1: '#2d1b6b', b2: '#4a1a5c' },
+    lagoon:     { name: 'Lagoon',     accent: '#a855f7', g1: '#22d3ee', g2: '#a855f7', a2: '#22d3ee', b1: '#1a1a6b', b2: '#2d1b8f' },
+    watermelon: { name: 'Watermelon', accent: '#fb7185', g1: '#fb7185', g2: '#34d399', a2: '#34d399', b1: '#1a4a3a', b2: '#0f3a2a' },
+    citrus:     { name: 'Citrus Pop', accent: '#ec4899', g1: '#fbbf24', g2: '#ec4899', a2: '#fbbf24', b1: '#4a1a4a', b2: '#2d0f3a' },
+    graphite:   { name: 'Graphite',   accent: '#475569', g1: '#64748b', g2: '#334155', a2: '#94a3b8', b1: '#1a2a3a', b2: '#0f1a2a' },
+};
+window.PLING_THEME_ORDER = ['sunset', 'berry', 'lagoon', 'watermelon', 'citrus', 'graphite'];
+(function themeEngine() {
+    function hexToRgb(h) {
+        h = String(h).replace('#', '');
+        if (h.length === 3) h = h.split('').map(function (c) { return c + c; }).join('');
+        var n = parseInt(h, 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+    function mix(rgb, target, amt) { // amt 0..1 toward target (255=lighten, 0=darken)
+        return rgb.map(function (c) { return clamp(c + (target - c) * amt); });
+    }
+    function toHex(rgb) { return '#' + rgb.map(function (c) { return ('0' + clamp(c).toString(16)).slice(-2); }).join(''); }
+
+    /* Resolve a stored value into the colors we set. Accepts a preset object,
+       a preset key, or a custom-color payload {custom:'#hex'} (gradient derived). */
+    function resolve(t) {
+        if (typeof t === 'string') t = window.PLING_THEMES[t];
+        if (t && t.custom) {
+            var rgb = hexToRgb(t.custom);
+            return {
+                accent: t.custom, a2: toHex(mix(rgb, 255, 0.22)),
+                g1: toHex(mix(rgb, 255, 0.28)), g2: t.custom,
+                b1: toHex(mix(rgb, 255, 0.42)), b2: toHex(mix(rgb, 255, 0.66)),
+            };
+        }
+        return t || window.PLING_THEMES.sunset;
+    }
+    function shadowOf(hex, a) { return 'rgba(' + hexToRgb(hex).join(', ') + ', ' + a + ')'; }
+
+    window.plingApplyTheme = function (t) {
+        var c = resolve(t);
+        var r = document.documentElement.style;
+        r.setProperty('--accent', c.accent);
+        r.setProperty('--accent-2', c.a2);
+        r.setProperty('--grad-start', c.g1);
+        r.setProperty('--grad-end', c.g2);
+        var rgb = hexToRgb(c.accent);
+        r.setProperty('--accent-rgb', rgb.join(', '));
+        r.setProperty('--shadow', 'rgba(' + rgb.join(', ') + ', 0.14)');
+        // status cards: available = brand gradient, busy = hardcoded gradient; shadows tint to match
+        r.setProperty('--avail-1', c.g1);
+        r.setProperty('--avail-2', c.g2);
+        r.setProperty('--busy-1', c.b1);
+        r.setProperty('--busy-2', c.b2);
+        r.setProperty('--avail-shadow', shadowOf(c.accent, 0.4));
+        r.setProperty('--busy-shadow', shadowOf(c.b1, 0.42));
+    };
+    /* persist whatever the picker passes (preset key string or {custom}) */
+    window.plingSaveTheme = function (payload) {
+        try { localStorage.setItem('pling_theme', JSON.stringify(payload)); } catch (e) {}
+        window.plingApplyTheme(payload);
+    };
+    window.plingGetTheme = function () {
+        try { return JSON.parse(localStorage.getItem('pling_theme') || 'null'); } catch (e) { return null; }
+    };
+
+    var saved = window.plingGetTheme();
+    if (saved) window.plingApplyTheme(saved);
+
+    /* Live sync: localStorage 'storage' events fire in EVERY other same-origin
+       document (sibling prototype tabs, and the app.html nested inside the
+       landing's hero/demo iframes). Re-apply so a theme change anywhere — incl.
+       the marketing site's floating picker — recolors every open frame instantly. */
+    window.addEventListener('storage', function (e) {
+        if (e.key === 'pling_theme') window.plingApplyTheme(window.plingGetTheme() || 'sunset');
+    });
+})();
+
 /* Real mobile device → fill the screen, no phone frame, no page scroll.
    Adds `pling-mobile` to <html> ONLY when this page is the top window (not a
    marketing-site embed) on a narrow viewport. styles.css keys the fullscreen

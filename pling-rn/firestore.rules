@@ -51,5 +51,13 @@ service cloud.firestore {
       allow read, update, delete: if signedIn() && request.auth.uid == resource.data.toUid;
       allow create: if signedIn();
     }
+
+    // Behavioural event log (append-only). You may create events stamped with your own uid and
+    // read your own back; never update or delete (immutable audit trail for habit analytics).
+    match /events/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
   }
 }

@@ -75,8 +75,9 @@ export interface Group {
   name: string;
   emoji: string;
   members: string[]; // uids
-  /** aggregated 7x4 availability matrix (Mon-Sun x Morn/Aft/Eve/Night), value = #free */
-  heat: number[][];
+  /** UI-only: derived live from member schedules (groupToMock). Never stored — Firestore
+      rejects nested arrays — so it's absent on live Group docs. */
+  heat?: number[][];
 }
 
 export interface Pling {
@@ -86,7 +87,8 @@ export interface Pling {
   fromName: string;
   emoji: string;
   text: string;
-  action: 'Reply' | 'Join' | 'Add' | null;
+  /** 'Yes' = acceptance receipt sent back to the original sender (drives the link-up screen) */
+  action: 'Reply' | 'Join' | 'Add' | 'Yes' | null;
   /** for Join plings — the hangout to join on accept */
   hangoutId?: string;
   /** chosen activity label (e.g. "coffee ☕") for Reply plings */

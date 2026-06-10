@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Toggle } from '@/components/Toggle';
 import { colors } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 
 const BUCKEYELINK_URL = 'https://buckeyelink.osu.edu/';
 const IOS_CAL_SETTINGS = 'App-prefs:root=CALENDAR';
@@ -19,6 +20,7 @@ export function CalendarSheet({ visible, onClose, connected, onConnectApple, onD
   onDisconnect: () => void;
 }) {
   const [view, setView] = useState<'list' | 'google' | 'buckeyelink'>('list');
+  const { theme } = useTheme();
   useEffect(() => { if (visible) setView('list'); }, [visible]);
 
   const toggleApple = async () => { if (connected) onDisconnect(); else await onConnectApple(); };
@@ -35,7 +37,7 @@ export function CalendarSheet({ visible, onClose, connected, onConnectApple, onD
             onPress={() => setView('google')} right={<Toggle on={connected} onToggle={() => setView('google')} />} />
           <Row icon="school" iconBg="#BB0000" title="OSU BuckeyeLink" sub="Import your class schedule. We'll show you how."
             onPress={() => setView('buckeyelink')} right={<Text style={st.chev}>›</Text>} />
-          <Row icon="add" iconBg={colors.accent} title="Add manually" sub="Type in classes or recurring blocks"
+          <Row icon="add" iconBg={theme.accent} title="Add manually" sub="Type in classes or recurring blocks"
             onPress={onClose} right={<Text style={st.chev}>›</Text>} />
 
           <Text style={st.note}>We only read your calendar. We never write to it or share it.</Text>
@@ -78,6 +80,7 @@ export function CalendarSheet({ visible, onClose, connected, onConnectApple, onD
 function Row({ icon, iconBg, title, sub, right, onPress }: {
   icon: any; iconBg: string; title: string; sub: string; right?: React.ReactNode; onPress?: () => void;
 }) {
+  const { theme } = useTheme();
   const inner = (
     <>
       <View style={[st.icon, { backgroundColor: iconBg }]}><Ionicons name={icon} size={20} color="#fff" /></View>
@@ -86,8 +89,8 @@ function Row({ icon, iconBg, title, sub, right, onPress }: {
     </>
   );
   return onPress
-    ? <Pressable style={st.row} onPress={onPress}>{inner}</Pressable>
-    : <View style={st.row}>{inner}</View>;
+    ? <Pressable style={[st.row, { shadowColor: theme.accent }]} onPress={onPress}>{inner}</Pressable>
+    : <View style={[st.row, { shadowColor: theme.accent }]}>{inner}</View>;
 }
 
 function Detail({ onBack, title, steps, primary, secondary }: {
@@ -95,22 +98,23 @@ function Detail({ onBack, title, steps, primary, secondary }: {
   primary: { label: string; onPress: () => void };
   secondary?: { label: string; onPress: () => void };
 }) {
+  const { theme } = useTheme();
   return (
     <>
       <View style={st.detailHead}>
-        <Pressable style={st.back} onPress={onBack}><Ionicons name="chevron-back" size={20} color={colors.accent} /></Pressable>
+        <Pressable style={[st.back, { shadowColor: theme.accent }]} onPress={onBack}><Ionicons name="chevron-back" size={20} color={theme.accent} /></Pressable>
         <Text style={st.detailTitle}>{title}</Text>
       </View>
       <View style={{ marginTop: 6 }}>
         {steps.map((s, i) => (
           <View key={i} style={st.step}>
-            <View style={st.stepNum}><Text style={st.stepNumTxt}>{i + 1}</Text></View>
+            <View style={[st.stepNum, { backgroundColor: `rgba(${theme.accentRgb}, 0.12)` }]}><Text style={[st.stepNumTxt, { color: theme.accent }]}>{i + 1}</Text></View>
             <Text style={st.stepTxt}>{s}</Text>
           </View>
         ))}
       </View>
-      <Pressable style={st.primary} onPress={primary.onPress}><Text style={st.primaryTxt}>{primary.label}</Text></Pressable>
-      {secondary && <Pressable style={st.secondary} onPress={secondary.onPress}><Text style={st.secondaryTxt}>{secondary.label}</Text></Pressable>}
+      <Pressable style={[st.primary, { backgroundColor: theme.accent }]} onPress={primary.onPress}><Text style={st.primaryTxt}>{primary.label}</Text></Pressable>
+      {secondary && <Pressable style={st.secondary} onPress={secondary.onPress}><Text style={[st.secondaryTxt, { color: theme.accent }]}>{secondary.label}</Text></Pressable>}
       <View style={{ height: 8 }} />
     </>
   );

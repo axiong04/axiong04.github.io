@@ -3,6 +3,7 @@ import {
   collection, onSnapshot, query, where, orderBy, doc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { logEvent } from '@/lib/events';
 import type { Pling } from '@/lib/types';
 
 /* Fields a sender supplies; the rest (read/createdAt) are stamped here. */
@@ -38,6 +39,7 @@ export async function acceptFriendRequest(myUid: string, p: Pling) {
   await setDoc(doc(db, 'users', myUid, 'friends', p.fromUid), { since });
   await setDoc(doc(db, 'users', p.fromUid, 'friends', myUid), { since });
   await deleteDoc(doc(db, 'plings', p.id));
+  logEvent(myUid, 'friend_added', { withUids: [p.fromUid] });
 }
 
 /** Decline a friend request (or dismiss any pling): just remove it. */
@@ -51,6 +53,8 @@ export async function sendPling(p: NewPling) {
   if (data.hangoutId === undefined) delete data.hangoutId;
   if (data.activity === undefined) delete data.activity;
   await addDoc(collection(db, 'plings'), data);
+  // 'Yes' plings are acceptance receipts; everything else is an outbound ping.
+  logEvent(p.fromUid, p.action === 'Yes' ? 'pling_accepted' : 'pling_sent', { withUids: [p.toUid], activity: p.activity, hangoutId: p.hangoutId });
 }
 
 /** Mark a pling read (recipient-only per rules). */

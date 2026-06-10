@@ -11,9 +11,11 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { router } from 'expo-router';
-import { auth, db, firebaseConfig } from '@/lib/firebase';
+import { auth, db, functions, firebaseConfig } from '@/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
 import { USE_FIREBASE } from '@/lib/config';
 import { colors, gradForColor, AVATAR_KEYS } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 
 /* Auth — PHONE/SMS first (the primary path). Email/password kept as a fallback toggle
    (CLAUDE.md allows email to defer SMS cost). Reached only when USE_FIREBASE=true & signed out.
@@ -33,6 +35,7 @@ const deriveInitials = (name: string) =>
 const e164 = (p: string) => { const d = p.replace(/[^\d+]/g, ''); return d.startsWith('+') ? d : '+1' + d; };
 
 export default function Auth() {
+  const { theme } = useTheme();
   const recaptcha = useRef<FirebaseRecaptchaVerifierModal>(null);
   const webVerifier = useRef<RecaptchaVerifier | null>(null);
 
@@ -90,6 +93,8 @@ export default function Auth() {
   const sendCode = async () => {
     setErr(''); setBusy(true);
     try {
+      // Soft daily SMS cap — bails before sending if we've hit the day's signup ceiling (cost guard).
+      await httpsCallable(functions, 'precheckSignup')();
       const conf = await signInWithPhoneNumber(auth, e164(phone), getVerifier());
       setConfirmation(conf);
     } catch (e: any) {
@@ -147,7 +152,7 @@ export default function Auth() {
     return (
       <SafeAreaView style={st.screen}>
         <View style={st.body}>
-          <Text style={st.brand}>Pling!</Text>
+          <Text style={[st.brand, { color: theme.accent }]}>Pling!</Text>
           <Text style={st.sub}>Running on demo data. Set USE_FIREBASE = true (lib/config.ts) and finish FIREBASE_SETUP.md to enable phone sign-in.</Text>
         </View>
       </SafeAreaView>
@@ -159,7 +164,7 @@ export default function Auth() {
     return (
       <SafeAreaView style={st.screen}>
         <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
-          <Text style={st.brand}>Set up your profile</Text>
+          <Text style={[st.brand, { color: theme.accent }]}>Set up your profile</Text>
           <Text style={st.sub}>This is how your circle sees you.</Text>
 
           <LinearGradient colors={gradForColor(avatarColor)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.preview}>
@@ -171,14 +176,14 @@ export default function Auth() {
           <Text style={st.swatchLabel}>Avatar color</Text>
           <View style={st.swatchRow}>
             {AVATAR_KEYS.map((k) => (
-              <Pressable key={k} onPress={() => setAvatarColor(k)} style={[st.swatchWrap, avatarColor === k && st.swatchWrapOn]}>
+              <Pressable key={k} onPress={() => setAvatarColor(k)} style={[st.swatchWrap, avatarColor === k && [st.swatchWrapOn, { borderColor: theme.accent }]]}>
                 <LinearGradient colors={gradForColor(k)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.swatch} />
               </Pressable>
             ))}
           </View>
 
           {!!err && <Text style={st.err}>{err}</Text>}
-          <Pressable style={[st.btn, busy && st.btnBusy]} disabled={busy} onPress={saveProfile}>
+          <Pressable style={[st.btn, { backgroundColor: theme.accent }, busy && st.btnBusy]} disabled={busy} onPress={saveProfile}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>Save & continue</Text>}
           </Pressable>
         </ScrollView>
@@ -194,13 +199,13 @@ export default function Auth() {
         ? <View nativeID="recaptcha-container" />
         : <FirebaseRecaptchaVerifierModal ref={recaptcha} firebaseConfig={firebaseConfig} attemptInvisibleVerification />}
       <View style={st.body}>
-        <Text style={st.brand}>Pling!</Text>
+        <Text style={[st.brand, { color: theme.accent }]}>Pling!</Text>
         <Text style={st.sub}>{mode === 'in' ? 'Sign in to keep up with your circle' : 'Create your account'}</Text>
 
         <View style={st.seg}>
           {(['phone', 'email'] as const).map((c) => (
             <Pressable key={c} style={[st.segBtn, channel === c && st.segBtnOn]} onPress={() => { setChannel(c); setErr(''); setConfirmation(null); }}>
-              <Text style={[st.segTxt, channel === c && st.segTxtOn]}>{c === 'phone' ? 'Phone' : 'Email'}</Text>
+              <Text style={[st.segTxt, channel === c && [st.segTxtOn, { color: theme.accent }]]}>{c === 'phone' ? 'Phone' : 'Email'}</Text>
             </Pressable>
           ))}
         </View>
@@ -213,12 +218,12 @@ export default function Auth() {
               <TextInput value={code} onChangeText={setCode} placeholder="6-digit code" placeholderTextColor={colors.textGray} keyboardType="number-pad" style={st.input} autoFocus />
             )}
             {!!err && <Text style={st.err}>{err}</Text>}
-            <Pressable style={[st.btn, busy && st.btnBusy]} disabled={busy} onPress={confirmation ? verifyCode : sendCode}>
+            <Pressable style={[st.btn, { backgroundColor: theme.accent }, busy && st.btnBusy]} disabled={busy} onPress={confirmation ? verifyCode : sendCode}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>{confirmation ? 'Verify' : 'Send code'}</Text>}
             </Pressable>
             {confirmation && (
               <Pressable onPress={() => { setConfirmation(null); setCode(''); setErr(''); }}>
-                <Text style={st.switch}>Change number</Text>
+                <Text style={[st.switch, { color: theme.accent }]}>Change number</Text>
               </Pressable>
             )}
             <Text style={st.note}>We&apos;ll text you a 6-digit code. Standard rates may apply.</Text>
@@ -229,11 +234,11 @@ export default function Auth() {
             <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={colors.textGray} autoCapitalize="none" keyboardType="email-address" style={st.input} />
             <TextInput value={pw} onChangeText={setPw} placeholder="Password" placeholderTextColor={colors.textGray} secureTextEntry style={st.input} />
             {!!err && <Text style={st.err}>{err}</Text>}
-            <Pressable style={[st.btn, busy && st.btnBusy]} disabled={busy} onPress={submitEmail}>
+            <Pressable style={[st.btn, { backgroundColor: theme.accent }, busy && st.btnBusy]} disabled={busy} onPress={submitEmail}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>{mode === 'in' ? 'Sign in' : 'Sign up'}</Text>}
             </Pressable>
             <Pressable onPress={() => setMode((m) => (m === 'in' ? 'up' : 'in'))}>
-              <Text style={st.switch}>{mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</Text>
+              <Text style={[st.switch, { color: theme.accent }]}>{mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</Text>
             </Pressable>
           </>
         )}

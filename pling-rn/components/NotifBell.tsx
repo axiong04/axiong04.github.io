@@ -3,16 +3,20 @@ import { LayoutAnimation, Modal, Platform, Pressable, StyleSheet, Text, UIManage
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { NOTIFS } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useMyStatus } from '@/lib/hooks/useMyStatus';
-import { usePlings, acceptFriendRequest, dismissPling, sendPling, markAllRead } from '@/lib/hooks/usePlings';
+import { acceptFriendRequest, dismissPling, sendPling, markAllRead } from '@/lib/hooks/usePlings';
+import { useMe, useMyPlings } from '@/lib/live';
 import { addMember } from '@/lib/hooks/useHangouts';
+import { fireLinkUp } from '@/lib/linkup';
 import type { Pling } from '@/lib/types';
 
 const AP = Animated.createAnimatedComponent(Pressable);
+
+const initialsOf = (n: string) => n.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'ME';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -29,6 +33,9 @@ type Item = { id: string; e: string; t: string; m: string; a: string; pling?: Pl
 type ItemState = { done: boolean; result?: 'added' | 'declined' | 'accepted' };
 
 const first = (t: string) => t.split(' ')[0]; // first token of the bold name
+// Only friend requests stay pinned through "mark all read" (they need an explicit Accept/Decline
+// and there's nowhere else to action them). Everything else — invites, replies, receipts — clears.
+const isPinned = (a: string) => a === 'Add';
 
 // Relative time from a Firestore Timestamp.
 function ago(ts: any): string {
@@ -57,20 +64,31 @@ export function NotifBell({ topInset }: { topInset: number }) {
 function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; onClose: () => void; onOpen: () => void; topInset: number }) {
   const [mounted, setMounted] = useState(visible);
   const [cleared, setCleared] = useState(false);
-
-  // Live plings when the backend is on, else the mock feed.
-  const { uid } = useAuth();
-  const { me } = useMyStatus(USE_FIREBASE ? uid : null);
-  const live = usePlings(USE_FIREBASE ? uid : null);
-  const items: Item[] = cleared
-    ? []
-    : USE_FIREBASE && uid
-      ? live.map((p) => ({ id: p.id, e: p.emoji, t: p.text, m: ago(p.createdAt), a: p.action ?? '', pling: p }))
-      : NOTIFS.map((n, i) => ({ id: `mock${i}`, e: n.e, t: n.t, m: n.m, a: n.a }));
+  const { theme } = useTheme();
 
   // Per-item state keyed by stable id (survives list reordering / live updates).
   const [states, setStates] = useState<Record<string, ItemState>>({});
   const stOf = (id: string) => states[id] ?? { done: false };
+
+  // Live plings when the backend is on, else the mock feed.
+  const { uid } = useAuth();
+  const { me } = useMe();
+  const live = useMyPlings();
+  // Live feed: show a pling if it's a pinned friend request, is still unread, OR was just
+  // actioned this session (done → keep its chip visible while the bell is open). "Mark all
+  // read" flips everything non-pinned to read → the feed visibly empties; on reopen the
+  // local `done` state is gone (bell remounts) so cleared items stay hidden. New plings
+  // (read:false) always come through.
+  const items: Item[] = cleared
+    ? []
+    : USE_FIREBASE && uid
+      ? live
+          // hide seeded demo_* plings (invites/requests) when "Fake dev data" is OFF
+          .filter((p) => (me?.devData ? true : !p.id.startsWith('demo_')))
+          .filter((p) => isPinned(p.action ?? '') || !p.read || stOf(p.id).done)
+          .map((p) => ({ id: p.id, e: p.emoji, t: p.text, m: ago(p.createdAt), a: p.action ?? '', pling: p }))
+      : NOTIFS.map((n, i) => ({ id: `mock${i}`, e: n.e, t: n.t, m: n.m, a: n.a }));
+
   // unread = not locally actioned AND (mock: always) (live: pling.read is false)
   const pending = items.filter((it) => !stOf(it.id).done && !it.pling?.read).length;
 
@@ -122,7 +140,32 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
     setItem(it.id, { done: true, result: 'declined' });
   }
 
-  /* Join → add yourself to the referenced hangout. (Reply uses inline Accept/Decline below.) */
+  /* Accepting a ping is a link-up: show the celebration locally for the accepter, and send a
+     `Yes` receipt back to the original sender so THEIR LinkUpHost (live 'Yes' trigger) fires too.
+     In mock mode only the local celebration runs (no backend send). */
+  function celebrate(it: Item, activity: string) {
+    const myName = me?.name ?? 'Me';
+    const sender = it.pling?.fromName ?? first(it.t);
+    const payload = {
+      sub: `You linked up with ${sender.split(' ')[0]}`,
+      initials: [initialsOf(myName), initialsOf(sender)],
+      pillEmoji: it.e || '🎉',
+      pillText: activity,
+    };
+    if (USE_FIREBASE && uid && it.pling) {
+      sendPling({
+        toUid: it.pling.fromUid, fromUid: uid, fromName: myName,
+        emoji: it.e || '🎉', text: `${myName} is in · ${activity}`,
+        action: 'Yes', activity, hangoutId: it.pling.hangoutId,
+      }).catch(() => {});
+    }
+    // iOS shows only ONE Modal at a time. The bell dropdown is itself a Modal, so we must
+    // close it BEFORE presenting the LinkUp Modal — otherwise the celebration never appears.
+    onClose();
+    setTimeout(() => fireLinkUp(payload), 360); // after the bell Modal finishes dismissing
+  }
+
+  /* Join → add yourself to the referenced hangout + celebrate. (Reply uses inline Accept/Decline below.) */
   function onAction(it: Item) {
     if (stOf(it.id).done) return;
     if (it.a === 'Join') {
@@ -130,26 +173,29 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
         if (it.pling.hangoutId) addMember(it.pling.hangoutId, uid).catch(() => {});
         markAllRead([it.id]).catch(() => {});
       }
+      const detail = it.t.includes(' · ') ? it.t.split(' · ').slice(1).join(' · ') : 'Heading out now';
+      celebrate(it, detail);
       fire(it.id, TOAST.Join || 'Joined', first(it.t));
       return;
     }
     fire(it.id, TOAST[it.a] || 'Done', first(it.t));
   }
-  // reply back to the original sender
-  function replyLive(it: Item, activity: string) {
+  // Decline a reply ping → send a quiet "can't make it" back to the sender (no celebration).
+  function replyDeclineLive(it: Item) {
     if (!(USE_FIREBASE && uid && it.pling)) return;
     const myName = me?.name ?? 'Someone';
-    sendPling({ toUid: it.pling.fromUid, fromUid: uid, fromName: myName, emoji: '💬', text: `${myName}: ${activity}`, action: null, activity }).catch(() => {});
+    sendPling({ toUid: it.pling.fromUid, fromUid: uid, fromName: myName, emoji: '💬', text: `${myName}: can't make it`, action: null, activity: "can't make it" }).catch(() => {});
     markAllRead([it.id]).catch(() => {});
   }
   // Reply pling → Accept (green) / Decline (red), shown inline (no extra tap).
   function onReplyAccept(it: Item) {
-    replyLive(it, "I'm in ✅");
+    celebrate(it, "I'm in ✅");
+    markAllRead([it.id]).catch(() => {});
     setItem(it.id, { done: true, result: 'accepted' });
     showToast(`✅ Accepted · ${first(it.t)}`);
   }
   function onReplyDecline(it: Item) {
-    replyLive(it, "can't make it");
+    replyDeclineLive(it);
     setItem(it.id, { done: true, result: 'declined' });
   }
   function fire(id: string, verb: string, detail: string) {
@@ -159,30 +205,45 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   }
   function clearAll() {
     LayoutAnimation.configureNext(LayoutAnimation.create(280, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
-    if (USE_FIREBASE && uid) markAllRead(items.filter((it) => it.pling && !it.pling.read).map((it) => it.id)).catch(() => {});
-    setCleared(true);
+    // Live: only mark the unread plings read (zeroes the badge). Do NOT set `cleared` — that
+    // permanently blanked the feed and blocked every future incoming pling. New plings arrive
+    // read:false and re-light the badge. Mock has no read flag, so it still uses `cleared`.
+    if (USE_FIREBASE && uid) {
+      // Mark everything read except friend requests (pinned) → the feed visibly empties.
+      markAllRead(live.filter((p) => !isPinned(p.action ?? '') && !p.read).map((p) => p.id)).catch(() => {});
+    } else {
+      setCleared(true);
+    }
   }
 
   return (
     <>
-      <Pressable style={st.bell} onPress={onOpen}>
-        <Ionicons name="notifications-outline" size={22} color={colors.accent} />
+      <Pressable style={[st.bell, { shadowColor: theme.accent }]} onPress={onOpen}>
+        <Ionicons name="notifications-outline" size={22} color={theme.accent} />
         {pending > 0 && <View style={st.badge}><Text style={st.badgeTxt}>{pending}</Text></View>}
       </Pressable>
       {mounted && (
         <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
           <AP style={[st.scrim, scrim]} onPress={onClose} />
           <Animated.View style={[st.card, { top: topInset + 56 }, card]} onLayout={(e) => { cw.value = e.nativeEvent.layout.width; ch.value = e.nativeEvent.layout.height; }}>
-            <View style={st.head}><Text style={st.headT}>NEW PLINGS</Text><Pressable onPress={clearAll}><Text style={st.clear}>Mark all read</Text></Pressable></View>
+            <View style={st.head}><Text style={st.headT}>NEW PLINGS</Text><Pressable onPress={clearAll}><Text style={[st.clear, { color: theme.accent }]}>Mark all read</Text></Pressable></View>
             {items.length === 0 && <Text style={st.empty}>All caught up 🎉</Text>}
             {items.map((it) => {
               const s = stOf(it.id);
               const isReq = it.a === 'Add';
+              // Invite/nudge plings use a "Title · detail" text — render the detail as a
+              // muted second line so hangout invites read as a clean two-line card.
+              const [tMain, ...tRest] = it.t.split(' · ');
+              const tSub = tRest.join(' · ');
               return (
-                <View key={it.id} style={[st.item, s.done && st.itemDone]}>
+                <View key={it.id} style={[st.item, { shadowColor: theme.accent }, s.done && st.itemDone]}>
                   <View style={st.row}>
-                    <View style={st.emoji}><Text style={{ fontSize: 19 }}>{it.e}</Text></View>
-                    <View style={{ flex: 1 }}><Text style={st.tx}>{it.t}</Text>{!!it.m && <Text style={st.time}>{it.m}</Text>}</View>
+                    <View style={[st.emoji, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 19 }}>{it.e}</Text></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={st.tx}>{tMain}</Text>
+                      {!!tSub && <Text style={st.txSub}>{tSub}</Text>}
+                      {!!it.m && <Text style={st.time}>{it.m}</Text>}
+                    </View>
                     {s.done ? (
                       <View style={[st.done, s.result === 'declined' && st.doneGray]}>
                         <Text style={[st.doneTxt, s.result === 'declined' && st.doneTxtGray]}>
@@ -192,15 +253,15 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
                     ) : isReq ? (
                       <View style={st.reqBtns}>
                         <Pressable style={st.declineBtn} onPress={() => onDecline(it)}><Text style={st.declineTxt}>Decline</Text></Pressable>
-                        <Pressable style={st.btn} onPress={() => onAccept(it)}><Text style={st.btnTxt}>Accept</Text></Pressable>
+                        <Pressable style={[st.btn, { backgroundColor: theme.accent }]} onPress={() => onAccept(it)}><Text style={st.btnTxt}>Accept</Text></Pressable>
                       </View>
                     ) : it.a === 'Reply' ? (
                       <View style={st.reqBtns}>
                         <Pressable style={st.btnRed} onPress={() => onReplyDecline(it)}><Text style={st.btnTxt}>Decline</Text></Pressable>
                         <Pressable style={st.btnGreen} onPress={() => onReplyAccept(it)}><Text style={st.btnTxt}>Accept</Text></Pressable>
                       </View>
-                    ) : it.a ? (
-                      <Pressable style={st.btn} onPress={() => onAction(it)}>
+                    ) : it.a && it.a !== 'Yes' ? (
+                      <Pressable style={[st.btn, { backgroundColor: theme.accent }]} onPress={() => onAction(it)}>
                         <Text style={st.btnTxt}>{it.a}</Text>
                       </Pressable>
                     ) : null}
@@ -233,7 +294,8 @@ const st = StyleSheet.create({
   itemDone: { opacity: 0.7 },
   row: { flexDirection: 'row', alignItems: 'center', columnGap: 12 },
   emoji: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
-  tx: { fontSize: 13.5, color: colors.textDark, lineHeight: 18 },
+  tx: { fontSize: 13.5, color: colors.textDark, lineHeight: 18, fontWeight: '600' },
+  txSub: { fontSize: 12.5, color: colors.textGray, marginTop: 1, lineHeight: 16 },
   time: { fontSize: 11.5, color: colors.textGray, marginTop: 2 },
   btn: { backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },
   btnGreen: { backgroundColor: colors.free, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 15 },

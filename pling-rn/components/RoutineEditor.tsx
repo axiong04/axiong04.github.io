@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Avatar } from '@/components/ui';
 import { colors } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { type MockRoutine } from '@/data/mock';
 import { type InvitePerson } from '@/lib/adapters';
 import { timeToSlots } from '@/lib/schedule';
@@ -41,6 +42,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
   onDelete: (id: string) => void;
   friends: InvitePerson[];
 }) {
+  const { theme } = useTheme();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🏋️');
   const [start, setStart] = useState('07:00');
@@ -91,7 +93,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
       <TextInput style={st.input} placeholder="e.g. Morning run, Coffee with Sam" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} maxLength={28} />
       <View style={st.emojiRow}>
         {EMOJIS.map((e) => (
-          <Pressable key={e} style={[st.emoji, emoji === e && st.emojiSel]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>
+          <Pressable key={e} style={[st.emoji, emoji === e && st.emojiSel, emoji === e && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>
         ))}
       </View>
 
@@ -107,7 +109,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
         {DAY_LETTERS.map((d, i) => {
           const on = days.has(i);
           return (
-            <Pressable key={i} style={[st.day, on && st.dayOn]} onPress={() => setDays((s) => { const n = new Set(s); n.has(i) ? n.delete(i) : n.add(i); return n; })}>
+            <Pressable key={i} style={[st.day, on && st.dayOn, on && { backgroundColor: theme.accent }]} onPress={() => setDays((s) => { const n = new Set(s); n.has(i) ? n.delete(i) : n.add(i); return n; })}>
               <Text style={[st.dayTxt, on && { color: '#fff' }]}>{d}</Text>
             </Pressable>
           );
@@ -125,7 +127,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
               <Text style={st.frowA}>{f.name}</Text>
               <Text style={[st.frowB, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}</Text>
             </View>
-            <Pressable style={[st.addBtn, on && st.addBtnOn]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
+            <Pressable style={[st.addBtn, !on && { backgroundColor: theme.accent }, on && st.addBtnOn]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
               <Text style={[st.addBtnTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
             </Pressable>
           </View>
@@ -133,7 +135,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
       })}
       {list.length === 0 && <Text style={st.empty}>No friends match</Text>}
 
-      <Pressable style={st.save} onPress={save}><Text style={st.saveTxt}>{mode === 'edit' ? 'Save routine' : 'Add routine'}</Text></Pressable>
+      <Pressable style={[st.save, { backgroundColor: theme.accent }]} onPress={save}><Text style={st.saveTxt}>{mode === 'edit' ? 'Save routine' : 'Add routine'}</Text></Pressable>
       {mode === 'edit' && initial && (
         <Pressable style={st.delete} onPress={() => { onDelete(initial.id); onClose(); }}><Text style={st.deleteTxt}>Delete routine</Text></Pressable>
       )}

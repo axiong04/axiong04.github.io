@@ -72,18 +72,17 @@ export async function seedDemo(uid: string) {
   // your own schedule derived from those routines
   await setDoc(doc(db, 'users', uid), { schedule: routinesToGrid(myRoutines) }, { merge: true });
 
-  // 2) circles (groups) you belong to
+  // 2) circles (groups) you belong to. No `heat` field — Firestore rejects nested arrays
+  //    (array-of-arrays) and aborts the whole write; heat is derived live from member
+  //    schedules in groupToMock. Storing it here silently failed the entire group create.
   await setDoc(doc(db, 'groups', 'demo_gym'), {
     name: 'Lifting Monkeys', emoji: '🏋️', members: [uid, 'demo_jm', 'demo_mb', 'demo_at'],
-    heat: [[0, 0, 2, 1], [0, 1, 3, 0], [0, 0, 1, 2], [0, 0, 3, 3], [0, 0, 3, 1], [1, 2, 3, 0], [0, 0, 3, 0]],
   });
   await setDoc(doc(db, 'groups', 'demo_study'), {
     name: 'Study Squad', emoji: '📚', members: [uid, 'demo_ec', 'demo_at', 'demo_df', 'demo_mb'],
-    heat: [[0, 1, 0, 0], [1, 4, 1, 0], [0, 1, 0, 0], [1, 4, 2, 0], [0, 2, 1, 0], [0, 0, 1, 0], [0, 3, 2, 0]],
   });
   await setDoc(doc(db, 'groups', 'demo_roomies'), {
     name: 'Roommates', emoji: '🏠', members: [uid, 'demo_sb', 'demo_mb'],
-    heat: [[0, 0, 2, 2], [0, 0, 1, 2], [0, 0, 2, 1], [0, 0, 2, 2], [0, 0, 1, 1], [1, 1, 2, 2], [1, 1, 2, 1]],
   });
   // a group event (subcollection)
   await setDoc(doc(db, 'groups', 'demo_gym', 'events', 'e1'), {

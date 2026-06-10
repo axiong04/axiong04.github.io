@@ -76,6 +76,20 @@ button { font-family: inherit; cursor: pointer; }
 .lp-section {
   padding-block: clamp(64px, 9vw, 140px);
 }
+/* Render below-fold sections lazily: the browser skips their layout/paint until
+   they near the viewport. `auto 800px` = placeholder height before first render,
+   then the real size is remembered (no scrollbar jumping). Hero + demo are
+   excluded — the demo iframe's lazy-load/pause logic owns that section. */
+#how, #why, #features, #faq, #join, .lp-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 800px;
+}
+/* JS adds .lp-offscreen to the hero when it's scrolled out of view — the
+   decorative infinite animations (device float, chips, pulse dot) stop burning
+   compositor time for the rest of the page. */
+.lp-hero.lp-offscreen * {
+  animation-play-state: paused !important;
+}
 
 .lp-eyebrow {
   display: inline-block;
@@ -173,8 +187,10 @@ button { font-family: inherit; cursor: pointer; }
   opacity: 0;
   transform: translateY(26px);
   transition: opacity 0.7s var(--lp-ease), transform 0.7s var(--lp-ease);
-  will-change: opacity, transform;
 }
+/* promote a layer only while the reveal is pending — keeping will-change on
+   every revealed element forever holds dozens of composited layers in memory */
+.lp-reveal:not(.in) { will-change: opacity, transform; }
 .lp-reveal.in {
   opacity: 1;
   transform: none;
@@ -227,6 +243,26 @@ button { font-family: inherit; cursor: pointer; }
   color: transparent;
 }
 .lp-nav-bang {
+  -webkit-text-fill-color: #a96cf0;
+  color: #a96cf0;
+}
+/* each letter carries its own gradient clip so it can lift + recolor on its own
+   (inline-block children don't inherit the parent's background-clip:text) */
+.lp-nav-mark .lp-ltr {
+  display: inline-block;
+  /* sample each letter's slice of ONE word-wide gradient so it still reads as a
+     continuous sweep at rest (--i 0..4 → 0%..100%) */
+  background: linear-gradient(120deg, var(--lp-accent), #a96cf0);
+  background-size: 500% 100%;
+  background-position: calc(var(--i) * 25%) 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  will-change: transform;
+}
+.lp-nav-mark .lp-nav-bang {
+  background: none;
   -webkit-text-fill-color: #a96cf0;
   color: #a96cf0;
 }
@@ -344,6 +380,78 @@ button { font-family: inherit; cursor: pointer; }
   transition: opacity 0.3s var(--lp-ease), color 0.3s var(--lp-ease);
 }
 .lp-footer-link:hover { opacity: 1; color: var(--lp-accent); }
+
+/* floating accent-theme picker — bottom-right */
+.lp-theme-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+.lp-theme-toggle {
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, var(--lp-grad-start), var(--lp-grad-end));
+  box-shadow: 0 10px 26px rgba(224, 90, 132, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s var(--lp-ease), box-shadow 0.2s ease;
+}
+.lp-theme-toggle svg { width: 24px; height: 24px; }
+.lp-theme-toggle:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 14px 30px rgba(224, 90, 132, 0.4); }
+.lp-theme-toggle:active { transform: scale(0.94); }
+.lp-theme-fab.open .lp-theme-toggle { transform: rotate(12deg) scale(1.04); }
+
+.lp-theme-pop {
+  background: var(--lp-card);
+  border: 1px solid var(--lp-border);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: var(--lp-shadow-lg);
+  transform-origin: bottom right;
+  transition: opacity 0.2s var(--lp-ease), transform 0.2s var(--lp-ease);
+}
+.lp-theme-pop[hidden] { display: none; }
+/* animate in/out via the .open flag (kept mounted briefly so the close can animate) */
+.lp-theme-fab:not(.open) .lp-theme-pop { opacity: 0; transform: translateY(8px) scale(0.94); pointer-events: none; }
+.lp-theme-fab.open .lp-theme-pop { opacity: 1; transform: none; }
+.lp-theme-pop-title {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--lp-gray);
+  margin-bottom: 11px;
+}
+.lp-theme-dots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.lp-theme-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: transform 0.16s var(--lp-ease), outline-color 0.16s ease;
+}
+.lp-theme-dot:hover { transform: scale(1.1); }
+.lp-theme-dot.sel { outline-color: var(--lp-accent); }
 
 .lp-footer-bottom {
   display: flex;
@@ -514,10 +622,10 @@ button { font-family: inherit; cursor: pointer; }
 .lp-hero-lead-strong {
   display: block;
   margin-bottom: 10px;
-  font-size: clamp(19px, 2.5vw, 25px);
-  line-height: 1.32;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.015em;
   color: var(--lp-text);
 }
 
@@ -650,6 +758,24 @@ button { font-family: inherit; cursor: pointer; }
   background: transparent;
   cursor: default;
 }
+/* easter egg: click the nav "Pling!" logo → each letter jumps in sequence,
+   cycling the sunset accent colors. Bang lands last with a bigger pop + scale.
+   Stagger 80ms · letters 0.28s · bang 0.29s → bang ends ~690ms (< 700ms). */
+@keyframes plingJump {
+  0%   { transform: translateY(0);    -webkit-text-fill-color: transparent; }
+  30%  { -webkit-text-fill-color: var(--lp-grad-start); }
+  50%  { transform: translateY(-9px); -webkit-text-fill-color: var(--lp-accent); }
+  72%  { -webkit-text-fill-color: var(--lp-grad-end); }
+  100% { transform: translateY(0);    -webkit-text-fill-color: transparent; }
+}
+@keyframes plingBang {
+  0%   { transform: translateY(0) scale(1);       -webkit-text-fill-color: #a96cf0; }
+  45%  { transform: translateY(-13px) scale(1.3); -webkit-text-fill-color: var(--lp-accent); }
+  72%  { -webkit-text-fill-color: var(--lp-grad-end); }
+  100% { transform: translateY(0) scale(1);       -webkit-text-fill-color: #a96cf0; }
+}
+.lp-nav-mark.lp-jump .lp-ltr   { animation: plingJump 0.28s ease-in-out; animation-delay: calc(var(--i) * 80ms); }
+.lp-nav-mark.lp-jump .lp-nav-bang { animation: plingBang 0.29s ease-in-out; animation-delay: calc(var(--i) * 80ms); }
 
 /* ---------- "Watch it move" play overlay (mobile only) ----------
    Desktop autoplays the tour, so this is hidden there. On mobile the frame
@@ -828,6 +954,31 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 @media (max-width: 600px) {
+  /* First screen = hero copy only; the phone animation lives on its own full
+     screen directly below and never peeks above the fold. The sticky nav sits
+     in flow, so copy fills exactly the viewport minus the nav. */
+  .lp-section.lp-hero {
+    justify-content: flex-start;   /* don't vertically center the whole stack */
+    padding-block: 0;              /* compound selector beats the generic .lp-section reset */
+  }
+  .lp-hero-inner {
+    gap: 0;                        /* phone starts exactly at the next screen */
+    align-items: stretch;
+  }
+  .lp-hero-copy {
+    min-height: calc(100dvh - var(--lp-nav-h));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: 24px;
+    box-sizing: border-box;
+  }
+  .lp-hero-visual {
+    min-height: 100dvh;
+    padding: 0;
+    scroll-snap-align: start;      /* scrolling snaps cleanly onto the phone */
+  }
+
   .lp-hero-title {
     font-size: clamp(36px, 11vw, 50px);
   }
@@ -1050,7 +1201,15 @@ button { font-family: inherit; cursor: pointer; }
   font-weight: 600;
   color: var(--lp-gray);
 }
-.lp-how-badge svg { width: 15px; height: 15px; color: var(--lp-accent); flex-shrink: 0; }
+/* checkmark reads as a confirmation moment, not a bullet — filled gradient disc */
+.lp-how-badge svg {
+  width: 28px; height: 28px; padding: 6px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--lp-grad-start), var(--lp-grad-end));
+  border-radius: 50%;
+  box-shadow: 0 5px 14px rgba(224, 90, 132, 0.32);
+  flex-shrink: 0;
+}
 .lp-how-bdot {
   width: 8px; height: 8px;
   border-radius: 50%;
@@ -1462,13 +1621,26 @@ button { font-family: inherit; cursor: pointer; }
   margin-left: auto;
   margin-right: auto;
 }
-.lp-demo-cta {
+/* two equal-weight CTAs side by side — neither is primary */
+.lp-demo-cta-row {
+  display: flex;
+  gap: 12px;
   margin-top: 22px;
+  flex-wrap: wrap;
+}
+.lp-demo-cta {
+  flex: 1 1 0;
   font-size: 16px;
   font-weight: 650;
   padding: 15px 26px;
   border-radius: 16px;
+  background: var(--lp-card);
+  color: var(--lp-text);
+  border-color: var(--lp-border);
+  box-shadow: var(--lp-shadow-sm);
 }
+.lp-demo-cta:hover { transform: translateY(-2px); box-shadow: var(--lp-shadow-md); }
+.lp-demo-cta:active { transform: translateY(0) scale(0.98); }
 .lp-demo-cta .lp-hero-btn-arrow {
   margin-left: 6px;
   vertical-align: -2px;
@@ -1589,6 +1761,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 /* the warm "why we skipped it" line — this is the real text, full color */
+.lp-why-why em { font-style: normal; font-weight: 700; color: var(--lp-accent); }
 .lp-why-why {
   margin: 0;
   font-size: 15px;
@@ -2168,7 +2341,7 @@ button { font-family: inherit; cursor: pointer; }
     line-height: 1.06;
   }
   .lp-hero-lead { margin-bottom: 30px; }
-  .lp-hero-lead-strong { font-size: 20px; line-height: 1.34; }
+  .lp-hero-lead-strong { font-size: 23px; line-height: 1.3; font-weight: 800; }
   .lp-hero-device { width: min(70vw, 264px); }
 
   /* keep the status dot attached to the text instead of floating left of a

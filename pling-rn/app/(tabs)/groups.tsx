@@ -7,14 +7,15 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 
 import { NotifBell } from '@/components/NotifBell';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Rise } from '@/components/Rise';
+import { EmptyState } from '@/components/ui';
 import { colors } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, D } from '@/theme/easings';
 import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useGroups, useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
-import { useFriends } from '@/lib/hooks/useFriends';
-import { useUsers } from '@/lib/hooks/useUsers';
+import { useMe, useMyFriends, useUsers } from '@/lib/live';
 import { groupToMock, eventToMock, friendsToInvite, type InvitePerson } from '@/lib/adapters';
 import type { Rsvp } from '@/lib/types';
 
@@ -30,6 +31,7 @@ const firstName = (i: string) => (NAMES[i] ? NAMES[i].split(' ')[0] : i);
 
 export default function Circles() {
   const insets = useSafeAreaInsets();
+  const { theme } = useTheme();
   const { uid } = useAuth();
   const [groupsLocal, setGroupsLocal] = useState<MockGroup[]>(() => SEED.map((g) => ({ ...g, members: [...g.members], events: g.events.map((e) => ({ ...e })) })));
   const [curId, setCurId] = useState<string | null>(null);
@@ -38,8 +40,12 @@ export default function Circles() {
   let nextId = 100;
 
   // Live groups when USE_FIREBASE, else mock. Members resolved via useUsers; the open
-  // group's events are streamed from its subcollection.
-  const friends = useFriends(USE_FIREBASE ? uid : null);
+  // group's events are streamed from its subcollection. When "Fake dev data" is OFF, hide all
+  // seeded demo_* friends and groups.
+  const { me } = useMe();
+  const noDemo = <T extends { uid?: string; id?: string }>(arr: T[]) =>
+    me?.devData ? arr : arr.filter((x) => !(x.uid ?? x.id ?? '').startsWith('demo_'));
+  const friends = noDemo(useMyFriends());
   // live friends as invite rows (uid-keyed); mock falls back to the demo directory
   const inviteList: InvitePerson[] = useMemo(
     () => USE_FIREBASE
@@ -47,7 +53,7 @@ export default function Circles() {
       : GROUP_DIR.map((f) => ({ id: f.i, name: f.n, initials: f.i, sub: 'offline', free: false, dist: 0, freeMins: 9999, rec: 1 })),
     [friends],
   );
-  const liveGroups = useGroups(USE_FIREBASE ? uid : null);
+  const liveGroups = noDemo(useGroups(USE_FIREBASE ? uid : null));
   const memberUids = useMemo(() => [...new Set(liveGroups.flatMap((g) => g.members))], [liveGroups]);
   const users = useUsers(USE_FIREBASE ? memberUids : []);
   const liveEvents = useGroupEvents(USE_FIREBASE ? curId : null);
@@ -79,10 +85,10 @@ export default function Circles() {
           const faces = g.members.map((m) => m.i).slice(0, 4);
           const more = g.members.length - 4;
           return (
-            <Rise key={g.id} delay={120 + idx * 40} style={st.card}>
+            <Rise key={g.id} delay={120 + idx * 40} style={[st.card, { shadowColor: theme.accent }]}>
               <Pressable onPress={() => setCurId(g.id)}>
                 <View style={st.gcTop}>
-                  <View style={st.gcIcon}><Text style={{ fontSize: 23 }}>{g.emoji}</Text></View>
+                  <View style={[st.gcIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 23 }}>{g.emoji}</Text></View>
                   <View style={{ flex: 1 }}>
                     <Text style={st.gcName}>{g.name}</Text>
                     <Text style={st.gcMeta}>{g.members.length} members</Text>
@@ -105,10 +111,15 @@ export default function Circles() {
             </Rise>
           );
         })}
+        {groups.length === 0 && (
+          <Rise delay={120}>
+            <EmptyState emoji="✨" title="No circles yet" sub="You're not part of any circles. Tap + Create a Group below to start one with your friends." />
+          </Rise>
+        )}
         <View style={{ height: 180 }} />
       </ScrollView>
 
-      <Pressable style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14 }]} onPress={() => setCgOpen(true)}><Text style={st.fabTxt}>+ Create a Group</Text></Pressable>
+      <Pressable style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14, backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => setCgOpen(true)}><Text style={st.fabTxt}>+ Create a Group</Text></Pressable>
 
       <Workspace group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} insetsTop={insets.top} />
 
@@ -139,6 +150,7 @@ export default function Circles() {
 
 /* ---------- Workspace (slide-over, translateX 340ms) ---------- */
 function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: MockGroup | null; onClose: () => void; onPropose: () => void; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void; insetsTop: number }) {
+  const { theme } = useTheme();
   const [mounted, setMounted] = useState(!!group);
   const [disp, setDisp] = useState<MockGroup | null>(group);
   const x = useSharedValue(SCREEN_W);
@@ -156,13 +168,13 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <Animated.View style={[st.ws, { paddingTop: insetsTop }, s]}>
         <View style={st.wsHeader}>
-          <Pressable style={st.wsBack} onPress={onClose}><Ionicons name="chevron-back" size={20} color={colors.accent} /></Pressable>
+          <Pressable style={[st.wsBack, { shadowColor: theme.accent }]} onPress={onClose}><Ionicons name="chevron-back" size={20} color={theme.accent} /></Pressable>
           <View><Text style={st.wsTitle}>{g.name}</Text><Text style={st.wsSub}>{g.members.length} members · {freeNow} free now</Text></View>
         </View>
         <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
           <Text style={[st.sectionLabel, { marginTop: 8 }]}>MEMBERS</Text>
           {g.members.map((m) => (
-            <View key={m.i} style={st.gmRow}>
+            <View key={m.i} style={[st.gmRow, { shadowColor: theme.accent }]}>
               <LinearGradient colors={GRAD} start={GS} end={GE} style={st.avatar}><Text style={st.avatarTxt}>{m.i}</Text></LinearGradient>
               <View style={{ flex: 1 }}><Text style={st.gmName}>{m.n}</Text><Text style={[st.gmSub, m.s === 'free' && { color: colors.free, fontWeight: '600' }]}>{m.st}</Text></View>
               <View style={[st.fdot, { backgroundColor: m.s === 'free' ? colors.free : m.s === 'busy' ? colors.busy : colors.offline }]} />
@@ -170,11 +182,11 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
           ))}
 
           <Text style={st.sectionLabel}>BEST TIMES TO MEET</Text>
-          <View style={st.hmCard}>
-            <Text style={st.hmBest}>{g.best}</Text>
+          <View style={[st.hmCard, { shadowColor: theme.accent }]}>
+            <Text style={[st.hmBest, { color: theme.accent }]}>{g.best}</Text>
             <Heatmap heat={g.heat} total={g.members.length} />
             <View style={st.hmLegend}>
-              {[['#fbeef1', 'None'], ['rgba(224, 90, 132,0.42)', 'Some'], ['rgba(224, 90, 132,0.95)', '★ Everyone']].map(([bg, l]) => (
+              {[['#fbeef1', 'None'], [`rgba(${theme.accentRgb}, 0.42)`, 'Some'], [`rgba(${theme.accentRgb}, 0.95)`, '★ Everyone']].map(([bg, l]) => (
                 <View key={l} style={st.hmLeg}><View style={[st.hmSw, { backgroundColor: bg }]} /><Text style={st.hmLegTxt}>{l}</Text></View>
               ))}
             </View>
@@ -194,6 +206,7 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
 }
 
 function Heatmap({ heat, total }: { heat: number[][]; total: number }) {
+  const { theme } = useTheme();
   return (
     <View>
       <View style={st.hmRow}>
@@ -205,8 +218,8 @@ function Heatmap({ heat, total }: { heat: number[][]; total: number }) {
           <Text style={[st.hmDayCol, st.hmDay]}>{DAYS[r]}</Text>
           {row.map((v, c) => {
             const all = v >= total && total > 0;
-            const bg = v === 0 ? '#fbeef1' : all ? 'rgba(224, 90, 132,0.95)' : 'rgba(224, 90, 132,0.42)';
-            return <View key={c} style={[st.hmCell, { backgroundColor: bg }, all && st.hmAll]}>{all && <Text style={st.hmStar}>★</Text>}</View>;
+            const bg = v === 0 ? '#fbeef1' : all ? `rgba(${theme.accentRgb}, 0.95)` : `rgba(${theme.accentRgb}, 0.42)`;
+            return <View key={c} style={[st.hmCell, { backgroundColor: bg }, all && st.hmAll, all && { borderColor: `rgba(${theme.accentRgb}, 0.25)` }]}>{all && <Text style={st.hmStar}>★</Text>}</View>;
           })}
         </View>
       ))}
@@ -215,14 +228,15 @@ function Heatmap({ heat, total }: { heat: number[][]; total: number }) {
 }
 
 function EventCard({ e, onRsvp }: { e: MockEvent; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void }) {
+  const { theme } = useTheme();
   const going = e.going.length + (e.me === 'going' ? 1 : 0);
   const maybe = e.maybe.length + (e.me === 'maybe' ? 1 : 0);
   const cant = e.cant.length + (e.me === 'cant' ? 1 : 0);
   const names = (arr: string[], mine: boolean) => { const l = arr.map(firstName); if (mine) l.push('You'); return l.length ? l.join(', ') : '—'; };
   return (
-    <View style={st.evCard}>
+    <View style={[st.evCard, { shadowColor: theme.accent }]}>
       <View style={st.evTop}>
-        <View style={st.evIcon}><Text style={{ fontSize: 22 }}>{e.emoji}</Text></View>
+        <View style={[st.evIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 22 }}>{e.emoji}</Text></View>
         <View style={{ flex: 1 }}><Text style={st.evTitle}>{e.title}</Text><Text style={st.evMeta}>📍 {e.place} · 🕑 {e.time}</Text></View>
       </View>
       <Text style={st.evRoster}><Text style={{ color: colors.free }}>{going} going</Text> · <Text style={{ color: '#c98a00' }}>{maybe} maybe</Text> · <Text style={{ color: colors.textGray }}>{cant} can't</Text></Text>
@@ -232,7 +246,7 @@ function EventCard({ e, onRsvp }: { e: MockEvent; onRsvp: (id: string, c: 'going
           const base = c === 'going' ? st.rsvpGoing : sel ? (c === 'maybe' ? st.rsvpMaybeSel : st.rsvpCantSel) : null;
           const txtC = c === 'going' ? '#fff' : sel ? (c === 'maybe' ? '#5b4b00' : '#fff') : colors.textGray;
           return (
-            <Pressable key={c} style={[st.rsvpBtn, base, c === 'going' && sel && st.rsvpGoingSel]} onPress={() => onRsvp(e.id, c)}>
+            <Pressable key={c} style={[st.rsvpBtn, base, c === 'going' && { backgroundColor: theme.accent, borderColor: theme.accent }, c === 'going' && sel && st.rsvpGoingSel, c === 'going' && sel && { borderColor: `rgba(${theme.accentRgb}, 0.5)` }]} onPress={() => onRsvp(e.id, c)}>
               <Text style={[st.rsvpTxt, { color: txtC }]}>{c === 'going' ? 'Going' : c === 'maybe' ? 'Maybe' : "Can't"}</Text>
             </Pressable>
           );
@@ -252,6 +266,7 @@ function EventCard({ e, onRsvp }: { e: MockEvent; onRsvp: (id: string, c: 'going
 
 /* ---------- Create-group sheet ---------- */
 function CreateGroupSheet({ visible, onClose, onCreate, friends }: { visible: boolean; onClose: () => void; onCreate: (name: string, pickedIds: string[]) => void; friends: InvitePerson[] }) {
+  const { theme } = useTheme();
   const [name, setName] = useState('');
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -261,17 +276,17 @@ function CreateGroupSheet({ visible, onClose, onCreate, friends }: { visible: bo
     <AnimatedSheet visible={visible} onClose={onClose}>
       <Text style={st.sheetTitle}>Create a group</Text>
       <Text style={st.sheetLabel}>GROUP NAME</Text>
-      <TextInput style={st.cgInput} placeholder="e.g. The Cool Club" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
+      <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="e.g. The Cool Club" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
       <Text style={st.sheetLabel}>ADD FRIENDS</Text>
-      <TextInput style={[st.cgInput, { marginBottom: 10 }]} placeholder="🔍  Search by name or number" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+      <TextInput style={[st.cgInput, { marginBottom: 10, shadowColor: theme.accent }]} placeholder="🔍  Search by name or number" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
       {list.length === 0 && <Text style={st.emptyEv}>{USE_FIREBASE ? 'No friends yet — add some on the Friends tab' : 'No friends match'}</Text>}
       {list.map((f) => {
         const on = picked.has(f.id);
         return (
-          <View key={f.id} style={st.cgFrow}>
+          <View key={f.id} style={[st.cgFrow, { shadowColor: theme.accent }]}>
             <LinearGradient colors={GRAD} start={GS} end={GE} style={st.cgAvatar}><Text style={st.cgAvatarTxt}>{f.initials}</Text></LinearGradient>
             <Text style={st.cgNm}>{f.name}</Text>
-            <Pressable style={[st.cgAdd, on && st.cgAdded]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
+            <Pressable style={[st.cgAdd, { backgroundColor: theme.accent }, on && st.cgAdded]} onPress={() => setPicked((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
               <Text style={[st.cgAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text>
             </Pressable>
           </View>
@@ -287,6 +302,7 @@ function CreateGroupSheet({ visible, onClose, onCreate, friends }: { visible: bo
 
 /* ---------- Propose-event sheet ---------- */
 function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean; group: MockGroup | null; onClose: () => void; onCreate: (ev: MockEvent) => void }) {
+  const { theme } = useTheme();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🏀');
   const [loc, setLoc] = useState('');
@@ -299,18 +315,18 @@ function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean;
     <AnimatedSheet visible={visible} onClose={onClose}>
       <Text style={st.sheetTitle}>Propose an event</Text>
       <Text style={st.sheetLabel}>ACTIVITY</Text>
-      <TextInput style={st.cgInput} placeholder="e.g. Saturday pickup" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
+      <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="e.g. Saturday pickup" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
       <View style={[st.peEmojis, { marginTop: 9 }]}>
-        {PE_EMOJIS.map((e) => <Pressable key={e} style={[st.peEmoji, emoji === e && st.peEmojiSel]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>)}
+        {PE_EMOJIS.map((e) => <Pressable key={e} style={[st.peEmoji, { shadowColor: theme.accent }, emoji === e && st.peEmojiSel, emoji === e && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setEmoji(e)}><Text style={{ fontSize: 22 }}>{e}</Text></Pressable>)}
       </View>
       <Text style={st.sheetLabel}>LOCATION</Text>
-      <TextInput style={st.cgInput} placeholder="Where?" placeholderTextColor={colors.textGray} value={loc} onChangeText={setLoc} />
+      <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="Where?" placeholderTextColor={colors.textGray} value={loc} onChangeText={setLoc} />
       <Text style={st.sheetLabel}>WHEN · ✨ BEST TIMES (EVERYONE FREE)</Text>
       <View style={st.peBest}>
-        {best.length ? best.map((s) => <Pressable key={s} style={[st.peSlot, time === s && st.peSlotSel]} onPress={() => setTime(s)}><Text style={[st.peSlotTxt, time === s && { color: colors.accent }]}>{s}</Text></Pressable>)
+        {best.length ? best.map((s) => <Pressable key={s} style={[st.peSlot, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }, time === s && st.peSlotSel, time === s && { backgroundColor: `rgba(${theme.accentRgb}, 0.16)`, borderColor: theme.accent }]} onPress={() => setTime(s)}><Text style={[st.peSlotTxt, { color: theme.accent }, time === s && { color: theme.accent }]}>{s}</Text></Pressable>)
           : <Text style={st.peBestEmpty}>No fully-free blocks yet — type a time below.</Text>}
       </View>
-      <TextInput style={st.cgInput} placeholder="Pick a slot above, or type one" placeholderTextColor={colors.textGray} value={time} onChangeText={setTime} />
+      <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="Pick a slot above, or type one" placeholderTextColor={colors.textGray} value={time} onChangeText={setTime} />
       <Pressable onPress={() => onCreate({ id: '', emoji, title: name.trim() || 'New event', place: loc.trim() || 'TBD', time: time.trim() || 'TBD', going: [], maybe: [], cant: [], me: 'going' })}>
         <LinearGradient colors={GRAD} start={GS} end={GE} style={st.sheetCta}><Text style={st.sheetCtaTxt}>Propose to group</Text></LinearGradient>
       </Pressable>

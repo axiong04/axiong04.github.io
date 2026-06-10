@@ -6,6 +6,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withT
 import Svg, { Path } from 'react-native-svg';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { colors } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { PROFILES, type Profile } from '@/data/mock';
 
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
@@ -50,6 +51,7 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
   /* live: the friend's status/location/week from Firestore (real friends aren't in mock PROFILES). */
   profileData?: Profile | null;
 }) {
+  const { theme } = useTheme();
   const data = profileData ?? (name ? PROFILES[name] : null);
   const controlled = onToggleFavorite != null;
   const [favs, setFavs] = useState<Set<string>>(() => new Set(FAV_DEFAULT));
@@ -104,7 +106,7 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
           {recs.map((r) => {
             const sel = selected === r.label;
             return (
-              <Pressable key={r.label} style={[st.recChip, sel && st.recChipSel]} onPress={() => setSelected(sel ? null : r.label)}>
+              <Pressable key={r.label} style={[st.recChip, sel && st.recChipSel, sel && { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => setSelected(sel ? null : r.label)}>
                 <Text style={[st.recChipTxt, sel && st.recChipTxtSel]}>{r.emoji} {r.label}?</Text>
               </Pressable>
             );
@@ -122,7 +124,7 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
         </Animated.View>
       </View>
       <Pressable onPress={doPling}>
-        <View style={st.pling}><Text style={st.plingTxt}>Pling {first}</Text></View>
+        <View style={[st.pling, { backgroundColor: theme.accent, shadowColor: theme.accent }]}><Text style={st.plingTxt}>Pling {first}</Text></View>
       </Pressable>
     </View>
   ) : undefined;
@@ -155,9 +157,9 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
 
           {/* compact icon-only contact row */}
           <View style={st.actions}>
-            <Act icon="chatbubble-outline" color={colors.accent} onPress={() => Linking.openURL('sms:')} />
+            <Act icon="chatbubble-outline" color={theme.accent} onPress={() => Linking.openURL('sms:')} />
             <Act icon="call-outline" color="#34c759" onPress={() => Linking.openURL('tel:')} />
-            <Act icon="videocam-outline" color={colors.accent} onPress={() => Linking.openURL('facetime:')} />
+            <Act icon="videocam-outline" color={theme.accent} onPress={() => Linking.openURL('facetime:')} />
           </View>
 
           <Text style={st.section}>THIS WEEK</Text>
@@ -197,8 +199,9 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
 }
 
 function Act({ icon, color, onPress }: { icon: any; color: string; onPress: () => void }) {
+  const { theme } = useTheme();
   return (
-    <Pressable style={st.actBtn} onPress={onPress}><Ionicons name={icon} size={21} color={color} /></Pressable>
+    <Pressable style={[st.actBtn, { shadowColor: theme.accent }]} onPress={onPress}><Ionicons name={icon} size={21} color={color} /></Pressable>
   );
 }
 

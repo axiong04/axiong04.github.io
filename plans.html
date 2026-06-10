@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pling — Plans</title>
-    <link rel="stylesheet" href="styles.css?v=21">
+    <link rel="stylesheet" href="styles.css?v=23">
     <style>
         /* Plans-only: coordination dashboard for FUTURE activities */
 
@@ -30,42 +30,75 @@
         .section-label { margin: 18px 4px 10px; }
         .content > .section-label:first-child { margin-top: 8px; }
 
-        /* "Suggested to Invite" horizontal carousel */
+        /* "Activity Ideas" — full-width paged carousel. Each card is a native-ad
+           style unit (icon · title · time/place · attendees · CTA) so sponsored
+           activities can slot in later without a layout change. */
         .carousel {
-            display: flex; gap: 10px;
+            display: flex; gap: 12px;
             overflow-x: auto;
-            margin: 0;                /* flush with cards below — same gutters */
-            padding: 2px 1px 4px;
-            scroll-snap-type: x proximity;
+            margin: 0;
+            padding: 4px 1px 6px;
+            scroll-snap-type: x mandatory;
         }
         .carousel::-webkit-scrollbar { display: none; }
-        .sugg-chip {
-            flex: 0 0 auto;
-            width: 86px;
+        .idea-card {
+            position: relative;
+            flex: 0 0 100%;
             background: var(--card-white);
-            border-radius: 18px;
-            padding: 13px 8px 11px;
-            display: flex; flex-direction: column; align-items: center; gap: 7px;
-            box-shadow: 0 4px 16px rgba(224, 90, 132,0.06);
+            border: 1.5px solid transparent;
+            border-radius: 20px;
+            padding: 15px 16px;
+            display: flex; align-items: center; gap: 13px;
+            box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.07);
             scroll-snap-align: start;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.2s;
+            overflow: hidden;
         }
-        .sugg-av { position: relative; flex-shrink: 0; }
-        .sugg-chip .avatar { width: 48px; height: 48px; font-size: 16px; }
-        .sugg-chip .nm { font-size: 12px; font-weight: 600; color: var(--text-dark); text-align: center; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-        .sugg-chip .sub { font-size: 10px; color: var(--text-gray); margin-top: -3px; }
-        /* + sits as a badge on the avatar corner, white ring — no overlap */
-        .sugg-add {
-            position: absolute; top: -3px; right: -3px;
-            width: 21px; height: 21px; border-radius: 50%;
-            background: var(--accent); color: #fff;
-            border: 2px solid #fff; font-size: 14px; line-height: 1; font-weight: 700;
-            cursor: pointer; font-family: inherit;
+        .idea-card:active { transform: scale(0.98); }
+        .idea-ic {
+            width: 52px; height: 52px; border-radius: 16px;
+            background: rgba(var(--accent-rgb), 0.09);
             display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 2px 6px rgba(224, 90, 132,0.4);
-            transition: background 0.2s, transform 0.15s;
+            font-size: 26px; flex-shrink: 0;
         }
-        .sugg-add:active { transform: scale(0.85); }
-        .sugg-add.added { background: var(--free); box-shadow: 0 2px 6px rgba(32, 201, 151,0.4); }
+        .idea-bd { flex: 1; min-width: 0; }
+        .idea-nm { font-size: 16px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .idea-meta { font-size: 12.5px; color: var(--text-gray); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .idea-meta .tm { color: var(--accent); font-weight: 700; }
+        .idea-faces { display: flex; align-items: center; margin-top: 8px; }
+        .idea-faces .avatar { width: 24px; height: 24px; font-size: 9px; border: 2px solid var(--card-white); margin-left: -7px; }
+        .idea-faces .avatar:first-child { margin-left: 0; }
+        .idea-faces .cnt { font-size: 11.5px; font-weight: 600; color: var(--text-gray); margin-left: 7px; }
+        .idea-go {
+            width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+            background: rgba(var(--accent-rgb), 0.1);
+            color: var(--accent); font-size: 17px; font-weight: 700;
+            display: flex; align-items: center; justify-content: center;
+        }
+        /* badge slot — Recommended (accent gradient) today, Sponsored (neutral) for paid units */
+        .idea-badge {
+            position: absolute; top: 11px; right: 12px;
+            padding: 4px 9px; border-radius: 999px;
+            font-size: 9px; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase;
+            background: linear-gradient(135deg, var(--grad-start), var(--grad-end));
+            color: #fff;
+            box-shadow: 0 3px 8px rgba(var(--accent-rgb), 0.3);
+        }
+        .idea-badge.spon { background: #f1e7ec; color: var(--text-gray); box-shadow: none; }
+        .idea-card.rec {
+            border-color: rgba(var(--accent-rgb), 0.45);
+            box-shadow: 0 6px 20px rgba(var(--accent-rgb), 0.16);
+        }
+        .idea-card.rec .idea-ic { background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.15), rgba(var(--accent-rgb), 0.05)); }
+        /* dot pager */
+        .idea-dots { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 9px 0 2px; }
+        .idea-dot {
+            width: 6px; height: 6px; border-radius: 999px;
+            background: rgba(var(--accent-rgb), 0.22);
+            transition: width 0.25s cubic-bezier(0.32,0.72,0,1), background 0.25s ease;
+        }
+        .idea-dot.on { width: 18px; background: var(--accent); }
 
         /* "Upcoming" activity cards */
         .up-card {
@@ -402,34 +435,57 @@
 
         <div class="content">
 
-            <div class="section-label anim" style="animation-delay:0.10s">SUGGESTED TO INVITE</div>
-            <div class="carousel anim" id="suggCarousel" style="animation-delay:0.12s">
-                <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">TH</div><button class="sugg-add" onclick="toggleSugg(this,'Tyler Hughes')">+</button></div>
-                    <div class="nm">Tyler Hughes</div>
-                    <div class="sub">2 wks quiet</div>
+            <div class="section-label anim" style="animation-delay:0.10s">Suggested</div>
+            <div class="carousel anim" id="ideaCarousel" style="animation-delay:0.12s">
+                <div class="idea-card rec" onclick="openIdea('☕','Coffee run','Berry Café')">
+                    <div class="idea-badge">★ Recommended</div>
+                    <div class="idea-ic">☕</div>
+                    <div class="idea-bd">
+                        <div class="idea-nm">Coffee run</div>
+                        <div class="idea-meta"><span class="tm">Today · 3:30 PM</span> · Berry Café</div>
+                        <div class="idea-faces"><div class="avatar">TH</div><div class="avatar">SB</div><span class="cnt">Tyler + Sarah are down</span></div>
+                    </div>
+                    <div class="idea-go">→</div>
                 </div>
-                <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">SB</div><button class="sugg-add" onclick="toggleSugg(this,'Sarah Bennett')">+</button></div>
-                    <div class="nm">Sarah B.</div>
-                    <div class="sub">10 days</div>
+                <div class="idea-card" onclick="openIdea('🏀','Pickup hoops','RPAC Courts')">
+                    <div class="idea-ic">🏀</div>
+                    <div class="idea-bd">
+                        <div class="idea-nm">Pickup hoops</div>
+                        <div class="idea-meta"><span class="tm">Today · 5 PM</span> · RPAC Courts</div>
+                        <div class="idea-faces"><div class="avatar">JM</div><div class="avatar">EW</div><span class="cnt">2 friends free then</span></div>
+                    </div>
+                    <div class="idea-go">→</div>
                 </div>
-                <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">EW</div><button class="sugg-add" onclick="toggleSugg(this,'Ethan Ward')">+</button></div>
-                    <div class="nm">Ethan W.</div>
-                    <div class="sub">new here</div>
+                <div class="idea-card" onclick="openIdea('🧋','Boba run','Vivi Bubble Tea')">
+                    <div class="idea-badge spon">Sponsored</div>
+                    <div class="idea-ic">🧋</div>
+                    <div class="idea-bd">
+                        <div class="idea-nm">BOGO boba · Vivi</div>
+                        <div class="idea-meta"><span class="tm">Thru Friday</span> · High St</div>
+                        <div class="idea-faces"><span class="cnt" style="margin-left:0">120+ students went this week</span></div>
+                    </div>
+                    <div class="idea-go">→</div>
                 </div>
-                <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">OP</div><button class="sugg-add" onclick="toggleSugg(this,'Olivia Parker')">+</button></div>
-                    <div class="nm">Olivia P.</div>
-                    <div class="sub">3 wks</div>
+                <div class="idea-card" onclick="openIdea('📚','Library grind','Thompson Library')">
+                    <div class="idea-ic">📚</div>
+                    <div class="idea-bd">
+                        <div class="idea-nm">Library grind</div>
+                        <div class="idea-meta"><span class="tm">Tonight · 7 PM</span> · Thompson 11th floor</div>
+                        <div class="idea-faces"><div class="avatar">AT</div><span class="cnt">Ashley's already in</span></div>
+                    </div>
+                    <div class="idea-go">→</div>
                 </div>
-                <div class="sugg-chip">
-                    <div class="sugg-av"><div class="avatar">DF</div><button class="sugg-add" onclick="toggleSugg(this,'Daniel Foster')">+</button></div>
-                    <div class="nm">Daniel F.</div>
-                    <div class="sub">1 wk</div>
+                <div class="idea-card" onclick="openIdea('🎮','Game night','Morrill Tower lounge')">
+                    <div class="idea-ic">🎮</div>
+                    <div class="idea-bd">
+                        <div class="idea-nm">Game night</div>
+                        <div class="idea-meta"><span class="tm">Fri · 9 PM</span> · Morrill lounge</div>
+                        <div class="idea-faces"><div class="avatar">MB</div><div class="avatar">SB</div><div class="avatar">EW</div><span class="cnt">+3 down</span></div>
+                    </div>
+                    <div class="idea-go">→</div>
                 </div>
             </div>
+            <div class="idea-dots anim" id="ideaDots" style="animation-delay:0.14s"></div>
 
             <div id="upcomingList"></div>
 
@@ -692,11 +748,46 @@
     }
 
     /* suggested-to-invite chips */
-    function toggleSugg(btn, name) {
-        const on = btn.classList.toggle('added');
-        btn.textContent = on ? '✓' : '+';
-        if (on) flash('Reminder set to invite ' + name);
+    /* Activity Ideas carousel → open the plan sheet with the activity pre-filled.
+       If the emoji exists in the sheet's quick row, select it; otherwise put it
+       in the custom slot and select that. */
+    function openIdea(emoji, name, place) {
+        paEmoji = emoji;
+        let matched = false;
+        document.querySelectorAll('#paSheet .pa-emoji').forEach(x => {
+            const hit = !x.classList.contains('custom') && x.textContent.trim() === emoji;
+            x.classList.toggle('sel', hit);
+            if (hit) matched = true;
+        });
+        if (!matched) {
+            const c = document.getElementById('paCustomIcon');
+            c.textContent = emoji;
+            c.classList.add('sel');
+        }
+        document.getElementById('paName').value = name;
+        document.getElementById('paWhere').value = place || '';
+        openPlan();
     }
+
+    /* dot pager — one dot per card, active follows scroll position */
+    (function ideaDots() {
+        const car = document.getElementById('ideaCarousel');
+        const wrap = document.getElementById('ideaDots');
+        if (!car || !wrap) return;
+        const n = car.querySelectorAll('.idea-card').length;
+        wrap.innerHTML = Array.from({ length: n }, (_, i) =>
+            '<div class="idea-dot' + (i === 0 ? ' on' : '') + '"></div>').join('');
+        const dots = wrap.children;
+        let cur = 0;
+        car.addEventListener('scroll', () => {
+            const stride = car.clientWidth + 12;            /* card (100%) + gap */
+            const i = Math.max(0, Math.min(n - 1, Math.round(car.scrollLeft / stride)));
+            if (i === cur) return;
+            dots[cur].classList.remove('on');
+            dots[i].classList.add('on');
+            cur = i;
+        }, { passive: true });
+    })();
 
     /* create-activity sheet */
     function openPlan() {
@@ -928,7 +1019,7 @@
 
     renderUpcoming();
 </script>
-<script src="nav.js?v=7"></script>
+<script src="nav.js?v=9"></script>
 <script src="notif.js?v=12"></script>
 </body>
 </html>

@@ -7,6 +7,7 @@ export const SHEET = Easing.bezier(0.32, 0.72, 0, 1);        // bottom sheets, n
 export const KNOB = Easing.bezier(0.34, 1.4, 0.5, 1);        // status slider knob settle (overshoot)
 export const TOGGLE = Easing.bezier(0.4, 1.3, 0.5, 1);       // toggle knob (overshoot)
 export const BUBBLE = Easing.bezier(0.22, 1, 0.36, 1);       // hero background bubble glide
+export const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);        // CSS `ease-out` — status card bg settle on release
 
 /* Durations (ms) — keep distinct per spec §16 */
 export const D = {

@@ -6,13 +6,15 @@ import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { Toggle } from '@/components/Toggle';
 import { Rise } from '@/components/Rise';
+import { EmptyState } from '@/components/ui';
 import { colors, gradForColor } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeProvider';
 import { FRIEND_ROWS, type FriendRow } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useFriends, addFriendByPhone, useFavorites, toggleFavorite, toggleShareLocationWith, removeFriend } from '@/lib/hooks/useFriends';
-import { useMyStatus } from '@/lib/hooks/useMyStatus';
-import { usePlings, sendPling, acceptFriendRequest, dismissPling } from '@/lib/hooks/usePlings';
+import { addFriendByPhone, useFavorites, toggleFavorite, toggleShareLocationWith, removeFriend } from '@/lib/hooks/useFriends';
+import { sendPling, acceptFriendRequest, dismissPling } from '@/lib/hooks/usePlings';
+import { useMe, useMyPlings, useMyFriends } from '@/lib/live';
 import { friendToRow, profileFromFriend } from '@/lib/adapters';
 
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
@@ -20,6 +22,7 @@ const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };
 
 export default function Friends() {
+  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<string | null>(null);
@@ -31,13 +34,15 @@ export default function Friends() {
 
   // Live friends when USE_FIREBASE, else mock. (uid is null in mock mode → hook no-ops.)
   const { uid } = useAuth();
-  const live = useFriends(USE_FIREBASE ? uid : null);
+  const liveRaw = useMyFriends();
   const favSet = useFavorites(USE_FIREBASE ? uid : null);
-  const { me } = useMyStatus(USE_FIREBASE ? uid : null);
+  const { me } = useMe();
+  // hide seeded demo_* friends when "Fake dev data" is OFF
+  const live = me?.devData ? liveRaw : liveRaw.filter((f) => !f.uid.startsWith('demo_'));
   const rows: FriendRow[] = USE_FIREBASE ? live.map((f) => friendToRow(f, favSet)) : FRIEND_ROWS;
 
   // incoming friend requests = 'Add' plings (live); mock keeps a demo card. Hide when none.
-  const plings = usePlings(USE_FIREBASE ? uid : null);
+  const plings = useMyPlings();
   const reqInitials = (n: string) => (n.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()) || '?';
   const requests = plings
     .filter((p) => p.action === 'Add')
@@ -76,7 +81,7 @@ export default function Friends() {
 
       <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
         {/* add by phone */}
-        <Rise delay={50} style={st.addBar}>
+        <Rise delay={50} style={[st.addBar, { shadowColor: theme.accent }]}>
           <TextInput
             style={st.addInput} placeholder="Add by phone number" placeholderTextColor={colors.textGray}
             keyboardType="phone-pad" value={addPhone} onChangeText={setAddPhone}
@@ -88,7 +93,7 @@ export default function Friends() {
             </LinearGradient>
           </Pressable>
         </Rise>
-        {addMsg && <Text style={[st.addMsg, { color: addMsg.ok ? colors.accent : colors.mutedRed }]}>{addMsg.text}</Text>}
+        {addMsg && <Text style={[st.addMsg, { color: addMsg.ok ? theme.accent : colors.mutedRed }]}>{addMsg.text}</Text>}
 
         {/* requests — only shown when there are active requests */}
         {reqList.length > 0 && <Rise delay={80}><Text style={[st.sectionLabel, { marginTop: 14 }]}>REQUESTS</Text></Rise>}
@@ -101,7 +106,7 @@ export default function Friends() {
             </View>
             <View style={st.inviteBtns}>
               <Pressable style={[st.pillBtn, { backgroundColor: '#f6eef1' }]} onPress={() => r.pling && dismissPling(r.pling.id).catch(() => {})}><Text style={[st.pillTxt, { color: colors.textGray }]}>✕</Text></Pressable>
-              <Pressable style={[st.pillBtn, { backgroundColor: colors.accent }]} onPress={() => { if (r.pling && uid) acceptFriendRequest(uid, r.pling).catch(() => {}); }}><Text style={[st.pillTxt, { color: '#fff' }]}>Add</Text></Pressable>
+              <Pressable style={[st.pillBtn, { backgroundColor: theme.accent }]} onPress={() => { if (r.pling && uid) acceptFriendRequest(uid, r.pling).catch(() => {}); }}><Text style={[st.pillTxt, { color: '#fff' }]}>Add</Text></Pressable>
             </View>
           </Rise>
         ))}
@@ -109,14 +114,16 @@ export default function Friends() {
         {/* your friends */}
         <Rise delay={120}><Text style={st.sectionLabel}>YOUR FRIENDS · {rows.length}</Text></Rise>
         <Rise delay={130}>
-          <TextInput style={st.search} placeholder="🔍  Search your friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
+          <TextInput style={[st.search, { shadowColor: theme.accent }]} placeholder="🔍  Search your friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
         </Rise>
 
         {filtered.map((f, i) => <FriendRowItem key={f.name} f={f} delay={160 + i * 40} onOpen={() => setProfile(f.name)}
           shared={USE_FIREBASE ? (me?.shareLocationWith ?? []).includes(f.uid ?? '') : undefined}
           onShare={USE_FIREBASE && uid && f.uid ? (on) => toggleShareLocationWith(uid, f.uid!, on).catch(() => {}) : undefined}
         />)}
-        {filtered.length === 0 && <Text style={st.empty}>No friends match</Text>}
+        {rows.length === 0
+          ? <EmptyState emoji="👋" title="No friends yet" sub="Add a friend by phone number above — then you'll see who's free to hang." />
+          : filtered.length === 0 ? <Text style={st.empty}>No friends match</Text> : null}
 
         <View style={{ height: 110 }} />
       </ScrollView>
@@ -146,11 +153,12 @@ export default function Friends() {
 }
 
 function FriendRowItem({ f, delay, onOpen, shared, onShare }: { f: FriendRow; delay: number; onOpen: () => void; shared?: boolean; onShare?: (on: boolean) => void }) {
+  const { theme } = useTheme();
   const controlled = onShare != null;
   const [on, setOn] = useState(f.locOn);
   const value = controlled ? !!shared : on;
   return (
-    <Rise delay={delay} style={st.friend}>
+    <Rise delay={delay} style={[st.friend, { shadowColor: theme.accent }]}>
       <Pressable style={st.friendMain} onPress={onOpen}>
         <LinearGradient colors={gradForColor(f.avatarColor)} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{f.initials}</Text></LinearGradient>
         <View style={{ flex: 1 }}>

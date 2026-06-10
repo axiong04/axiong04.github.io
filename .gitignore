@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Root-only tooling cruft (shadcn/MCP install) — the real app deps live in pling-rn/
+/package.json
+/package-lock.json
+
+# Logs
+*.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+npm-debug.log*
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+
+# Env / secrets — never commit keys
+.env
+.env.*
+!.env.example
+
+# Local tooling config (machine-specific)
+.mcp.json
+.claude/scheduled_tasks.lock
+
+# Firebase local state
+.firebase/
+
+# Build output
+dist/
+build/
