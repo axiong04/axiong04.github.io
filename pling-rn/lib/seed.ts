@@ -41,15 +41,19 @@ export async function seedDemo(uid: string) {
   let i = 0;
   for (const f of FRIENDS) {
     const docData: Record<string, unknown> = {
-      name: f.name, phone: '', initials: f.initials, avatarColor: f.color, status: f.status,
+      name: f.name, initials: f.initials, avatarColor: f.color, status: f.status,
       freeUntil: f.freeMins != null ? minsFromNow(f.freeMins) : null,
-      location: f.loc,
       shareLocationWith: f.loc ? [uid] : [], // share location back with you
     };
-    // spread demo friends around OSU so distance has something to compute once you share
-    if (f.loc) docData.geo = { lat: 40.0035 + i * 0.0013, lng: -83.0305 + i * 0.0017 };
     docData.schedule = demoSchedule(i); // weekly availability for the THIS WEEK / heat views
     await setDoc(doc(db, 'users', f.uid), docData);
+    // location now lives in the gated loc subdoc (not the open user doc) — spread around OSU so
+    // distance computes once they share with you
+    if (f.loc) {
+      await setDoc(doc(db, 'users', f.uid, 'loc', 'current'), {
+        location: f.loc, geo: { lat: 40.0035 + i * 0.0013, lng: -83.0305 + i * 0.0017 },
+      });
+    }
     await setDoc(doc(db, 'users', uid, 'friends', f.uid), { since: serverTimestamp() });
     i++;
   }

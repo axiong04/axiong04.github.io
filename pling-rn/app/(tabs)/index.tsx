@@ -22,7 +22,7 @@ import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
 import { colors } from '@/theme/tokens';
 import { useTheme, THEMES, THEME_ORDER, type ThemeKey, type ResolvedTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
-import { USE_FIREBASE, durToMins } from '@/lib/config';
+import { USE_FIREBASE, durToMins, makeJoinCode } from '@/lib/config';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -32,7 +32,8 @@ import { useRoutines, createRoutine, updateRoutine, deleteRoutineDoc } from '@/l
 import { sendPling } from '@/lib/hooks/usePlings';
 import { createHangout, useHangouts, setRsvp as liveSetRsvp } from '@/lib/hooks/useHangouts';
 import { friendToMock, friendsToInvite, profileFromMock, hangoutToHome, type InvitePerson } from '@/lib/adapters';
-import { getDeviceLocation } from '@/lib/location';
+import { getDeviceLocation, writeMyLocation, clearMyLocation } from '@/lib/location';
+import { unregisterPush } from '@/lib/push';
 import { useLocationWatch } from '@/lib/hooks/useLocation';
 import { uploadAvatar } from '@/lib/photo';
 import { routinesToGrid, isBusyNow } from '@/lib/schedule';
@@ -123,22 +124,24 @@ export default function Home() {
   function closeCalSheet() { setCalSheetOpen(false); setTimeout(() => { setSetView('schedule'); setSetOpen(true); }, D.sheetBase + 60); }
   const toggleNotif = (k: 'plings' | 'nudges' | 'sounds' | 'quiet') => (isLive ? setUserField({ notificationPrefs: { ...notif, [k]: !notif[k] } }) : setNotifPrefs((p) => ({ ...p, [k]: !p[k] })));
   const togglePriv = (k: 'location' | 'active' | 'receipts') => (isLive ? setUserField({ privacy: { ...priv, [k]: !priv[k] } }) : setPrivacy((p) => ({ ...p, [k]: !p[k] })));
-  // Location: turning ON fetches device GPS + writes it; OFF clears location + geo.
+  // Location: the privacy flag lives on the user doc; raw GPS goes to the gated loc/current subdoc.
   async function toggleShareLocation() {
     const on = !priv.location;
     if (!isLive) { setPrivacy((p) => ({ ...p, location: on })); return; }
     if (on) {
       const loc = await getDeviceLocation();
       if (!loc) { flash('Location permission needed'); return; }
-      setUserField({ privacy: { ...priv, location: true }, location: loc.place || 'Shared', geo: loc.geo });
+      setUserField({ privacy: { ...priv, location: true } });
+      writeMyLocation(uid!, loc.geo, loc.place).catch(() => {});
     } else {
-      setUserField({ privacy: { ...priv, location: false }, location: null, geo: null } as any);
+      setUserField({ privacy: { ...priv, location: false } });
+      clearMyLocation(uid!).catch(() => {});
     }
   }
   // Continuously track position while location sharing is on — snaps once on enable,
   // then re-writes only after 125m moves (Accuracy.Balanced = wifi/cell, not GPS chip).
   useLocationWatch(isLive && priv.location, (geo, place) => {
-    setUserField({ geo, location: place || 'Shared' }).catch(() => {});
+    if (uid) writeMyLocation(uid, geo, place).catch(() => {});
   });
   const saveName = (v: string) => { if (isLive) setUserField({ name: v.trim() || 'You', initials: initialsOf(v) }); else setName(v); };
   // routines: live subcollection or local mock
@@ -153,15 +156,21 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, liveRoutines, me?.schedule]);
 
-  // Calendar sync: auto-set Busy while a routine block is active now ("Auto-sets you busy during classes").
+  // Auto-set Busy when a routine block OR a real calendar event is active now ("Auto-sets you busy
+  // during classes & events"). Calendar is checked live via expo-calendar when connected.
   useEffect(() => {
     if (!isLive || !calSyncVal) return;
-    const check = () => { if (isBusyNow(me?.schedule) && me?.status === 'free') setStatus('busy', null).catch(() => {}); };
+    const check = async () => {
+      if (me?.status !== 'free') return;
+      if (isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow())) {
+        setStatus('busy', null).catch(() => {});
+      }
+    };
     check();
     const t = setInterval(check, 60_000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive, calSyncVal, me?.schedule, me?.status]);
+  }, [isLive, calSyncVal, me?.schedule, me?.status, cal.connected]);
 
   // ---- live countdown (setInterval 1000, auto-off at 0) ----
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -305,7 +314,7 @@ export default function Home() {
     if (isLive) {
       const members = [...added]; // ids are uids in live mode
       const myName = me?.name ?? 'Someone';
-      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: chWhen, durationMins: durToMins(chDur), code: Date.now().toString(36).slice(-4).toUpperCase(), members })
+      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: chWhen, durationMins: durToMins(chDur), code: makeJoinCode(), members })
         .then((ref) => members.forEach((m) => sendPling({ toUid: m, fromUid: uid!, fromName: myName, emoji: chEmoji, text: `${myName} invited you · ${chName || 'a hangout'}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
         .catch(() => {});
     }
@@ -655,8 +664,10 @@ export default function Home() {
               )}
               <Pressable style={st.signout} onPress={async () => {
                 if (!USE_FIREBASE) { flash('Sign out works once the backend is on'); return; }
-                try { await signOut(auth); /* useAuth → uid null → _layout redirects to /auth */ }
-                catch (e: any) { flash('Sign out failed: ' + (e?.message ?? '')); }
+                try {
+                  if (uid) await unregisterPush(uid); // drop this device's push token so the next user doesn't get your pings
+                  await signOut(auth); /* useAuth → uid null → _layout redirects to /auth */
+                } catch (e: any) { flash('Sign out failed: ' + (e?.message ?? '')); }
               }}><Text style={st.signoutTxt}>Sign out</Text></Pressable>
             </>
           )}
@@ -849,7 +860,7 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
   cardShadow: { shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
   gear: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#e1457e', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
 

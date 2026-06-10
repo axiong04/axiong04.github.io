@@ -7,6 +7,15 @@
    Flip to true only after those are done. */
 export const USE_FIREBASE = true;
 
+/** Random hangout share code — replaces the old 4-char time-derived code (predictable + brute-able).
+    6 chars from an unambiguous alphabet (no 0/O/1/I/L) → ~10^9 space; joinByCode is also rate-limited. */
+export function makeJoinCode(len = 6): string {
+  const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < len; i++) s += ALPH[Math.floor(Math.random() * ALPH.length)];
+  return s;
+}
+
 /** parse a duration label like "45 min" / "1 hr" into minutes (null = open-ended) */
 export function durToMins(label: string): number | null {
   if (/turn it off/i.test(label)) return null;

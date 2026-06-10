@@ -84,6 +84,15 @@
             margin-bottom: 12px; box-shadow: 0 10px 24px rgba(224, 90, 132,0.3); transition: transform 0.15s;
         }
         .propose-btn:active { transform: scale(0.98); }
+        /* floating propose button inside the workspace slide-over */
+        .ws-fab {
+            position: absolute; left: 22px; right: 22px; bottom: 30px; z-index: 5;
+            background: linear-gradient(140deg, var(--grad-start), var(--grad-end));
+            border: none; color: #fff; border-radius: 18px; padding: 16px;
+            font-size: 16px; font-weight: 800; letter-spacing: -0.2px; cursor: pointer; font-family: inherit;
+            box-shadow: 0 12px 30px rgba(var(--accent-rgb), 0.45); transition: transform 0.15s;
+        }
+        .ws-fab:active { transform: scale(0.98); }
         .ev-card { background: var(--card-white); border-radius: 20px; padding: 16px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(224, 90, 132,0.06); }
         .ev-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
         .ev-icon { width: 44px; height: 44px; border-radius: 14px; background: rgba(224, 90, 132,0.1); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
@@ -124,8 +133,18 @@
         .pe-emojis { display: flex; gap: 8px; flex-wrap: wrap; }
         .pe-emoji { width: 46px; height: 46px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; border: 1.5px solid transparent; box-shadow: 0 3px 12px rgba(224, 90, 132,0.05); }
         .pe-emoji.sel { border-color: var(--accent); background: rgba(224, 90, 132,0.07); }
-        .pe-best { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-        .pe-slot { background: rgba(224, 90, 132,0.09); color: var(--accent); border: 1.5px solid transparent; border-radius: 11px; padding: 9px 13px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; transition: border-color 0.15s, background 0.15s; }
+        /* strict 3×2 grid — equal-width chips fill columns, 8px gaps, fixed height */
+        .pe-best { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+        .pe-slot {
+            height: 40px;
+            display: flex; align-items: center; justify-content: center;
+            text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            background: rgba(224, 90, 132,0.09); color: var(--accent);
+            border: 1.5px solid transparent; border-radius: 11px;
+            padding: 0 8px; font-size: 13px; font-weight: 700;
+            cursor: pointer; font-family: inherit;
+            transition: border-color 0.15s, background 0.15s;
+        }
         .pe-slot.sel { border-color: var(--accent); background: rgba(224, 90, 132,0.16); }
         .pe-best-empty { font-size: 12.5px; color: var(--text-gray); }
     </style>
@@ -191,10 +210,11 @@
                     </div>
                 </div>
                 <div class="section-label">EVENTS</div>
-                <button class="propose-btn" onclick="openPropose()">+ Propose Group Event</button>
                 <div id="wsEvents"></div>
-                <div class="bottom-pad"></div>
+                <div class="bottom-pad" style="height:120px"></div>
             </div>
+            <!-- floating propose button — pinned to the bottom of the workspace -->
+            <button class="ws-fab" onclick="openPropose()">+ Propose Group Event</button>
         </div>
 
         <div class="nav" id="nav"></div>
@@ -229,7 +249,7 @@
             </div>
             <div class="sheet-label">LOCATION</div>
             <input class="cg-input" id="peLoc" placeholder="Where?" maxlength="32" />
-            <div class="sheet-label">WHEN · ✨ BEST TIMES (EVERYONE FREE)</div>
+            <div class="sheet-label">WHEN · ✨ BEST TIMES</div>
             <div class="pe-best" id="peBest"></div>
             <input class="cg-input" id="peTime" placeholder="Pick a slot above, or type one" maxlength="28" />
             <button class="sheet-cta" onclick="createEvent()">Propose to group</button>
@@ -438,12 +458,13 @@
     function findBestSlots(g) {
         const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
         const cols = ['morning', 'afternoon', 'evening', 'night'];
-        const total = g.members.length;
+        // best AVAILABLE blocks ranked by headcount (no "everyone free" guarantee) — top 6
         const slots = [];
         for (let r = 0; r < 7; r++)
             for (let c = 0; c < 4; c++)
-                if (g.heat[r][c] >= total && total > 0) slots.push(days[r] + ' ' + cols[c]);
-        return slots.slice(0, 6);
+                if (g.heat[r][c] > 0) slots.push({ label: days[r] + ' ' + cols[c], n: g.heat[r][c] });
+        slots.sort((a, b) => b.n - a.n);
+        return slots.slice(0, 6).map(s => s.label);
     }
     function renderBestSlots() {
         const g = GROUPS[curGroup];
@@ -451,7 +472,7 @@
         const box = document.getElementById('peBest');
         box.innerHTML = slots.length
             ? slots.map(s => `<button class="pe-slot" onclick="pickSlot(this,'${s}')">${s}</button>`).join('')
-            : '<span class="pe-best-empty">No fully-free blocks yet — type a time below.</span>';
+            : '<span class="pe-best-empty">No suggestions yet — type a time below.</span>';
     }
     function pickSlot(el, label) {
         document.querySelectorAll('.pe-slot').forEach(x => x.classList.remove('sel'));

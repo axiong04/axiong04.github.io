@@ -10,15 +10,19 @@ initializeApp();
 const db = getFirestore();
 const expo = new Expo();
 
-/* Push: when a pling is created, notify the recipient's devices via Expo Push. */
+/* Push: when a pling is created, notify the recipient's devices via Expo Push. Tokens now live in
+   the private subdoc users/{uid}/private/push (not the open user doc) — admin SDK reads them here. */
 export const sendPlingPush = onDocumentCreated('plings/{id}', async (event) => {
   const p = event.data?.data();
   if (!p?.toUid) return;
 
   const userSnap = await db.doc(`users/${p.toUid}`).get();
-  const tokens: string[] = (userSnap.get('pushTokens') as string[]) || [];
-  const prefs = userSnap.get('notificationPrefs') as { plings?: boolean } | undefined;
-  if (prefs && prefs.plings === false) return; // recipient muted plings
+  const prefs = userSnap.get('notificationPrefs') as { plings?: boolean; nudges?: boolean } | undefined;
+  if (prefs && prefs.plings === false) return;                 // recipient muted plings
+  if (prefs && prefs.nudges === false && p.action === 'Join') return; // nudge/invite pings muted
+
+  const pushSnap = await db.doc(`users/${p.toUid}/private/push`).get();
+  const tokens: string[] = (pushSnap.get('tokens') as string[]) || [];
 
   const valid = tokens.filter((t) => Expo.isExpoPushToken(t));
   if (!valid.length) return;
@@ -40,11 +44,30 @@ export const sendPlingPush = onDocumentCreated('plings/{id}', async (event) => {
   }
 });
 
+/* Per-caller rate limiter (Firestore counter, fixed window). Throws resource-exhausted past `max`
+   attempts in `windowSec`. Cheap brute-force protection for guessable inputs (join codes). */
+async function rateLimit(key: string, max: number, windowSec: number) {
+  const now = Date.now();
+  const ref = db.doc(`ratelimits/${key}`);
+  const ok = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const d = snap.data() as { count?: number; resetAt?: number } | undefined;
+    if (!d || !d.resetAt || d.resetAt < now) { tx.set(ref, { count: 1, resetAt: now + windowSec * 1000 }); return true; }
+    if ((d.count || 0) >= max) return false;
+    tx.update(ref, { count: FieldValue.increment(1) });
+    return true;
+  });
+  if (!ok) throw new HttpsError('resource-exhausted', 'Too many attempts — wait a minute and try again.');
+}
+
 /* Join-by-code: hangouts are members-only readable, so joining goes through this callable
-   (admin SDK) which looks up the code and adds the caller as a member. */
+   (admin SDK) which looks up the code and adds the caller as a member. Rate-limited so the short
+   share codes can't be brute-forced. */
 export const joinByCode = onCall(async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
+  await rateLimit(`join_${uid}`, 10, 60); // ≤10 code attempts/min per user
+
   const code = String(req.data?.code || '').trim().toUpperCase();
   if (!code) throw new HttpsError('invalid-argument', 'A code is required');
 
@@ -57,6 +80,60 @@ export const joinByCode = onCall(async (req) => {
     [`rsvps.${uid}`]: 'going',
   });
   return { id: docRef.id, title: q.docs[0].get('title') as string };
+});
+
+/* Friend request by phone — runs server-side so the client never needs to read/query other users'
+   docs (closes phone-number enumeration + harvesting). Looks the user up by their PRIVATE phone
+   record, then creates an 'Add' pling addressed to them. Rate-limited against number-scraping. */
+export const requestFriendByPhone = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
+  await rateLimit(`friendreq_${uid}`, 20, 3600); // ≤20 lookups/hr per user
+
+  const phone = String(req.data?.phone || '').trim();
+  if (!phone) throw new HttpsError('invalid-argument', 'A phone number is required');
+
+  const idx = await db.doc(`phoneIndex/${phone}`).get();
+  if (!idx.exists) return { ok: false, reason: 'notfound' };
+  const targetUid = idx.get('uid') as string;
+  if (targetUid === uid) return { ok: false, reason: 'self' };
+
+  const edge = await db.doc(`users/${uid}/friends/${targetUid}`).get();
+  if (edge.exists) return { ok: false, reason: 'exists' };
+
+  const [meSnap, targetSnap] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`users/${targetUid}`).get()]);
+  const myName = (meSnap.get('name') as string) || 'Someone';
+  await db.collection('plings').add({
+    toUid: targetUid, fromUid: uid, fromName: myName, emoji: '👋',
+    text: `${myName} wants to be friends`, action: 'Add', read: false,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  return { ok: true, name: (targetSnap.get('name') as string) || 'Friend' };
+});
+
+/* Accept a friend request — writes BOTH friend edges server-side and deletes the pling. The client
+   can no longer write a peer's friends list directly (that allowed forced friendship), so the
+   mutual edge is created here after verifying the pling is genuinely addressed to the caller. */
+export const acceptFriend = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
+  const plingId = String(req.data?.plingId || '').trim();
+  if (!plingId) throw new HttpsError('invalid-argument', 'plingId required');
+
+  const plingRef = db.doc(`plings/${plingId}`);
+  const pling = await plingRef.get();
+  if (!pling.exists) throw new HttpsError('not-found', 'Request no longer exists');
+  if (pling.get('toUid') !== uid) throw new HttpsError('permission-denied', 'Not your request');
+  if (pling.get('action') !== 'Add') throw new HttpsError('failed-precondition', 'Not a friend request');
+  const fromUid = pling.get('fromUid') as string;
+
+  const since = FieldValue.serverTimestamp();
+  const batch = db.batch();
+  batch.set(db.doc(`users/${uid}/friends/${fromUid}`), { since });
+  batch.set(db.doc(`users/${fromUid}/friends/${uid}`), { since });
+  batch.delete(plingRef);
+  await batch.commit();
+  return { ok: true };
 });
 
 /* ============================================================================

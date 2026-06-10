@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   collection, onSnapshot, query, where, orderBy, doc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '@/lib/firebase';
 import { logEvent } from '@/lib/events';
 import type { Pling } from '@/lib/types';
 
@@ -34,11 +35,11 @@ export function usePlings(uid: string | null) {
 }
 
 /** Accept a friend-request pling: write the mutual edge, then drop the request. */
+/* Accept via the acceptFriend Cloud Function — it writes BOTH friend edges + deletes the pling
+   server-side after verifying the request is addressed to you. The client can no longer write a
+   peer's friends list directly (that allowed forced, non-consensual friendship). */
 export async function acceptFriendRequest(myUid: string, p: Pling) {
-  const since = serverTimestamp();
-  await setDoc(doc(db, 'users', myUid, 'friends', p.fromUid), { since });
-  await setDoc(doc(db, 'users', p.fromUid, 'friends', myUid), { since });
-  await deleteDoc(doc(db, 'plings', p.id));
+  await httpsCallable(functions, 'acceptFriend')({ plingId: p.id });
   logEvent(myUid, 'friend_added', { withUids: [p.fromUid] });
 }
 

@@ -138,9 +138,9 @@ export function groupToMock(g: Group, users: U, events: MockEvent[] = []): MockG
   const COLS = ['morning', 'afternoon', 'evening', 'night'];
   let best = { d: -1, s: -1, n: -1 };
   for (let d = 0; d < 7; d++) for (let s = 0; s < 4; s++) if (heat[d][s] > best.n) best = { d, s, n: heat[d][s] };
-  const bestLabel = best.n >= g.members.length && g.members.length > 0
-    ? `✨ Everyone free ${DAYS[best.d]} ${COLS[best.s]}`
-    : best.n > 0 ? `${best.n} free ${DAYS[best.d]} ${COLS[best.s]}` : '✨ Add routines to surface best times';
+  const bestLabel = best.n > 0
+    ? `✨ Best time ${DAYS[best.d]} ${COLS[best.s]} · ${best.n} free`
+    : '✨ Add routines to surface best times';
   return {
     id: g.id, name: g.name, emoji: g.emoji,
     members: g.members.map((m) => {

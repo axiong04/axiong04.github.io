@@ -5,7 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pling</title>
     <link rel="stylesheet" href="styles.css?v=23">
+    <script>
+      /* Scale the whole prototype 10% bigger — but ONLY in the standalone desktop
+         view. Skip embeds (hero/demo iframes scale the app themselves) and real
+         mobile (fullscreen would overflow). Runs before paint so there's no flash. */
+      (function () {
+        var topLevel = window.self === window.top;
+        var mobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+        if (topLevel && !mobile) document.documentElement.classList.add('pling-zoom');
+      })();
+    </script>
     <style>
+        /* 10% bigger everything (desktop standalone only — see head script) */
+        html.pling-zoom .phone { zoom: 1.1; }
+
         /* Home-only: hero status card + slide control */
         .hero {
             background: linear-gradient(135deg, var(--busy-1), var(--busy-2));
@@ -22,19 +35,49 @@
             box-shadow: 0 16px 36px var(--avail-shadow);
         }
 
-        /* background bubbles — glide to a new layout with the slide, soft blur in transit */
+        /* background bubbles — glide to a new layout with the slide, soft blur in transit.
+           They also drift slowly + forever via the `translate` property, which composes
+           with `transform` (used for the busy/available shift) so the two never fight. */
         .hero-bubble {
             position: absolute; border-radius: 50%;
             background: rgba(255,255,255,0.12);
-            pointer-events: none; z-index: 0; will-change: transform, filter;
+            pointer-events: none; z-index: 0; will-change: transform, translate, scale, filter;
             transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), background 0.5s ease;
         }
         /* base (Busy) layout — balanced spread */
-        .b1 { width: 168px; height: 168px; top: -54px; right: -46px; }
-        .b2 { width: 104px; height: 104px; bottom: -44px; left: -24px; }
-        .b3 { width: 60px;  height: 60px;  top: 32px;  left: 120px; }
+        .b1 { width: 168px; height: 168px; top: -54px; right: -46px; animation: bubFloat1 19s ease-in-out infinite; }
+        .b2 { width: 104px; height: 104px; bottom: -44px; left: -24px; animation: bubFloat2 23s ease-in-out infinite; }
+        .b3 { width: 60px;  height: 60px;  top: 32px;  left: 120px; animation: bubFloat3 16s ease-in-out infinite; }
         .b2 { transition-delay: 0.05s; }
         .b3 { transition-delay: 0.1s; }
+        /* ambient wandering drift + grow/shrink — bigger roaming, each on its own path
+           (bubbles are clipped by the card's overflow:hidden, so wide travel is fine) */
+        @keyframes bubFloat1 {
+            0%   { translate: 0 0;        scale: 1; }
+            25%  { translate: 44px 46px;  scale: 1.14; }
+            50%  { translate: -24px 60px; scale: 0.88; }
+            75%  { translate: -52px 24px; scale: 1.07; }
+            100% { translate: 0 0;        scale: 1; }
+        }
+        @keyframes bubFloat2 {
+            0%   { translate: 0 0;         scale: 1; }
+            33%  { translate: -54px -36px; scale: 1.16; }
+            66%  { translate: 48px -56px;  scale: 0.86; }
+            100% { translate: 0 0;         scale: 1; }
+        }
+        @keyframes bubFloat3 {
+            0%   { translate: 0 0;        scale: 1; }
+            33%  { translate: 56px -30px; scale: 1.2; }
+            66%  { translate: -30px -46px; scale: 0.9; }
+            100% { translate: 0 0;        scale: 1; }
+        }
+        /* available = livelier: same paths, faster cycle */
+        .hero.available .b1 { animation-duration: 11s; }
+        .hero.available .b2 { animation-duration: 13s; }
+        .hero.available .b3 { animation-duration: 8.5s; }
+        @media (prefers-reduced-motion: reduce) {
+            .hero-bubble { animation: none !important; }
+        }
         /* Available layout — drifts right, regroups, both states look intentional */
         .hero.available .b1 { transform: translate(30px, 20px) scale(1.05); }
         .hero.available .b2 { transform: translate(60px, -14px) scale(1.08); }
@@ -1016,6 +1059,9 @@
             b.classList.remove('moving');
             void b.offsetWidth;             // reflow so it can replay
             b.classList.add('moving');
+            // .moving's bubBlur animation overrides the ambient float; drop it once
+            // the 0.8s blur is done so the float resumes (else bubbles freeze).
+            setTimeout(() => b.classList.remove('moving'), 850);
         });
     }
 

@@ -134,11 +134,15 @@ export default function Auth() {
     setErr(''); setBusy(true);
     try {
       const nm = name.trim() || 'You';
-      // merge: don't clobber an existing doc's status/location on re-onboarding.
+      // merge: don't clobber an existing doc's status on re-onboarding. NOTE: phone is NOT stored on
+      // the (openly-readable) user doc — it goes only into the function-only phoneIndex below.
       await setDoc(doc(db, 'users', pendingUid), {
-        name: nm, phone: pendingPhone, initials: deriveInitials(nm), avatarColor,
-        status: 'busy', freeUntil: null, location: null, shareLocationWith: [],
+        name: nm, initials: deriveInitials(nm), avatarColor,
+        status: 'busy', freeUntil: null, shareLocationWith: [],
       }, { merge: true });
+      // register the verified number for friend-by-phone lookup (rules require it match your auth
+      // token's phone_number, so you can only claim a number you actually verified).
+      if (pendingPhone) await setDoc(doc(db, 'phoneIndex', pendingPhone), { uid: pendingUid }, { merge: true }).catch(() => {});
       router.replace('/(tabs)');
     } catch (e: any) {
       setErr(e?.message ?? 'Could not save profile');

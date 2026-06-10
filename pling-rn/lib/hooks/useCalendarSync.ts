@@ -42,5 +42,20 @@ export function useCalendarSync() {
 
   const disconnect = useCallback(async () => { await persist([]); }, [persist]);
 
-  return { calIds, connected: calIds.length > 0, count: calIds.length, connectApple, disconnect };
+  /* Is a timed calendar event happening RIGHT NOW across the synced calendars? Drives the
+     "auto-set busy during classes & events" feature (previously this hook stored calendar ids but
+     never actually read events — connecting did nothing). All-day events are ignored. */
+  const isBusyOnCalendarNow = useCallback(async (): Promise<boolean> => {
+    if (calIds.length === 0) return false;
+    try {
+      const now = Date.now();
+      const events = await Calendar.getEventsAsync(calIds, new Date(now - 60_000), new Date(now + 60_000));
+      return events.some((e) => !e.allDay
+        && new Date(e.startDate).getTime() <= now && new Date(e.endDate).getTime() >= now);
+    } catch {
+      return false;
+    }
+  }, [calIds]);
+
+  return { calIds, connected: calIds.length > 0, count: calIds.length, connectApple, disconnect, isBusyOnCalendarNow };
 }

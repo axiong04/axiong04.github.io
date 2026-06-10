@@ -179,7 +179,7 @@ function FriendRowItem({ f, delay, onOpen, shared, onShare }: { f: FriendRow; de
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
   pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },

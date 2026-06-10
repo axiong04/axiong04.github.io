@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
-  collection, onSnapshot, doc, getDoc, query, documentId, where, getDocs, addDoc,
-  setDoc, deleteDoc, arrayUnion, arrayRemove, serverTimestamp,
+  collection, onSnapshot, doc, query, documentId, where,
+  setDoc, deleteDoc, arrayUnion, arrayRemove,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '@/lib/firebase';
 import type { Friend, UserDoc } from '@/lib/types';
 
 /** Live set of your starred friend uids (users/{uid}.favorites). */
@@ -44,29 +45,14 @@ export type AddFriendResult =
   | { ok: true; name: string }
   | { ok: false; reason: 'self' | 'notfound' | 'exists' | 'error'; message?: string };
 
-/* Send a friend REQUEST by phone number. Looks up the user whose `phone` matches and creates
-   an 'Add' pling addressed to them — it lands in their "New Plings" feed where they Accept
-   (writes the mutual edge) or Decline. No auto-add: requires consent. The reciprocal edge on
-   accept needs the friends rule allowing a user to add THEMSELVES to another's list. */
-export async function addFriendByPhone(myUid: string, rawPhone: string): Promise<AddFriendResult> {
-  const phone = e164(rawPhone);
+/* Send a friend REQUEST by phone number — via the requestFriendByPhone Cloud Function so the client
+   never queries the users collection by phone (closes number enumeration/harvesting). The function
+   looks up the (private) phone record and creates an 'Add' pling; recipient Accepts/Declines. */
+export async function addFriendByPhone(_myUid: string, rawPhone: string): Promise<AddFriendResult> {
   try {
-    const snap = await getDocs(query(collection(db, 'users'), where('phone', '==', phone)));
-    if (snap.empty) return { ok: false, reason: 'notfound' };
-    const target = snap.docs[0];
-    if (target.id === myUid) return { ok: false, reason: 'self' };
-
-    // already friends? (edge exists)
-    const edge = await getDoc(doc(db, 'users', myUid, 'friends', target.id));
-    if (edge.exists()) return { ok: false, reason: 'exists' };
-
-    const me = await getDoc(doc(db, 'users', myUid));
-    const myName = (me.data() as Partial<UserDoc>)?.name ?? 'Someone';
-    await addDoc(collection(db, 'plings'), {
-      toUid: target.id, fromUid: myUid, fromName: myName, emoji: '👋',
-      text: `${myName} wants to be friends`, action: 'Add', read: false, createdAt: serverTimestamp(),
-    });
-    return { ok: true, name: (target.data() as Partial<UserDoc>)?.name ?? 'Friend' };
+    const res = await httpsCallable(functions, 'requestFriendByPhone')({ phone: e164(rawPhone) });
+    const d = res.data as { ok: boolean; name?: string; reason?: 'self' | 'notfound' | 'exists' };
+    return d.ok ? { ok: true, name: d.name ?? 'Friend' } : { ok: false, reason: d.reason ?? 'error' };
   } catch (e: any) {
     return { ok: false, reason: 'error', message: e?.message };
   }

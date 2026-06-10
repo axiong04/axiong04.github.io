@@ -1,6 +1,17 @@
 import * as Location from 'expo-location';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 export type Geo = { lat: number; lng: number };
+
+/* Raw coordinates live in users/{uid}/loc/current — NOT the open user doc — so strangers can't read
+   your GPS. The loc subdoc is rule-gated to you + friends in your shareLocationWith list. */
+export async function writeMyLocation(uid: string, geo: Geo, place?: string) {
+  await setDoc(doc(db, 'users', uid, 'loc', 'current'), { geo, location: place ?? null, updatedAt: serverTimestamp() }, { merge: true });
+}
+export async function clearMyLocation(uid: string) {
+  await setDoc(doc(db, 'users', uid, 'loc', 'current'), { geo: null, location: null }, { merge: true });
+}
 
 /* Ask permission + read the device's current location, reverse-geocoded to a short place
    label. Returns null if permission denied or unavailable. Only called when the user

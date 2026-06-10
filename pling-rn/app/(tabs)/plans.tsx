@@ -11,9 +11,9 @@ import { colors, gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
-import { USE_FIREBASE } from '@/lib/config';
+import { USE_FIREBASE, makeJoinCode } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useHangouts, setRsvp as liveSetRsvp, deleteHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
+import { useHangouts, setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
 import { sendPling } from '@/lib/hooks/usePlings';
 import { useMe, useMyFriends, useUsers } from '@/lib/live';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
@@ -124,6 +124,12 @@ export default function Plans() {
     if (USE_FIREBASE) deleteHangout(planId).catch(() => {});
     else setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
     setEvId(null); flash('Event deleted');
+  };
+  // Leave = remove yourself from a hangout you're not hosting.
+  const leavePlan = (planId: string) => {
+    if (USE_FIREBASE && uid) leaveHangout(planId, uid).catch(() => {});
+    else setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
+    setEvId(null); flash('Left the event');
   };
   // Nudge = send a Join pling to everyone who hasn't responded yet.
   const nudgePending = (planId: string) => {
@@ -254,7 +260,7 @@ export default function Plans() {
           setPaOpen(false); flash('Plan created 🎉');
         }} />
 
-      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} onNudge={nudgePending} onSaveNote={saveNote} flash={flash} topInset={insets.top} />
+      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} onLeave={leavePlan} onNudge={nudgePending} onSaveNote={saveNote} flash={flash} topInset={insets.top} />
     </SafeAreaView>
   );
 }
@@ -325,7 +331,7 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
 }
 
 /* ---------- Event detail modal ---------- */
-function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; flash: (m: string) => void; topInset: number }) {
+function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveNote, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onLeave: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; flash: (m: string) => void; topInset: number }) {
   const { theme } = useTheme();
   const [mounted, setMounted] = useState(!!plan);
   const [disp, setDisp] = useState<MockPlan | null>(plan);
@@ -402,6 +408,12 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onNudge, onSaveNote, flas
                 </View>
               </Animated.View>
             ))}
+
+          {!p.mine && (
+            <Pressable style={st.evDelete} onPress={() => Alert.alert('Leave event', `Leave "${p.name}"? You'll be removed from the guest list.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Leave', style: 'destructive', onPress: () => onLeave(p.id) }])}>
+              <Text style={st.evDeleteTxt}>Leave event</Text>
+            </Pressable>
+          )}
 
           {p.mine && (
             <View style={st.evHost}>
@@ -559,7 +571,7 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
   pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },

@@ -16,6 +16,12 @@
             background: linear-gradient(160deg, #fff0e8 0%, #fdeaf2 50%, #f0e9ff 100%);
             min-height: 100vh;
         }
+        /* embedded in the landing iframe → go transparent so the page's fixed
+           gradient shows through the stage around the phone (seamless, no seam
+           from a second gradient anchored to the iframe box) */
+        html.demo-embedded, html.demo-embedded body {
+            background: transparent !important;
+        }
         body {
             padding: 0;
             overflow: hidden;
@@ -51,6 +57,16 @@
         /* split: Alex slides left + slight shrink, Emily slides in + shows */
         .demo-phones.split #alexWrap  { transform: translate(-50%, -50%) translateX(-220px) scale(0.78); }
         .demo-phones.split #emilyWrap { transform: translate(-50%, -50%) translateX(220px) scale(0.78); opacity: 1; pointer-events: auto; }
+        /* merge: both phones glide back to dead-center and overlap perfectly → one
+           phone (identical size + position, so their shadows coincide). Alex rides
+           on top so his "Emily said yes" linking-up card is the one that shows. */
+        .demo-phones.merged #alexWrap,
+        .demo-phones.merged #emilyWrap {
+            transform: translate(-50%, -50%) scale(0.92);
+            opacity: 1;
+            pointer-events: none;
+        }
+        .demo-phones.merged #alexWrap { z-index: 5; }
 
         /* iframe = the embedded real prototype screen */
         .demo-frame {
@@ -833,6 +849,8 @@ async function joinPressed() {
 // ----- two-phone layout -----
 async function splitPhones()  { phones.classList.add('split');  await sleep(770); }
 async function mergePhones()  { phones.classList.remove('split'); await sleep(770); }
+// both phones glide to center and overlap into one (after both show "linking up")
+async function mergeIntoOne() { phones.classList.remove('split'); phones.classList.add('merged'); await sleep(820); }
 
 // ----- reset for looping -----
 function resetState() {
@@ -899,6 +917,7 @@ function resetState() {
 
     // phones back to single-centered
     phones.classList.remove('split');
+    phones.classList.remove('merged');
 
     // alex overlays
     $('#alexScreen').querySelectorAll('.demo-screen').forEach(s => s.classList.remove('active'));
@@ -975,8 +994,10 @@ const SEQUENCE = [
     { fn: async () => { await setCaption("You're hanging out in 30 seconds."); } },
     { wait: 2600 },
 
-    // SCENE 8 — End card spans full stage (both phones still visible behind)
+    // SCENE 8 — the two phones merge into one, then fade to the Pling end card
     { fn: async () => { await setCaption(''); } },
+    { fn: async () => { await mergeIntoOne(); } },
+    { wait: 600 },
     { fn: async () => { await showStageEnd(); } },
     { wait: 1700 },
 ];

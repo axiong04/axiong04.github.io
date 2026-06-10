@@ -193,13 +193,14 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
           </View>
 
           <Text style={st.sectionLabel}>EVENTS</Text>
-          <Pressable onPress={onPropose} style={{ marginBottom: 12 }}>
-            <LinearGradient colors={GRAD} start={GS} end={GE} style={st.proposeBtn}><Text style={st.proposeTxt}>+ Propose Group Event</Text></LinearGradient>
-          </Pressable>
           {g.events.length === 0 ? <Text style={st.emptyEv}>No events yet — propose one</Text>
             : g.events.map((e) => <EventCard key={e.id} e={e} onRsvp={onRsvp} />)}
-          <View style={{ height: 110 }} />
+          <View style={{ height: 130 }} />
         </ScrollView>
+        {/* floating propose button — matches the Create-a-Group / Start-a-hangout FABs */}
+        <Pressable style={[st.wsFab, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={onPropose}>
+          <Text style={st.fabTxt}>+ Propose Group Event</Text>
+        </Pressable>
       </Animated.View>
     </Modal>
   );
@@ -307,10 +308,15 @@ function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean;
   const [emoji, setEmoji] = useState('🏀');
   const [loc, setLoc] = useState('');
   const [time, setTime] = useState('');
+  const [gridW, setGridW] = useState(0); // measured row width → exact 3-col chips
   useEffect(() => { if (visible) { setName(''); setEmoji('🏀'); setLoc(''); setTime(''); } }, [visible]);
-  const slots: string[] = [];
-  if (group) { const total = group.members.length; for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) if (group.heat[r][c] >= total && total > 0) slots.push(`${DAYS[r]} ${COLS_LONG[c]}`); }
-  const best = slots.slice(0, 6);
+  const chipW = gridW > 0 ? (gridW - 16) / 3 : 0; // 2 gaps of 8px between 3 columns
+  // Best available blocks ranked by how many members are free (no "everyone free" guarantee —
+  // schedules are often incomplete). Top 6 by headcount.
+  const ranked: { label: string; n: number }[] = [];
+  if (group) for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) if ((group.heat?.[r]?.[c] ?? 0) > 0) ranked.push({ label: `${DAYS[r]} ${COLS_LONG[c]}`, n: group.heat![r][c] });
+  ranked.sort((a, b) => b.n - a.n);
+  const best = ranked.slice(0, 6).map((s) => s.label);
   return (
     <AnimatedSheet visible={visible} onClose={onClose}>
       <Text style={st.sheetTitle}>Propose an event</Text>
@@ -321,10 +327,10 @@ function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean;
       </View>
       <Text style={st.sheetLabel}>LOCATION</Text>
       <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="Where?" placeholderTextColor={colors.textGray} value={loc} onChangeText={setLoc} />
-      <Text style={st.sheetLabel}>WHEN · ✨ BEST TIMES (EVERYONE FREE)</Text>
-      <View style={st.peBest}>
-        {best.length ? best.map((s) => <Pressable key={s} style={[st.peSlot, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }, time === s && st.peSlotSel, time === s && { backgroundColor: `rgba(${theme.accentRgb}, 0.16)`, borderColor: theme.accent }]} onPress={() => setTime(s)}><Text style={[st.peSlotTxt, { color: theme.accent }, time === s && { color: theme.accent }]}>{s}</Text></Pressable>)
-          : <Text style={st.peBestEmpty}>No fully-free blocks yet — type a time below.</Text>}
+      <Text style={st.sheetLabel}>WHEN · ✨ BEST TIMES</Text>
+      <View style={st.peBest} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
+        {best.length ? best.map((s) => <Pressable key={s} style={[st.peSlot, chipW > 0 && { width: chipW }, { backgroundColor: `rgba(${theme.accentRgb}, 0.09)` }, time === s && st.peSlotSel, time === s && { backgroundColor: `rgba(${theme.accentRgb}, 0.16)`, borderColor: theme.accent }]} onPress={() => setTime(s)}><Text style={[st.peSlotTxt, { color: theme.accent }]} numberOfLines={1}>{s}</Text></Pressable>)
+          : <Text style={st.peBestEmpty}>No suggestions yet — type a time below.</Text>}
       </View>
       <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="Pick a slot above, or type one" placeholderTextColor={colors.textGray} value={time} onChangeText={setTime} />
       <Pressable onPress={() => onCreate({ id: '', emoji, title: name.trim() || 'New event', place: loc.trim() || 'TBD', time: time.trim() || 'TBD', going: [], maybe: [], cant: [], me: 'going' })}>
@@ -337,7 +343,7 @@ function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean;
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 26, paddingBottom: 10 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
   pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
@@ -360,6 +366,8 @@ const st = StyleSheet.create({
   gcChev: { color: colors.textGray, fontSize: 20 },
 
   fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  // floating Propose button inside the group workspace slide-over (mirrors .fab)
+  wsFab: { position: 'absolute', left: 22, right: 22, bottom: 34, backgroundColor: colors.accent, borderRadius: 18, padding: 16, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
 
   ws: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.appBg },
@@ -428,9 +436,10 @@ const st = StyleSheet.create({
   peEmojis: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   peEmoji: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   peEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
+  // strict 3×2 grid — chips sized to (rowWidth-16)/3, 8px gaps, fixed 40px height
   peBest: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  peSlot: { backgroundColor: 'rgba(224, 90, 132,0.09)', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 13 },
+  peSlot: { height: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: 'rgba(224, 90, 132,0.09)', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 11 },
   peSlotSel: { backgroundColor: 'rgba(224, 90, 132,0.16)', borderColor: colors.accent },
-  peSlotTxt: { fontSize: 13, fontWeight: '700', color: colors.accent },
+  peSlotTxt: { fontSize: 13, fontWeight: '700', color: colors.accent, textAlign: 'center' },
   peBestEmpty: { fontSize: 12.5, color: colors.textGray },
 });

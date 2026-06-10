@@ -8,6 +8,7 @@ import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { logEvent } from '@/lib/events';
 import type { MiniUser } from '@/lib/hooks/useUsers';
+import type { Geo } from '@/lib/location';
 import type { UserDoc, Friend, Pling, Availability } from '@/lib/types';
 
 /* ============================================================================
@@ -46,17 +47,33 @@ const MeContext = createContext<MeCtx>({ me: null, meReady: false, setStatus: as
 export const useMe = () => useContext(MeContext);
 
 function MeProvider({ uid, active, children }: { uid: string | null; active: boolean; children: React.ReactNode }) {
-  const [me, setMe] = useState<UserDoc | null>(null);
+  const [meDoc, setMeDoc] = useState<UserDoc | null>(null);
+  const [myLoc, setMyLoc] = useState<{ geo?: Geo; location?: string | null }>({});
   const [meReady, setMeReady] = useState(false);
 
+  // user doc — non-sensitive presence/profile
   useEffect(() => {
-    if (!USE_FIREBASE || !uid) { setMe(null); setMeReady(false); return; }
-    if (!active) return; // paused while backgrounded — keep the last `me`/`meReady`
+    if (!USE_FIREBASE || !uid) { setMeDoc(null); setMeReady(false); return; }
+    if (!active) return; // paused while backgrounded — keep the last value
     return onSnapshot(doc(db, 'users', uid), (snap) => {
-      setMe(snap.exists() ? ({ uid, ...snap.data() } as UserDoc) : null);
+      setMeDoc(snap.exists() ? ({ uid, ...snap.data() } as UserDoc) : null);
       setMeReady(true);
     });
   }, [uid, active]);
+
+  // my own location subdoc (raw geo lives off the open user doc now) — merged back into `me`
+  useEffect(() => {
+    if (!USE_FIREBASE || !uid || !active) { setMyLoc({}); return; }
+    return onSnapshot(doc(db, 'users', uid, 'loc', 'current'), (snap) => {
+      const d = snap.data() as { geo?: Geo; location?: string | null } | undefined;
+      setMyLoc(d ? { geo: d.geo, location: d.location } : {});
+    });
+  }, [uid, active]);
+
+  const me = useMemo<UserDoc | null>(
+    () => (meDoc ? { ...meDoc, geo: myLoc.geo, location: myLoc.location ?? meDoc.location } : null),
+    [meDoc, myLoc],
+  );
 
   const setStatus = useCallback(async (status: Availability, freeForMins: number | null) => {
     if (!uid) return;
@@ -107,7 +124,9 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
   const { me } = useMe();                          // favourites live on the me doc (FriendsProvider is inside MeProvider)
   const favKey = (me?.favorites ?? []).join(',');
   const [friendUids, setFriendUids] = useState<string[]>([]);
-  const [friends, setFriends] = useState<Friend[]>([]);
+  const [friendsBase, setFriendsBase] = useState<Friend[]>([]);            // presence, no GPS
+  const [sharers, setSharers] = useState<string[]>([]);                    // friends sharing location with me
+  const [geoMap, setGeoMap] = useState<Map<string, { geo?: Geo; location?: string | null }>>(new Map());
 
   // stage 1: which uids are my friends (the edges change rarely)
   useEffect(() => {
@@ -117,24 +136,28 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
   }, [uid, active]);
 
   // stage 2: presence. #6 — favourites + fill to PRESENCE_CAP get a LIVE listener; any overflow is
-  // fetched once (shown, but not streamed). At a normal circle size everyone is live (no change).
+  // fetched once (shown, but not streamed). The user doc carries NO GPS now — geo is merged in
+  // separately (stage 3) only for friends who've shared their location with you.
   useEffect(() => {
-    if (!uid || friendUids.length === 0 || !active) { setFriends([]); return; }
+    if (!uid || friendUids.length === 0 || !active) { setFriendsBase([]); setSharers([]); return; }
     const favs = new Set(favKey ? favKey.split(',') : []);
     const ordered = [...friendUids].sort((a, b) => (favs.has(b) ? 1 : 0) - (favs.has(a) ? 1 : 0) || (a < b ? -1 : 1));
     const liveIds = ordered.slice(0, PRESENCE_CAP);
     const restIds = ordered.slice(PRESENCE_CAP);
 
     const map = new Map<string, Friend>();
+    const shareSet = new Set<string>();
     const toFriend = (id: string, u: UserDoc): Friend => {
-      const sharesLoc = (u.shareLocationWith ?? []).includes(uid);
+      if ((u.shareLocationWith ?? []).includes(uid)) shareSet.add(id); else shareSet.delete(id);
       return {
         uid: id, name: u.name, initials: u.initials, avatarColor: u.avatarColor, photoURL: u.photoURL,
-        status: u.status, location: sharesLoc ? u.location : null, geo: sharesLoc ? (u.geo ?? undefined) : undefined,
-        schedule: u.schedule, freeUntil: u.freeUntil,
+        status: u.status, location: null, geo: undefined, schedule: u.schedule, freeUntil: u.freeUntil,
       };
     };
-    const emit = () => setFriends([...map.values()].sort((a, b) => (a.uid < b.uid ? -1 : 1)));
+    const emit = () => {
+      setFriendsBase([...map.values()].sort((a, b) => (a.uid < b.uid ? -1 : 1)));
+      setSharers([...shareSet].sort());
+    };
 
     const unsubs = chunk(liveIds, 10).map((ids) =>
       onSnapshot(query(collection(db, 'users'), where(documentId(), 'in', ids)), (snap) => {
@@ -150,6 +173,29 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
     );
     return () => { cancelled = true; unsubs.forEach((f) => f()); };
   }, [uid, friendUids.join(','), favKey, active]);
+
+  // stage 3: GPS for friends who share with you — read from their rule-gated loc/current subdoc.
+  // Bounded (only sharing friends), so a per-friend listener is fine.
+  useEffect(() => {
+    if (!uid || !active || sharers.length === 0) { setGeoMap(new Map()); return; }
+    const acc = new Map<string, { geo?: Geo; location?: string | null }>();
+    const unsubs = sharers.map((fid) =>
+      onSnapshot(doc(db, 'users', fid, 'loc', 'current'), (snap) => {
+        const d = snap.data() as { geo?: Geo; location?: string | null } | undefined;
+        if (d) acc.set(fid, { geo: d.geo, location: d.location }); else acc.delete(fid);
+        setGeoMap(new Map(acc));
+      }, () => { /* read denied (no longer shared) — ignore */ })
+    );
+    return () => unsubs.forEach((f) => f());
+  }, [uid, sharers.join(','), active]);
+
+  const friends = useMemo(
+    () => friendsBase.map((f) => {
+      const l = geoMap.get(f.uid);
+      return l ? { ...f, geo: l.geo ?? undefined, location: l.location ?? null } : f;
+    }),
+    [friendsBase, geoMap],
+  );
 
   return <FriendsContext.Provider value={friends}>{children}</FriendsContext.Provider>;
 }
