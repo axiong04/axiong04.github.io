@@ -16,3 +16,22 @@ export async function uploadAvatar(uid: string, uri: string): Promise<string> {
   await uploadBytes(r, blob, { contentType: 'image/jpeg' });
   return getDownloadURL(r);
 }
+
+const POST_PX = 1080;               // feed images render full-card width; 1080 is plenty
+const POST_MAX_BYTES = 1024 * 1024; // hard 1 MB cap (mirrored server-side in storage.rules)
+
+/* Compress a picked image until it fits under 1 MB, then upload to discover/{uid}.jpg.
+   Tries decreasing JPEG quality; throws 'too-large' if even the lowest pass is over the cap
+   (storage.rules enforces the same cap server-side, so this can't be bypassed). */
+export async function uploadDiscoverImage(uid: string, uri: string): Promise<string> {
+  let blob: Blob | null = null;
+  for (const quality of [0.7, 0.5, 0.3]) {
+    const out = await manipulateAsync(uri, [{ resize: { width: POST_PX } }], { compress: quality, format: SaveFormat.JPEG });
+    const b = await (await fetch(out.uri)).blob();
+    if (b.size <= POST_MAX_BYTES) { blob = b; break; }
+  }
+  if (!blob) throw new Error('too-large');
+  const r = ref(storage, `discover/${uid}.jpg`);
+  await uploadBytes(r, blob, { contentType: 'image/jpeg' });
+  return getDownloadURL(r);
+}

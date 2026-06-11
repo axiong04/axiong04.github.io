@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import {
-  collection, onSnapshot, query, where, doc, updateDoc, addDoc,
-  deleteDoc, arrayUnion, arrayRemove, serverTimestamp, limit,
+  collection, doc, updateDoc, addDoc,
+  deleteDoc, arrayUnion, arrayRemove, serverTimestamp,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase';
@@ -16,21 +15,9 @@ export async function joinHangoutByCode(code: string): Promise<{ id: string; tit
   return res.data as { id: string; title: string };
 }
 
-/* Private, invite-only: you only ever query hangouts whose members array
-   contains your uid. No discovery of others' hangouts. */
-export function useHangouts(uid: string | null) {
-  const [hangouts, setHangouts] = useState<Hangout[]>([]);
-
-  useEffect(() => {
-    if (!uid) return;
-    const q = query(collection(db, 'hangouts'), where('members', 'array-contains', uid), limit(50));
-    return onSnapshot(q, (snap) => {
-      setHangouts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout)));
-    });
-  }, [uid]);
-
-  return hangouts;
-}
+/* The hangouts LISTENER lives in lib/live.tsx (useMyHangouts) — one root-mounted stream shared
+   by Home + Plans. Don't add a per-screen onSnapshot here; expo-router keeps tabs mounted, so a
+   hook-level listener gets duplicated and doubles the Firestore read bill. */
 
 export async function setRsvp(hangoutId: string, uid: string, choice: Rsvp) {
   await updateDoc(doc(db, 'hangouts', hangoutId), { [`rsvps.${uid}`]: choice });

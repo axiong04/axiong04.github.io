@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Dimensions, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { NotifBell } from '@/components/NotifBell';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Rise } from '@/components/Rise';
 import { EmptyState } from '@/components/ui';
@@ -14,9 +13,10 @@ import { SHEET, D } from '@/theme/easings';
 import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useGroups, useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
-import { useMe, useMyFriends, useUsers } from '@/lib/live';
+import { useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
+import { useMe, useMyFriends, useMyGroups, useUsers } from '@/lib/live';
 import { groupToMock, eventToMock, friendsToInvite, type InvitePerson } from '@/lib/adapters';
+import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import type { Rsvp } from '@/lib/types';
 
 const SCREEN_W = Dimensions.get('window').width;
@@ -29,7 +29,8 @@ const COLS_LONG = ['morning', 'afternoon', 'evening', 'night'];
 const PE_EMOJIS = ['🏀', '☕', '🍜', '📚', '🎮', '🎬'];
 const firstName = (i: string) => (NAMES[i] ? NAMES[i].split(' ')[0] : i);
 
-export default function Circles() {
+/* Groups pane — rendered inside the Circles tab (header + segment live in circles.tsx). */
+export function GroupsPane() {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const { uid } = useAuth();
@@ -37,6 +38,7 @@ export default function Circles() {
   const [curId, setCurId] = useState<string | null>(null);
   const [cgOpen, setCgOpen] = useState(false);
   const [peOpen, setPeOpen] = useState(false);
+  const { refreshing, onRefresh } = usePullRefresh();
   let nextId = 100;
 
   // Live groups when USE_FIREBASE, else mock. Members resolved via useUsers; the open
@@ -53,7 +55,7 @@ export default function Circles() {
       : GROUP_DIR.map((f) => ({ id: f.i, name: f.n, initials: f.i, sub: 'offline', free: false, dist: 0, freeMins: 9999, rec: 1 })),
     [friends],
   );
-  const liveGroups = noDemo(useGroups(USE_FIREBASE ? uid : null));
+  const liveGroups = noDemo(useMyGroups()); // shared root listener, background-paused
   const memberUids = useMemo(() => [...new Set(liveGroups.flatMap((g) => g.members))], [liveGroups]);
   const users = useUsers(USE_FIREBASE ? memberUids : []);
   const liveEvents = useGroupEvents(USE_FIREBASE ? curId : null);
@@ -72,13 +74,11 @@ export default function Circles() {
   };
 
   return (
-    <SafeAreaView style={st.screen} edges={['top']}>
-      <View style={st.header}>
-        <Text style={st.pageTitle}>Circles</Text>
-        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
-      </View>
-
-      <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+    <View style={st.screen}>
+      <ScrollView
+        contentContainerStyle={st.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} />}
+      >
         <Rise delay={50}><Text style={[st.sectionLabel, { marginTop: 8 }]}>YOUR GROUPS</Text></Rise>
         {groups.map((g, idx) => {
           const active = g.members.filter((m) => m.s === 'free').length;
@@ -144,7 +144,7 @@ export default function Circles() {
         }
         setPeOpen(false);
       }} />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -280,7 +280,7 @@ function CreateGroupSheet({ visible, onClose, onCreate, friends }: { visible: bo
       <TextInput style={[st.cgInput, { shadowColor: theme.accent }]} placeholder="e.g. The Cool Club" placeholderTextColor={colors.textGray} value={name} onChangeText={setName} />
       <Text style={st.sheetLabel}>ADD FRIENDS</Text>
       <TextInput style={[st.cgInput, { marginBottom: 10, shadowColor: theme.accent }]} placeholder="🔍  Search by name or number" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
-      {list.length === 0 && <Text style={st.emptyEv}>{USE_FIREBASE ? 'No friends yet — add some on the Friends tab' : 'No friends match'}</Text>}
+      {list.length === 0 && <Text style={st.emptyEv}>{USE_FIREBASE ? 'No friends yet — add some on the Circles tab' : 'No friends match'}</Text>}
       {list.map((f) => {
         const on = picked.has(f.id);
         return (
@@ -343,9 +343,6 @@ function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean;
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
-  pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 24, marginBottom: 12, marginHorizontal: 4 },
 

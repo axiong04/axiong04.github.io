@@ -127,13 +127,60 @@ export const acceptFriend = onCall(async (req) => {
   if (pling.get('action') !== 'Add') throw new HttpsError('failed-precondition', 'Not a friend request');
   const fromUid = pling.get('fromUid') as string;
 
+  // Denormalize each peer's phone onto the OTHER side's edge doc — friends can then
+  // Message/Call/FaceTime each other without the client ever querying phoneIndex.
+  const phoneOf = async (target: string): Promise<string | null> => {
+    const q = await db.collection('phoneIndex').where('uid', '==', target).limit(1).get();
+    return q.empty ? null : q.docs[0].id; // phoneIndex doc id IS the E.164 number
+  };
+  const [fromPhone, myPhone] = await Promise.all([phoneOf(fromUid), phoneOf(uid)]);
+
   const since = FieldValue.serverTimestamp();
   const batch = db.batch();
-  batch.set(db.doc(`users/${uid}/friends/${fromUid}`), { since });
-  batch.set(db.doc(`users/${fromUid}/friends/${uid}`), { since });
+  batch.set(db.doc(`users/${uid}/friends/${fromUid}`), { since, phone: fromPhone });
+  batch.set(db.doc(`users/${fromUid}/friends/${uid}`), { since, phone: myPhone });
   batch.delete(plingRef);
   await batch.commit();
   return { ok: true };
+});
+
+/* Contacts matcher — given a batch of E.164 phone numbers from the caller's address book, return the
+   subset that belong to registered Pling users (excluding self + people they're already friends with).
+   Lives server-side because the security refactor moved phone into the function-only phoneIndex, so the
+   client can't query users by phone. Privacy: numbers are looked up, never stored; nothing is logged. */
+export const matchContacts = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
+  await rateLimit(`match_${uid}`, 12, 3600);                    // ≤12 syncs/hour per user
+
+  const raw = Array.isArray(req.data?.phones) ? (req.data.phones as unknown[]) : [];
+  const phones = [...new Set(raw.map((p) => String(p ?? '').trim()).filter((p) => /^\+\d{6,15}$/.test(p)))].slice(0, 2000);
+  if (!phones.length) return { matches: [] };
+
+  // Batch-read the phoneIndex directory (getAll handles many refs; chunk to stay well-bounded).
+  const hits: { phone: string; uid: string }[] = [];
+  for (let i = 0; i < phones.length; i += 300) {
+    const refs = phones.slice(i, i + 300).map((p) => db.doc(`phoneIndex/${p}`));
+    const snaps = await db.getAll(...refs);
+    for (const s of snaps) {
+      if (!s.exists) continue;
+      const tUid = s.get('uid') as string;
+      if (tUid && tUid !== uid) hits.push({ phone: s.id, uid: tUid });
+    }
+  }
+  if (!hits.length) return { matches: [] };
+
+  // Drop existing friends + resolve display names.
+  const resolved = await Promise.all(hits.map(async (h) => {
+    const [edge, u] = await Promise.all([
+      db.doc(`users/${uid}/friends/${h.uid}`).get(),
+      db.doc(`users/${h.uid}`).get(),
+    ]);
+    if (edge.exists || !u.exists) return null;
+    return { uid: h.uid, phone: h.phone, name: (u.get('name') as string) || 'Friend' };
+  }));
+
+  return { matches: resolved.filter((m): m is { uid: string; phone: string; name: string } => m != null) };
 });
 
 /* ============================================================================

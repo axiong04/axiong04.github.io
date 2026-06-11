@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { logEvent } from '@/lib/events';
 import type { MiniUser } from '@/lib/hooks/useUsers';
 import type { Geo } from '@/lib/location';
-import type { UserDoc, Friend, Pling, Availability } from '@/lib/types';
+import type { UserDoc, Friend, Pling, Availability, Hangout, Group } from '@/lib/types';
 
 /* ============================================================================
    Live-data providers — ONE Firestore listener per resource, shared by every
@@ -109,8 +109,14 @@ function PlingsProvider({ uid, active, children }: { uid: string | null; active:
   useEffect(() => {
     if (!USE_FIREBASE || !uid) { setPlings([]); return; }
     if (!active) return;
-    // #2 cap the feed — only the 50 most recent plings ever stream in.
-    const q = query(collection(db, 'plings'), where('toUid', '==', uid), orderBy('createdAt', 'desc'), limit(50));
+    // #2 unread-only + capped: app open reads ONLY actionable plings, never read history.
+    // (Read ones leave the snapshot the moment they're marked; NotifBell keeps a local
+    // this-session cache so actioned items still show their ✓ chip until the bell closes.)
+    const q = query(
+      collection(db, 'plings'),
+      where('toUid', '==', uid), where('read', '==', false),
+      orderBy('createdAt', 'desc'), limit(30),
+    );
     return onSnapshot(q, (snap) => setPlings(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Pling, 'id'>) }))));
   }, [uid, active]);
   return <PlingsContext.Provider value={plings}>{children}</PlingsContext.Provider>;
@@ -124,33 +130,50 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
   const { me } = useMe();                          // favourites live on the me doc (FriendsProvider is inside MeProvider)
   const favKey = (me?.favorites ?? []).join(',');
   const [friendUids, setFriendUids] = useState<string[]>([]);
+  const [edgePhones, setEdgePhones] = useState<Map<string, string>>(new Map()); // uid → E.164 (from edge docs)
   const [friendsBase, setFriendsBase] = useState<Friend[]>([]);            // presence, no GPS
   const [sharers, setSharers] = useState<string[]>([]);                    // friends sharing location with me
   const [geoMap, setGeoMap] = useState<Map<string, { geo?: Geo; location?: string | null }>>(new Map());
 
-  // stage 1: which uids are my friends (the edges change rarely)
+  // stage 1: which uids are my friends (the edges change rarely). Edge docs also carry the
+  // friend's phone (denormalized by acceptFriend) for Message/Call/FaceTime.
   useEffect(() => {
-    if (!USE_FIREBASE || !uid) { setFriendUids([]); return; }
+    if (!USE_FIREBASE || !uid) { setFriendUids([]); setEdgePhones(new Map()); return; }
     if (!active) return;
-    return onSnapshot(collection(db, 'users', uid, 'friends'), (snap) => setFriendUids(snap.docs.map((d) => d.id)));
+    return onSnapshot(collection(db, 'users', uid, 'friends'), (snap) => {
+      setFriendUids(snap.docs.map((d) => d.id));
+      const phones = new Map<string, string>();
+      snap.docs.forEach((d) => { const p = d.get('phone') as string | undefined; if (p) phones.set(d.id, p); });
+      setEdgePhones(phones);
+    });
   }, [uid, active]);
 
   // stage 2: presence. #6 — favourites + fill to PRESENCE_CAP get a LIVE listener; any overflow is
   // fetched once (shown, but not streamed). The user doc carries NO GPS now — geo is merged in
   // separately (stage 3) only for friends who've shared their location with you.
-  useEffect(() => {
-    if (!uid || friendUids.length === 0 || !active) { setFriendsBase([]); setSharers([]); return; }
+  //
+  // Read guard: the effect is keyed on the resulting live/rest SETS (sorted), not on favKey.
+  // Favourites only influence which uids win a live slot — under PRESENCE_CAP friends the sets
+  // never change, so starring someone no longer tears down + re-reads every presence listener.
+  const subKey = useMemo(() => {
     const favs = new Set(favKey ? favKey.split(',') : []);
     const ordered = [...friendUids].sort((a, b) => (favs.has(b) ? 1 : 0) - (favs.has(a) ? 1 : 0) || (a < b ? -1 : 1));
-    const liveIds = ordered.slice(0, PRESENCE_CAP);
-    const restIds = ordered.slice(PRESENCE_CAP);
+    return ordered.slice(0, PRESENCE_CAP).sort().join(',') + '|' + ordered.slice(PRESENCE_CAP).sort().join(',');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [friendUids.join(','), favKey]);
+
+  useEffect(() => {
+    if (!uid || friendUids.length === 0 || !active) { setFriendsBase([]); setSharers([]); return; }
+    const [liveCsv, restCsv] = subKey.split('|');
+    const liveIds = liveCsv ? liveCsv.split(',') : [];
+    const restIds = restCsv ? restCsv.split(',') : [];
 
     const map = new Map<string, Friend>();
     const shareSet = new Set<string>();
     const toFriend = (id: string, u: UserDoc): Friend => {
       if ((u.shareLocationWith ?? []).includes(uid)) shareSet.add(id); else shareSet.delete(id);
       return {
-        uid: id, name: u.name, initials: u.initials, avatarColor: u.avatarColor, photoURL: u.photoURL,
+        uid: id, name: u.name, username: u.username, initials: u.initials, avatarColor: u.avatarColor, photoURL: u.photoURL,
         status: u.status, location: null, geo: undefined, schedule: u.schedule, freeUntil: u.freeUntil,
       };
     };
@@ -159,20 +182,21 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
       setSharers([...shareSet].sort());
     };
 
-    const unsubs = chunk(liveIds, 10).map((ids) =>
+    const unsubs = chunk(liveIds, 30).map((ids) =>
       onSnapshot(query(collection(db, 'users'), where(documentId(), 'in', ids)), (snap) => {
         snap.docs.forEach((d) => map.set(d.id, toFriend(d.id, d.data() as UserDoc)));
         emit();
       })
     );
     let cancelled = false;
-    chunk(restIds, 10).forEach((ids) =>
+    chunk(restIds, 30).forEach((ids) =>
       getDocs(query(collection(db, 'users'), where(documentId(), 'in', ids)))
         .then((snap) => { if (cancelled) return; snap.docs.forEach((d) => map.set(d.id, toFriend(d.id, d.data() as UserDoc))); emit(); })
         .catch(() => {})
     );
     return () => { cancelled = true; unsubs.forEach((f) => f()); };
-  }, [uid, friendUids.join(','), favKey, active]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, subKey, friendUids.length === 0, active]);
 
   // stage 3: GPS for friends who share with you — read from their rule-gated loc/current subdoc.
   // Bounded (only sharing friends), so a per-friend listener is fine.
@@ -192,12 +216,47 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
   const friends = useMemo(
     () => friendsBase.map((f) => {
       const l = geoMap.get(f.uid);
-      return l ? { ...f, geo: l.geo ?? undefined, location: l.location ?? null } : f;
+      const phone = edgePhones.get(f.uid);
+      const base = phone ? { ...f, phone } : f;
+      return l ? { ...base, geo: l.geo ?? undefined, location: l.location ?? null } : base;
     }),
-    [friendsBase, geoMap],
+    [friendsBase, geoMap, edgePhones],
   );
 
   return <FriendsContext.Provider value={friends}>{children}</FriendsContext.Provider>;
+}
+
+// ---------- Hangouts (private, invite-only — members array-contains you) ----------
+/* Hoisted for the same reason as the rest: Home AND Plans both render hangouts while
+   expo-router keeps both tabs mounted, so the per-screen hook streamed the identical
+   query twice (every change billed 2×). One listener, shared via context. */
+const HangoutsContext = createContext<Hangout[]>([]);
+export const useMyHangouts = () => useContext(HangoutsContext);
+
+function HangoutsProvider({ uid, active, children }: { uid: string | null; active: boolean; children: React.ReactNode }) {
+  const [hangouts, setHangouts] = useState<Hangout[]>([]);
+  useEffect(() => {
+    if (!USE_FIREBASE || !uid) { setHangouts([]); return; }
+    if (!active) return; // paused while backgrounded — keep the last value
+    const q = query(collection(db, 'hangouts'), where('members', 'array-contains', uid), limit(30));
+    return onSnapshot(q, (snap) => setHangouts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout))));
+  }, [uid, active]);
+  return <HangoutsContext.Provider value={hangouts}>{children}</HangoutsContext.Provider>;
+}
+
+// ---------- Groups (members array-contains you) ----------
+const GroupsContext = createContext<Group[]>([]);
+export const useMyGroups = () => useContext(GroupsContext);
+
+function GroupsProvider({ uid, active, children }: { uid: string | null; active: boolean; children: React.ReactNode }) {
+  const [groups, setGroups] = useState<Group[]>([]);
+  useEffect(() => {
+    if (!USE_FIREBASE || !uid) { setGroups([]); return; }
+    if (!active) return;
+    const q = query(collection(db, 'groups'), where('members', 'array-contains', uid), limit(30));
+    return onSnapshot(q, (snap) => setGroups(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Group))));
+  }, [uid, active]);
+  return <GroupsContext.Provider value={groups}>{children}</GroupsContext.Provider>;
 }
 
 // ---------- Users cache (resolve arbitrary member uids → MiniUser) ----------
@@ -210,34 +269,58 @@ function UsersProvider({ active, children }: { active: boolean; children: React.
   const counts = useRef<Map<string, number>>(new Map());
   const [unionKey, setUnionKey] = useState('');
 
+  /* Read guard: chunks are built over an APPEND-ONLY insertion order (not a sorted union),
+     and each chunk keeps its own listener keyed by content. Adding one uid only creates/updates
+     the LAST chunk — earlier chunks never detach, so nothing already-watched is re-read.
+     Dropped uids stay as tombstones in their chunk (a stale id in an `in` query costs nothing
+     unless that user changes); everything tears down together on unmount/background. */
+  const order = useRef<string[]>([]);          // insertion-ordered uids, append-only
+  const listeners = useRef<Map<string, () => void>>(new Map()); // chunkKey → unsub
+  const acc = useRef<Map<string, MiniUser>>(new Map());
+
   const recompute = useCallback(() => {
     const ks = [...counts.current.entries()].filter(([, n]) => n > 0).map(([k]) => k).sort();
     setUnionKey(ks.join(','));
   }, []);
   const want = useCallback((uids: string[]) => {
-    uids.forEach((u) => counts.current.set(u, (counts.current.get(u) ?? 0) + 1));
+    uids.forEach((u) => {
+      counts.current.set(u, (counts.current.get(u) ?? 0) + 1);
+      if (!order.current.includes(u)) order.current.push(u);
+    });
     recompute();
     return () => {
       uids.forEach((u) => { const n = (counts.current.get(u) ?? 1) - 1; if (n <= 0) counts.current.delete(u); else counts.current.set(u, n); });
-      recompute();
+      recompute(); // tombstone: u stays in order.current — listener kept, no churn
     };
   }, [recompute]);
 
   useEffect(() => {
-    const ids = unionKey ? unionKey.split(',') : [];
-    if (!USE_FIREBASE || ids.length === 0 || !active) { if (ids.length === 0) setMap(new Map()); return; }
-    const acc = new Map<string, MiniUser>();
-    const unsubs = chunk(ids, 10).map((c) =>
-      onSnapshot(query(collection(db, 'users'), where(documentId(), 'in', c)), (snap) => {
+    if (!USE_FIREBASE || !active || order.current.length === 0) {
+      listeners.current.forEach((u) => u());
+      listeners.current.clear();
+      if (order.current.length === 0) { acc.current = new Map(); setMap(new Map()); }
+      return;
+    }
+    const desired = new Map(chunk(order.current, 30).map((c) => [c.join(','), c]));
+    // detach chunks that no longer exist (only ever the trailing, still-growing one)
+    [...listeners.current.keys()].forEach((k) => {
+      if (!desired.has(k)) { listeners.current.get(k)!(); listeners.current.delete(k); }
+    });
+    // attach only NEW chunks — existing ones keep streaming untouched
+    desired.forEach((ids, k) => {
+      if (listeners.current.has(k)) return;
+      listeners.current.set(k, onSnapshot(query(collection(db, 'users'), where(documentId(), 'in', ids)), (snap) => {
         snap.docs.forEach((d) => {
           const x = d.data() as UserDoc;
-          acc.set(d.id, { uid: d.id, name: x.name, initials: x.initials, avatarColor: x.avatarColor, photoURL: x.photoURL, status: x.status, statusText: statusText(x), schedule: x.schedule });
+          acc.current.set(d.id, { uid: d.id, name: x.name, initials: x.initials, avatarColor: x.avatarColor, photoURL: x.photoURL, status: x.status, statusText: statusText(x), schedule: x.schedule });
         });
-        setMap(new Map(acc));
-      })
-    );
-    return () => unsubs.forEach((f) => f());
+        setMap(new Map(acc.current));
+      }));
+    });
   }, [unionKey, active]);
+
+  // full teardown only on unmount
+  useEffect(() => () => { listeners.current.forEach((u) => u()); listeners.current.clear(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const value = useMemo(() => ({ map, want }), [map, want]);
   return <UsersContext.Provider value={value}>{children}</UsersContext.Provider>;
@@ -255,6 +338,11 @@ export function useUsers(uids: string[]): Map<string, MiniUser> {
 }
 
 // ---------- Root provider (mount once) ----------
+/* Expose the background-pause flag so non-provider listeners (e.g. the Discover geohash
+   feed) can detach while the app is backgrounded too. */
+const ActiveContext = createContext(true);
+export const useLiveActive = () => useContext(ActiveContext);
+
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const { uid } = useAuth();
   // #1 — detach all listeners after the app sits backgrounded past a grace window; reattach on
@@ -271,12 +359,18 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <UsersProvider active={active}>
-      <MeProvider uid={uid} active={active}>
-        <PlingsProvider uid={uid} active={active}>
-          <FriendsProvider uid={uid} active={active}>{children}</FriendsProvider>
-        </PlingsProvider>
-      </MeProvider>
-    </UsersProvider>
+    <ActiveContext.Provider value={active}>
+      <UsersProvider active={active}>
+        <MeProvider uid={uid} active={active}>
+          <PlingsProvider uid={uid} active={active}>
+            <FriendsProvider uid={uid} active={active}>
+              <HangoutsProvider uid={uid} active={active}>
+                <GroupsProvider uid={uid} active={active}>{children}</GroupsProvider>
+              </HangoutsProvider>
+            </FriendsProvider>
+          </PlingsProvider>
+        </MeProvider>
+      </UsersProvider>
+    </ActiveContext.Provider>
   );
 }

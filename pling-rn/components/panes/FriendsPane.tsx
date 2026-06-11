@@ -1,8 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { Toggle } from '@/components/Toggle';
 import { Rise } from '@/components/Rise';
@@ -16,14 +14,16 @@ import { addFriendByPhone, useFavorites, toggleFavorite, toggleShareLocationWith
 import { sendPling, acceptFriendRequest, dismissPling } from '@/lib/hooks/usePlings';
 import { useMe, useMyPlings, useMyFriends } from '@/lib/live';
 import { friendToRow, profileFromFriend } from '@/lib/adapters';
+import { findContactsOnPling, sendInviteText, type ContactMatch, type ContactInvite } from '@/lib/contacts';
+import { usePullRefresh } from '@/lib/hooks/useRefresh';
 
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };
 
-export default function Friends() {
+/* Friends pane — rendered inside the Circles tab (header + segment live in circles.tsx). */
+export function FriendsPane() {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState<string | null>(null);
 
@@ -31,6 +31,15 @@ export default function Friends() {
   const [addPhone, setAddPhone] = useState('');
   const [addBusy, setAddBusy] = useState(false);
   const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // contacts quick-add state
+  const [cxBusy, setCxBusy] = useState(false);
+  const [cxMatches, setCxMatches] = useState<ContactMatch[] | null>(null);
+  const [cxInvitable, setCxInvitable] = useState<ContactInvite[]>([]); // contacts NOT on Pling — invite by text
+  const [cxInviteCap, setCxInviteCap] = useState(8);                   // show-more pagination for long address books
+  const [cxMsg, setCxMsg] = useState('');
+  const [cxAdded, setCxAdded] = useState<Set<string>>(new Set()); // uids already requested this session
+  const { refreshing, onRefresh } = usePullRefresh();
 
   // Live friends when USE_FIREBASE, else mock. (uid is null in mock mode → hook no-ops.)
   const { uid } = useAuth();
@@ -65,6 +74,42 @@ export default function Friends() {
       : r.reason === 'exists' ? 'Already friends.' : 'Could not send — try again.' });
   };
 
+  // scan device contacts → who's already on Pling (matched server-side; address book never uploaded)
+  const onFindContacts = async () => {
+    if (cxBusy || !USE_FIREBASE || !uid) {
+      if (!USE_FIREBASE || !uid) setCxMsg('Connect the backend (USE_FIREBASE) to sync contacts.');
+      return;
+    }
+    setCxBusy(true); setCxMsg('');
+    const r = await findContactsOnPling();
+    setCxBusy(false);
+    if (!r.ok) {
+      setCxMsg(r.reason === 'denied' ? 'Allow contacts access in Settings to find friends here.'
+        : r.reason === 'empty' ? 'No phone numbers found in your contacts.'
+        : "Couldn't check contacts — try again.");
+      setCxMatches(null);
+      setCxInvitable([]);
+      return;
+    }
+    setCxMatches(r.matches);
+    setCxInvitable(r.invitable);
+    setCxInviteCap(8);
+    if (!r.matches.length) setCxMsg(`Scanned ${r.scanned} — none of them are on Pling yet. Invite them below!`);
+  };
+
+  // send a friend request to one matched contact (by phone), then mark it added in the list
+  const addContact = async (m: ContactMatch) => {
+    if (!uid || cxAdded.has(m.uid)) return;
+    setCxAdded((s) => new Set(s).add(m.uid)); // optimistic
+    const r = await addFriendByPhone(uid, m.phone);
+    if (!r.ok) setCxAdded((s) => { const n = new Set(s); n.delete(m.uid); return n; }); // roll back on failure
+  };
+
+  const addAllContacts = async () => {
+    if (!uid || !cxMatches) return;
+    for (const m of cxMatches) { if (!cxAdded.has(m.uid)) await addContact(m); }
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     // pin favorites to the top, rest keep their order (stable sort)
@@ -73,13 +118,84 @@ export default function Friends() {
   }, [query, rows]);
 
   return (
-    <SafeAreaView style={st.screen} edges={['top']}>
-      <View style={st.header}>
-        <Text style={st.pageTitle}>Friends</Text>
-        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
-      </View>
+    <View style={st.screen}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <ScrollView
+        contentContainerStyle={st.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} />}
+      >
+        {/* contacts quick-add — who's already on Pling (matched server-side, address book never uploaded) */}
+        {USE_FIREBASE && uid && (
+          <>
+            {cxMatches == null ? (
+              <Rise delay={40}>
+                <Pressable onPress={onFindContacts} disabled={cxBusy} style={[st.cxCta, { shadowColor: theme.accent }, cxBusy && { opacity: 0.6 }]}>
+                  <Text style={st.cxEmoji}>📇</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.cxTitle}>{cxBusy ? 'Checking your contacts…' : 'Find friends from contacts'}</Text>
+                    <Text style={st.cxSub}>See which of your contacts are already on Pling</Text>
+                  </View>
+                  {!cxBusy && <Text style={[st.cxArrow, { color: theme.accent }]}>›</Text>}
+                </Pressable>
+              </Rise>
+            ) : (
+              <Rise delay={40}>
+                {cxMatches.length > 0 && (
+                  <>
+                    <View style={st.cxHead}>
+                      <Text style={st.cxHeadLbl}>ON PLING · {cxMatches.length}</Text>
+                      {cxMatches.some((m) => !cxAdded.has(m.uid)) && (
+                        <Pressable onPress={addAllContacts} hitSlop={8}><Text style={[st.cxAddAll, { color: theme.accent }]}>Add all</Text></Pressable>
+                      )}
+                    </View>
+                    {cxMatches.map((m) => {
+                      const added = cxAdded.has(m.uid);
+                      return (
+                        <View key={m.uid} style={[st.friend, { shadowColor: theme.accent }]}>
+                          <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{reqInitials(m.name)}</Text></LinearGradient>
+                          <View style={{ flex: 1 }}>
+                            <Text style={st.fName}>{m.name}</Text>
+                            <Text style={st.fLoc}>In your contacts</Text>
+                          </View>
+                          <Pressable style={[st.pillBtn, { backgroundColor: added ? '#f6eef1' : theme.accent }]} onPress={() => addContact(m)} disabled={added}>
+                            <Text style={[st.pillTxt, { color: added ? colors.textGray : '#fff' }]}>{added ? 'Sent ✓' : 'Add'}</Text>
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </>
+                )}
+                {/* contacts NOT on Pling — one tap opens Messages with a prefilled invite */}
+                {cxInvitable.length > 0 && (
+                  <>
+                    <View style={st.cxHead}>
+                      <Text style={st.cxHeadLbl}>INVITE TO PLING · {cxInvitable.length}</Text>
+                    </View>
+                    {cxInvitable.slice(0, cxInviteCap).map((c) => (
+                      <View key={c.phone} style={[st.friend, { shadowColor: theme.accent }]}>
+                        <View style={st.invAvatar}><Text style={st.invAvatarTxt}>{reqInitials(c.name)}</Text></View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={st.fName}>{c.name}</Text>
+                          <Text style={st.fLoc}>Not on Pling yet</Text>
+                        </View>
+                        <Pressable style={[st.pillBtn, st.inviteBtn, { borderColor: theme.accent }]} onPress={() => sendInviteText(c.phone)}>
+                          <Text style={[st.pillTxt, { color: theme.accent }]}>💬 Invite</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                    {cxInvitable.length > cxInviteCap && (
+                      <Pressable onPress={() => setCxInviteCap((n) => n + 12)} hitSlop={6}>
+                        <Text style={[st.cxMore, { color: theme.accent }]}>Show {Math.min(12, cxInvitable.length - cxInviteCap)} more</Text>
+                      </Pressable>
+                    )}
+                  </>
+                )}
+              </Rise>
+            )}
+            {!!cxMsg && <Text style={[st.addMsg, { color: colors.textGray }]}>{cxMsg}</Text>}
+          </>
+        )}
 
-      <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
         {/* add by phone */}
         <Rise delay={50} style={[st.addBar, { shadowColor: theme.accent }]}>
           <TextInput
@@ -127,6 +243,7 @@ export default function Friends() {
 
         <View style={{ height: 110 }} />
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <ProfileSheet
         name={profile}
@@ -148,7 +265,7 @@ export default function Friends() {
           if (fid) removeFriend(uid, fid).catch(() => {});
         } : undefined}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -179,9 +296,6 @@ function FriendRowItem({ f, delay, onOpen, shared, onShare }: { f: FriendRow; de
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
-  pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
 
   addBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginBottom: 6, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
@@ -191,6 +305,19 @@ const st = StyleSheet.create({
   addMsg: { fontSize: 12.5, fontWeight: '600', marginLeft: 6, marginBottom: 2, marginTop: -2 },
 
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 24, marginBottom: 12, marginHorizontal: 4 },
+
+  cxCta: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: '#fff', borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 8, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  cxEmoji: { fontSize: 24 },
+  cxTitle: { fontSize: 15.5, fontWeight: '700', color: colors.textDark },
+  cxSub: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
+  cxArrow: { fontSize: 26, fontWeight: '300', marginTop: -2 },
+  cxHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12, marginHorizontal: 4 },
+  cxHeadLbl: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2 },
+  cxAddAll: { fontSize: 14, fontWeight: '700' },
+  cxMore: { fontSize: 13.5, fontWeight: '700', textAlign: 'center', paddingVertical: 8 },
+  invAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1e7ec' },
+  invAvatarTxt: { color: colors.textGray, fontSize: 16, fontWeight: '700' },
+  inviteBtn: { backgroundColor: '#fff', borderWidth: 1.5 },
 
   invite: { flexDirection: 'row', alignItems: 'center', columnGap: 14, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 1.5, borderColor: colors.offline, borderStyle: 'dashed', borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10 },
   inviteBtns: { flexDirection: 'row', columnGap: 8 },

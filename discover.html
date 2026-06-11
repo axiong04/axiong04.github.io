@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Pling — Discover</title>
+    <link rel="stylesheet" href="styles.css?v=24">
+    <script>
+      (function () {
+        var topLevel = window.self === window.top;
+        var mobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+        if (topLevel && !mobile) document.documentElement.classList.add('pling-zoom');
+      })();
+    </script>
+    <style>html.pling-zoom .phone { zoom: 1.1; }</style>
+    <style>
+        /* anchor row */
+        .anchor-row { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 12px; }
+        .anchor-txt { font-size: 13px; color: var(--text-gray); }
+        .anchor-txt b { color: var(--text-dark); font-weight: 700; }
+        .anchor-change { font-size: 13px; font-weight: 700; color: var(--accent); cursor: pointer; }
+
+        /* category pills (horizontally scrollable) */
+        .pill-row { display: flex; gap: 8px; overflow-x: auto; padding: 0 2px 2px; scrollbar-width: none; }
+        .pill-row::-webkit-scrollbar { display: none; }
+        .pill { flex-shrink: 0; border: none; border-radius: 18px; padding: 9px 16px; font-size: 13.5px; font-weight: 700; font-family: inherit; cursor: pointer; background: #fff; color: var(--text-gray); transition: background 0.2s, color 0.2s; }
+        .pill.on { background: var(--accent); color: #fff; }
+
+        /* post cards */
+        .pc { background: var(--card-white); border-radius: 20px; padding: 16px; margin-top: 12px; box-shadow: 0 4px 16px rgba(224, 90, 132,0.06); position: relative; }
+        .pc-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; padding-right: 72px; }
+        .card-cat { position: absolute; top: 14px; right: 14px; background: rgba(224,90,132,0.08); color: var(--accent); border-radius: 10px; padding: 4px 10px; font-size: 11.5px; font-weight: 800; }
+        .pc-name { font-size: 14.5px; font-weight: 700; color: var(--text-dark); }
+        .pc-meta { font-size: 12px; color: var(--text-gray); margin-top: 1px; }
+        .pc-meta-link { cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
+        .flyer-wrap { position: relative; margin-bottom: 10px; }
+        .flyer-wrap img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 14px; display: block; }
+        .flyer-tag { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.93); color: var(--accent); border-radius: 10px; padding: 5px 11px; font-size: 11.5px; font-weight: 800; }
+        .cat-tag { display: inline-block; background: rgba(224, 90, 132,0.08); color: var(--accent); border-radius: 10px; padding: 5px 11px; font-size: 11.5px; font-weight: 800; margin-bottom: 9px; }
+        .pc-text { font-size: 15px; color: var(--text-dark); line-height: 21px; }
+        .pc-loc { font-size: 12px; color: var(--text-gray); margin-top: 5px; font-weight: 500; }
+        .pc-proof { font-size: 12.5px; color: var(--text-gray); margin-top: 9px; font-weight: 600; }
+        .pc-proof.friends { color: var(--accent); font-weight: 700; }
+        .pc-btns { display: flex; margin-top: 11px; border-top: 1px solid #f6eef1; padding-top: 10px; }
+        .pc-btn { flex: 1; border: none; background: none; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; color: var(--text-gray); padding: 4px 0; transition: transform 0.12s; }
+        .pc-btn:active { transform: scale(0.96); }
+        .pc-btn.int { color: var(--accent); }
+        .pc-btn.int.mine { color: var(--offline); cursor: default; }
+
+        /* floating + button */
+        .fab { position: absolute; right: 22px; bottom: 110px; width: 58px; height: 58px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 32px; line-height: 1; cursor: pointer; z-index: 20; box-shadow: 0 10px 24px rgba(224, 90, 132,0.5); transition: transform 0.15s; }
+        .fab:active { transform: scale(0.92); }
+
+        /* create sheet */
+        .sheet-lbl { font-size: 12.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 16px 0 8px; }
+        .sheet-input { width: 100%; border: none; outline: none; resize: none; background: #faf5f8; border-radius: 14px; padding: 13px 15px; font-size: 15px; font-family: inherit; color: var(--text-dark); margin-top: 0; box-sizing: border-box; }
+        .sheet-input::placeholder { color: var(--text-gray); }
+        /* cat-wrap: horizontally scrollable single row, no wrapping */
+        .cat-wrap { display: flex; gap: 8px; overflow-x: auto; padding: 0 2px 2px; scrollbar-width: none; }
+        .cat-wrap::-webkit-scrollbar { display: none; }
+        .dc-err { color: #c44; font-size: 12.5px; font-weight: 600; margin-top: 12px; }
+        .dc-post { width: 100%; background: linear-gradient(135deg, #ff8a5c, #9a5cf0); color: #fff; border: none; border-radius: 16px; padding: 15px; margin-top: 18px; font-size: 15.5px; font-weight: 700; cursor: pointer; font-family: inherit; transition: transform 0.15s; }
+        .dc-post:active { transform: scale(0.98); }
+        .dc-thumb { position: relative; margin-top: 12px; }
+        .dc-thumb img { width: 100%; height: 160px; object-fit: cover; border-radius: 14px; display: block; }
+        .dc-thumb-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,0.55); color: #fff; border: none; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .add-img-link { font-size: 13px; font-weight: 700; color: var(--accent); margin: 10px 4px 0; cursor: pointer; display: inline-block; }
+        .flyer-btn { width: 100%; background: rgba(224, 90, 132, 0.07); color: var(--accent); border: 1.5px dashed rgba(224, 90, 132, 0.35); border-radius: 14px; padding: 13px 15px; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; text-align: center; margin-bottom: 12px; transition: background 0.2s; }
+        .flyer-btn:active { background: rgba(224, 90, 132, 0.13); }
+        .active-card { background: #faf5f8; border-radius: 16px; padding: 15px; margin-top: 4px; }
+        .active-text { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+        .active-meta { font-size: 12.5px; color: var(--text-gray); margin-top: 6px; }
+        .dc-delete { display: block; margin: 16px auto 0; background: none; border: none; color: #ff3b30; font-size: 14.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .when-row { display: flex; gap: 8px; }
+        .when-row .sheet-input { flex: 1; }
+
+        /* city picker rows */
+        .city-row { display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1px solid #f6eef1; border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; cursor: pointer; transition: transform 0.12s; }
+        .city-row:active { transform: scale(0.98); }
+        .city-txt { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+        .city-chev { color: var(--accent); font-size: 20px; font-weight: 300; }
+
+        /* tappable poster + social proof */
+        .pc-av { cursor: pointer; }
+        .proof-names { color: var(--accent); font-weight: 700; }
+        .proof-gray { color: var(--text-gray); font-weight: 600; }
+
+        /* shared sheet title/sub */
+        .sheet-title { font-size: 22px; font-weight: 800; color: var(--text-dark); text-align: center; letter-spacing: -0.4px; }
+        .sheet-sub { font-size: 13.5px; color: var(--text-gray); text-align: center; margin: 4px 0 14px; }
+
+        /* "Posting as" row in the create sheet */
+        .as-row { display: flex; align-items: center; gap: 10px; background: #faf5f8; border-radius: 14px; padding: 9px 12px; cursor: pointer; }
+        .as-av { width: 36px !important; height: 36px !important; font-size: 13px !important; }
+        .as-name { font-size: 14.5px; font-weight: 700; color: var(--text-dark); }
+        .as-row .as-name { flex: 1; }
+        .as-chev { color: var(--text-gray); font-size: 14px; font-weight: 800; }
+        .as-sub { font-size: 11.5px; color: var(--text-gray); font-weight: 600; margin-top: 1px; }
+
+        /* post-as picker rows + create-org */
+        .as-pick { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #f6eef1; border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; cursor: pointer; transition: transform 0.12s; }
+        .as-pick:active { transform: scale(0.98); }
+        .as-check { color: var(--accent); font-size: 18px; font-weight: 800; }
+        .as-edit { width: 30px; height: 30px; border-radius: 9px; border: 1px solid #ece2e8; background: #fff; color: var(--text-gray); font-size: 14px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 0.12s, border-color 0.2s; }
+        .as-edit:active { transform: scale(0.9); }
+        .as-edit:hover { border-color: var(--accent); color: var(--accent); }
+        .as-create { width: 100%; background: none; border: 1.5px dashed rgba(224, 90, 132, 0.4); color: var(--accent); border-radius: 14px; padding: 13px; font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; margin-top: 4px; transition: background 0.2s; }
+        .as-create:active { background: rgba(224, 90, 132, 0.07); }
+
+        /* secondary sheets (profile / post-as / create-org) stack ABOVE the create sheet —
+           otherwise the taller create sheet (same z) pokes above them and eats the close taps */
+        #profScrim, #asScrim, #orgScrim { z-index: 50; }
+        #profSheet, #asSheet, #orgSheet { z-index: 51; }
+
+        /* poster profile sheet */
+        .prof-head { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 16px; }
+        .prof-av { width: 72px !important; height: 72px !important; font-size: 26px !important; }
+        .prof-name { font-size: 20px; font-weight: 800; color: var(--text-dark); text-align: center; }
+        .prof-link { display: block; width: 100%; background: var(--accent); color: #fff; border: none; border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; transition: transform 0.15s; }
+        .prof-link:active { transform: scale(0.98); }
+        .prof-nolink { text-align: center; color: var(--text-gray); font-size: 13px; font-weight: 600; padding: 6px 0; }
+
+        .toast { position: absolute; bottom: 108px; left: 50%; transform: translateX(-50%) translateY(16px); background: var(--text-dark); color: #fff; font-size: 13px; font-weight: 600; padding: 11px 18px; border-radius: 14px; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; z-index: 60; max-width: 80%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body>
+<div class="phone">
+    <div class="notch"></div>
+    <div class="screen">
+
+        <div class="status-bar">
+            <span>15:28</span>
+            <div class="icons">
+                <svg width="17" height="11" viewBox="0 0 17 11" fill="none"><rect x="0" y="6" width="3" height="5" rx="1" fill="#241b26"/><rect x="4.5" y="4" width="3" height="7" rx="1" fill="#241b26"/><rect x="9" y="2" width="3" height="9" rx="1" fill="#241b26"/><rect x="13.5" y="0" width="3" height="11" rx="1" fill="#241b26"/></svg>
+                <svg width="16" height="12" viewBox="0 0 16 12" fill="#241b26"><path d="M8 2.6c2.4 0 4.6 1 6.2 2.6l1.5-1.6C13.5 1.5 10.9.4 8 .4S2.5 1.5.3 3.6l1.5 1.6C3.4 3.6 5.6 2.6 8 2.6z"/><path d="M8 6.4c1.4 0 2.6.6 3.6 1.5l1.5-1.6C11.6 5 9.9 4.3 8 4.3s-3.6.7-5.1 2l1.5 1.6C5.4 7 6.6 6.4 8 6.4z"/><circle cx="8" cy="10.3" r="1.5"/></svg>
+                <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="#241b26" opacity="0.4"/><rect x="2" y="2" width="17" height="8" rx="1.5" fill="#241b26"/></svg>
+            </div>
+        </div>
+
+        <div class="header">
+            <div class="page-title">Discover</div>
+            <div class="header-right" id="headerRight"></div>
+        </div>
+
+        <div class="content">
+            <div class="anchor-row anim" style="animation-delay:0.04s">
+                <span class="anchor-txt">📍 Events within 12 mi of <b id="anchorLabel">Columbus (OSU)</b></span>
+                <span class="anchor-change" onclick="openCity()">Change</span>
+            </div>
+
+            <div class="anim" style="animation-delay:0.06s">
+                <div class="pill-row" id="pillRow"></div>
+            </div>
+
+            <div id="feed"></div>
+            <div class="bottom-pad" style="height:140px"></div>
+        </div>
+
+        <button class="fab" onclick="openCreate()">+</button>
+
+        <div class="nav" id="nav"></div>
+        <div class="toast" id="toast"></div>
+
+        <!-- create sheet -->
+        <div class="sheet-scrim" id="createScrim" onclick="closeCreate()"></div>
+        <div class="sheet" id="createSheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-scroll" id="createBody"></div>
+        </div>
+
+        <!-- city picker sheet -->
+        <div class="sheet-scrim" id="cityScrim" onclick="closeCity()"></div>
+        <div class="sheet" id="citySheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-scroll">
+                <div style="font-size:22px;font-weight:800;color:var(--text-dark);text-align:center;letter-spacing:-0.4px">Where are you?</div>
+                <div style="font-size:13.5px;color:var(--text-gray);text-align:center;margin:4px 0 14px">Location is off, so pick your city — we'll show events near it.</div>
+                <div id="cityList"></div>
+                <div style="height:10px"></div>
+            </div>
+        </div>
+
+        <!-- poster profile sheet -->
+        <div class="sheet-scrim" id="profScrim" onclick="closeProfile()"></div>
+        <div class="sheet" id="profSheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-scroll" id="profBody"></div>
+        </div>
+
+        <!-- post-as picker sheet -->
+        <div class="sheet-scrim" id="asScrim" onclick="closeAs()"></div>
+        <div class="sheet" id="asSheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-scroll" id="asBody"></div>
+        </div>
+
+        <!-- create-org sheet -->
+        <div class="sheet-scrim" id="orgScrim" onclick="closeOrg()"></div>
+        <div class="sheet" id="orgSheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-scroll" id="orgBody"></div>
+        </div>
+
+        <input type="file" id="photoInput"w accept="image/*" style="display:none">
+        <input type="file" id="orgPhoto" accept="image/*" style="display:none">
+    </div>
+</div>
+
+<script>
+    const FRIENDS = ['Emily Carter', 'Jacob Miller', 'Ashley Turner', 'Daniel Foster', 'Sarah Bennett'];
+    const CATEGORIES = ['Social', 'Eats', 'Sports', 'Study', 'Other'];
+    const FILTERS = ['For You', ...CATEGORIES];
+    const CITIES = ['Columbus (OSU)', 'Ann Arbor (UMich)', 'West Lafayette (Purdue)', 'Bloomington (IU)', 'Chicago', 'New York'];
+
+    /* self-contained flyer artwork (no network): gradient SVG poster */
+    const FLYER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450">' +
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#9a5cf0"/></linearGradient></defs>' +
+        '<rect width="800" height="450" fill="url(#g)"/>' +
+        '<text x="400" y="195" font-family="Arial,Helvetica" font-size="64" font-weight="800" fill="#fff" text-anchor="middle">WELCOME WEEK</text>' +
+        '<text x="400" y="265" font-family="Arial,Helvetica" font-size="40" font-weight="700" fill="rgba(255,255,255,0.92)" text-anchor="middle">ΣΧ · FRIDAY 9PM</text>' +
+        '<text x="400" y="320" font-family="Arial,Helvetica" font-size="24" fill="rgba(255,255,255,0.85)" text-anchor="middle">DJ · FREE FOOD · BRING FRIENDS</text></svg>');
+
+    /* eventDate: when the event starts; post expires at that moment */
+    let posts = [
+        { id: 'p1', author: 'Sigma Chi OSU', initials: 'ΣΧ', cat: 'Social', text: 'Sigma Chi Welcome Week Party — DJ + free food 🎉', img: FLYER, dist: 0.2, eventDate: new Date(2026, 5, 12, 21, 0), loc: '100 N High St', link: 'https://instagram.com/sigmachiosu', interested: ['Emily Carter', 'Jacob Miller', 'g3','g4','g5','g6','g7','g8','g9','g10','g11','g12'], me: false },
+        { id: 'p2', author: 'Maya Chen', initials: 'MC', cat: 'Sports', text: 'Pickup soccer at the rec field — all levels welcome ⚽', img: null, dist: 0.4, eventDate: new Date(2026, 5, 10, 17, 0), loc: 'RPAC rec field', link: 'https://instagram.com/mayachen', interested: ['Emily Carter', 'Tyler Hughes'], me: false },
+        { id: 'p3', author: 'Jordan Lee', initials: 'JL', cat: 'Study', text: 'Study group for the econ midterm 📚', img: null, dist: 1.1, eventDate: new Date(2026, 5, 10, 15, 0), loc: 'Thompson Library, 3rd floor', link: '', interested: [], me: false },
+    ];
+    let myPost = null;
+    let filter = 'For You';
+
+    /* create-sheet state */
+    let pendingImg = null;
+    let pickCat = 'Social';
+
+    /* identities you can post as (demo). + Create org adds more. */
+    let identities = [
+        { id: 'me', name: 'Marcus', initials: 'MC', link: '', photo: null, personal: true, sub: 'personal profile' },
+        { id: 'org_sigma', name: 'Sigma Chi OSU', initials: 'ΣΧ', link: 'https://instagram.com/sigmachiosu', photo: null, personal: false, sub: 'org profile' },
+    ];
+    let postingAs = 'me';
+    let orgPhotoData = null;
+    let editingId = null; // identity being edited in the org form (null = creating new)
+
+    /* avatar markup — photo if present, else gradient initials. Works for posts + identities. */
+    function avatarHtml(o, cls) {
+        const klass = 'avatar' + (cls ? ' ' + cls : '');
+        if (o.photo) return `<div class="${klass}" style="background:#eee;background-image:url('${o.photo}');background-size:cover;background-position:center"></div>`;
+        return `<div class="${klass}">${o.initials}</div>`;
+    }
+
+    /* ---- helpers ---- */
+    let toastT;
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toastT);
+        toastT = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    function formatEventDate(d) {
+        if (!d) return '';
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const tomorrow = new Date(today.getTime() + 86400000);
+        const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const h = d.getHours(), m = d.getMinutes();
+        const ampm = h >= 12 ? 'pm' : 'am';
+        const h12 = h % 12 || 12;
+        const timeStr = m > 0 ? `${h12}:${String(m).padStart(2, '0')}${ampm}` : `${h12}${ampm}`;
+        if (day.getTime() === today.getTime()) return `Today ${timeStr}`;
+        if (day.getTime() === tomorrow.getTime()) return `Tomorrow ${timeStr}`;
+        return `${days[d.getDay()]} ${timeStr}`;
+    }
+
+    /* ---- filter pills ---- */
+    function renderPills() {
+        document.getElementById('pillRow').innerHTML = FILTERS.map((f) =>
+            `<button class="pill${filter === f ? ' on' : ''}" onclick="setFilter('${f}')">${f}</button>`).join('');
+    }
+    function setFilter(f) { filter = f; renderPills(); renderFeed(); }
+
+    /* ---- feed ---- */
+    /* Friend first names (max 2) in pink, then "+N interested" (N = non-friend count) in gray. */
+    function proofHtml(p) {
+        const friendNames = p.interested.filter((n) => FRIENDS.includes(n));
+        const total = p.interested.length;
+        if (total === 0) return '<span class="proof-gray">Be the first to show interest</span>';
+        if (friendNames.length === 0) return `<span class="proof-gray">${total} interested</span>`;
+        const shown = friendNames.slice(0, 2).map((n) => n.split(' ')[0]).join(', ');
+        const others = total - friendNames.length; // non-friend interested
+        const names = `<span class="proof-names">${shown}</span>`;
+        return others > 0 ? `${names} <span class="proof-gray">+${others} interested</span>`
+                          : `${names} <span class="proof-gray">interested</span>`;
+    }
+
+    function visiblePosts() {
+        if (filter !== 'For You') return posts.filter((p) => (p.cat || 'Other') === filter);
+        const score = (p) => p.interested.filter((n) => FRIENDS.includes(n)).length * 10 + p.interested.length - p.dist;
+        return [...posts].sort((a, b) => score(b) - score(a));
+    }
+
+    function renderFeed() {
+        const feed = document.getElementById('feed');
+        const list = visiblePosts();
+        if (!list.length) {
+            feed.innerHTML = `<div style="text-align:center;padding:30px 20px">
+                <div style="font-size:40px">🧭</div>
+                <div style="font-size:16px;font-weight:800;color:var(--text-dark);margin-top:10px">Nothing here yet</div>
+                <div style="font-size:13px;color:var(--text-gray);margin-top:5px">${filter === 'For You' ? 'No events within 12 miles right now.' : `No ${filter} events nearby right now.`} Tap + to post one!</div>
+            </div>`;
+            return;
+        }
+        feed.innerHTML = list.map((p, i) => {
+            const on = p.interested.includes('You');
+            const suffix = p.me && p.personal !== false ? ' (you)' : '';
+            const header = `
+                <div class="pc-top">
+                    <span class="pc-av" onclick="openProfile('${p.id}')">${avatarHtml(p)}</span>
+                    <div>
+                        <div class="pc-name pc-av" onclick="openProfile('${p.id}')">${p.author}${suffix}</div>
+                        <div class="pc-meta">${p.dist < 0.15 ? 'right here' : p.dist.toFixed(1) + ' mi'} · ${formatEventDate(p.eventDate)}</div>
+                        <div class="pc-meta pc-meta-link" onclick="openMaps('${p.id}')">📍 ${p.loc || ''} ↗</div>
+                    </div>
+                </div>`;
+            const cat = p.cat || 'Other';
+            const body = p.img
+                ? `<div class="flyer-wrap"><img src="${p.img}"></div><div class="pc-text">${p.text}</div>`
+                : `<div class="pc-text">${p.text}</div>`;
+            return `
+            <div class="pc anim" style="animation-delay:${0.10 + Math.min(i, 6) * 0.04}s">
+                <span class="card-cat">${cat}</span>
+                ${header}
+                ${body}
+                <div class="pc-proof">${proofHtml(p)}</div>
+                <div class="pc-btns">
+                    <button class="pc-btn int${p.me ? ' mine' : ''}" onclick="toggleInt('${p.id}')">${on ? '✓ Interested' : "I'm interested"}</button>
+                    <button class="pc-btn" onclick="share('${p.id}')">Share</button>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function openMaps(id) {
+        const p = posts.find((x) => x.id === id);
+        if (!p || !p.loc) return;
+        window.open('https://maps.google.com/?q=' + encodeURIComponent(p.loc), '_blank');
+    }
+
+    /* ---- poster profile sheet ---- */
+    function openProfile(id) {
+        const p = posts.find((x) => x.id === id);
+        if (!p) return;
+        const link = (p.link || '').trim();
+        const ig = /instagram/i.test(link);
+        const btn = link
+            ? `<button class="prof-link" onclick="window.open('${link}', '_blank')">${ig ? '📷 Instagram' : '🔗 Link'}</button>`
+            : '<div class="prof-nolink">No contact link</div>';
+        document.getElementById('profBody').innerHTML = `
+            <div class="prof-head">
+                ${avatarHtml(p, 'prof-av')}
+                <div class="prof-name">${p.author}</div>
+            </div>
+            ${btn}
+            <div style="height:10px"></div>`;
+        document.getElementById('profScrim').classList.add('open');
+        document.getElementById('profSheet').classList.add('open');
+    }
+    function closeProfile() {
+        document.getElementById('profScrim').classList.remove('open');
+        document.getElementById('profSheet').classList.remove('open');
+    }
+
+    /* ---- "Post as" picker ---- */
+    function openAs() {
+        document.getElementById('asBody').innerHTML = `
+            <div class="sheet-title">Post as</div>
+            <div class="sheet-sub">Choose the identity this event is posted under.</div>
+            ${identities.map((it) => `
+                <div class="as-pick" onclick="pickAs('${it.id}')">
+                    ${avatarHtml(it, 'as-av')}
+                    <div style="flex:1">
+                        <div class="as-name">${it.name}${it.personal ? ' (you)' : ''}</div>
+                        <div class="as-sub">${it.sub}</div>
+                    </div>
+                    ${postingAs === it.id ? '<span class="as-check">✓</span>' : ''}
+                    <button class="as-edit" onclick="event.stopPropagation(); editIdentity('${it.id}')" title="Edit profile">✎</button>
+                </div>`).join('')}
+            <button class="as-create" onclick="openOrgForm()">+ Create org profile</button>
+            <div style="height:10px"></div>`;
+        document.getElementById('asScrim').classList.add('open');
+        document.getElementById('asSheet').classList.add('open');
+    }
+    function closeAs() {
+        document.getElementById('asScrim').classList.remove('open');
+        document.getElementById('asSheet').classList.remove('open');
+    }
+    function pickAs(id) {
+        const t = keepText();
+        postingAs = id;
+        closeAs();
+        renderCreate(); restoreText(t);
+    }
+
+    /* ---- create / edit a profile (org or personal) ---- */
+    function editIdentity(id) { openOrgForm(id); }
+    function openOrgForm(editId) {
+        closeAs();
+        editingId = editId || null;
+        const ed = editingId ? identities.find((x) => x.id === editingId) : null;
+        orgPhotoData = ed ? (ed.photo || null) : null;
+        const isPersonal = ed && ed.personal;
+        const title = ed ? 'Edit profile' : 'Create org profile';
+        const sub = ed ? 'Update this profile’s name, photo, or contact link.' : 'Add an organization you can post events as.';
+        const nameLbl = isPersonal ? 'NAME' : 'ORG NAME';
+        const thumb = orgPhotoData ? `<div class="dc-thumb" style="margin-top:10px"><img src="${orgPhotoData}"></div>` : '';
+        document.getElementById('orgBody').innerHTML = `
+            <div class="sheet-title">${title}</div>
+            <div class="sheet-sub">${sub}</div>
+            <div class="sheet-lbl">${nameLbl}</div>
+            <input class="sheet-input" id="orgName" maxlength="40" placeholder="e.g. Chess Club" value="${ed ? ed.name.replace(/"/g, '&quot;') : ''}">
+            <button class="flyer-btn" style="margin-top:12px" onclick="document.getElementById('orgPhoto').click()">📷 <span id="orgPhotoLbl">${orgPhotoData ? 'Replace photo' : 'Upload photo'}</span></button>
+            <div id="orgThumbWrap">${thumb}</div>
+            <div class="sheet-lbl">CONTACT LINK</div>
+            <input class="sheet-input" id="orgLink" placeholder="Instagram, GroupMe, or website (optional)" value="${ed ? (ed.link || '').replace(/"/g, '&quot;') : ''}">
+            <div class="dc-err" id="orgErr" style="display:none"></div>
+            <button class="dc-post" onclick="saveOrg()">${ed ? 'Save changes' : 'Save org'}</button>
+            <div style="height:10px"></div>`;
+        document.getElementById('orgScrim').classList.add('open');
+        document.getElementById('orgSheet').classList.add('open');
+    }
+    function closeOrg() {
+        document.getElementById('orgScrim').classList.remove('open');
+        document.getElementById('orgSheet').classList.remove('open');
+    }
+    document.getElementById('orgPhoto').addEventListener('change', (ev) => {
+        const f = ev.target.files[0];
+        ev.target.value = '';
+        if (!f) return;
+        const e = document.getElementById('orgErr');
+        if (f.size > 1024 * 1024) { if (e) { e.textContent = 'That image is too large — max 1 MB.'; e.style.display = 'block'; } return; }
+        const r = new FileReader();
+        r.onload = () => {
+            orgPhotoData = r.result;
+            const lbl = document.getElementById('orgPhotoLbl'); if (lbl) lbl.textContent = 'Replace photo';
+            const w = document.getElementById('orgThumbWrap');
+            if (w) w.innerHTML = `<div class="dc-thumb" style="margin-top:10px"><img src="${orgPhotoData}"></div>`;
+        };
+        r.readAsDataURL(f);
+    });
+    function saveOrg() {
+        const name = (document.getElementById('orgName')?.value || '').trim();
+        const link = (document.getElementById('orgLink')?.value || '').trim();
+        const e = document.getElementById('orgErr');
+        if (!name) { if (e) { e.textContent = 'Enter a name.'; e.style.display = 'block'; } return; }
+        const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+        const wasEdit = !!editingId;
+        if (wasEdit) {
+            const it = identities.find((x) => x.id === editingId);
+            if (it) { it.name = name; it.initials = initials; it.link = link; it.photo = orgPhotoData; }
+            // reflect the edit on my live posts actually made under this identity
+            posts.forEach((p) => {
+                if (p.me && p.asId === editingId) { p.author = name; p.initials = initials; p.link = link; p.photo = orgPhotoData; }
+            });
+        } else {
+            const id = 'org_' + posts.length + '_' + name.length;
+            identities.push({ id, name, initials, link, photo: orgPhotoData, personal: false, sub: 'org profile' });
+            postingAs = id;
+        }
+        editingId = null;
+        orgPhotoData = null;
+        closeOrg();
+        const t = keepText();
+        renderCreate(); restoreText(t);
+        renderFeed();
+        toast(wasEdit ? 'Profile updated' : 'Org profile created');
+    }
+
+    function toggleInt(id) {
+        const p = posts.find((x) => x.id === id);
+        if (!p || p.me) return;
+        const i = p.interested.indexOf('You');
+        if (i >= 0) p.interested.splice(i, 1); else p.interested.push('You');
+        renderFeed();
+    }
+    function share(id) {
+        const p = posts.find((x) => x.id === id);
+        if (!p) return;
+        const msg = `${p.author} on Pling: "${p.text}" — interested? pling://discover?post=${p.id}`;
+        if (navigator.share) navigator.share({ text: msg }).catch(() => {});
+        else if (navigator.clipboard) { navigator.clipboard.writeText(msg).catch(() => {}); toast('Invite copied to clipboard'); }
+        else toast('Sharing not supported here');
+    }
+    function addCal(id) {
+        const p = posts.find((x) => x.id === id);
+        toast(`Added to your calendar 📅 — ${p ? formatEventDate(p.eventDate) : 'event'}`);
+    }
+
+    /* ---- create sheet (FAB) ---- */
+    function openCreate() {
+        pendingImg = null; pickCat = 'Social';
+        renderCreate();
+        document.getElementById('createScrim').classList.add('open');
+        document.getElementById('createSheet').classList.add('open');
+    }
+    function closeCreate() {
+        document.getElementById('createScrim').classList.remove('open');
+        document.getElementById('createSheet').classList.remove('open');
+    }
+
+    function renderCreate() {
+        const body = document.getElementById('createBody');
+        if (myPost) {
+            body.innerHTML = `
+                <div style="font-size:22px;font-weight:800;color:var(--text-dark);text-align:center;letter-spacing:-0.4px">Your active event</div>
+                <div style="font-size:13.5px;color:var(--text-gray);text-align:center;margin:4px 0 14px">One event at a time — delete this one to post another.</div>
+                <div class="active-card">
+                    <div class="active-text">${myPost.text}</div>
+                    <div class="active-meta">📅 ${formatEventDate(myPost.eventDate)} · 📍 ${myPost.loc} · ${myPost.interested.length} interested</div>
+                </div>
+                <button class="dc-delete" onclick="deleteMine()">Delete event</button>
+                <div style="height:10px"></div>`;
+            return;
+        }
+        const now = new Date();
+        const minDate = now.toISOString().slice(0, 10);
+        const maxDate = new Date(now.getTime() + 7 * 86400000).toISOString().slice(0, 10);
+        const ident = identities.find((x) => x.id === postingAs) || identities[0];
+        body.innerHTML = `
+            <div class="sheet-title">Post an event</div>
+            <div class="sheet-sub">Visible to everyone within 12 miles until it starts.</div>
+            <div class="sheet-lbl">POSTING AS</div>
+            <div class="as-row" onclick="openAs()">
+                ${avatarHtml(ident, 'as-av')}
+                <div class="as-name">${ident.name}</div>
+                <span class="as-chev">▾</span>
+            </div>
+            <div style="height:14px"></div>
+            <button class="flyer-btn" onclick="document.getElementById('photoInput').click()">📷 ${pendingImg ? 'Replace flyer' : 'Upload flyer'}</button>
+            ${pendingImg ? `<div class="dc-thumb" style="margin-top:0;margin-bottom:12px"><img src="${pendingImg}"><button class="dc-thumb-x" onclick="clearImg()">✕</button></div>` : ''}
+            <textarea class="sheet-input" id="dcText" rows="2" maxlength="140"
+                placeholder="What's happening? e.g. Pickup soccer at 5pm"></textarea>
+            <div class="sheet-lbl">CATEGORY</div>
+            <div class="cat-wrap">${CATEGORIES.map((c) => `<button class="pill${pickCat === c ? ' on' : ''}" onclick="setCat('${c}')">${c}</button>`).join('')}</div>
+            <div class="sheet-lbl">LOCATION</div>
+            <input class="sheet-input" id="dcPlace" maxlength="60" placeholder="Address or spot name (required)">
+            <div class="sheet-lbl">WHEN</div>
+            <input type="date" class="sheet-input" id="dcDate" min="${minDate}" max="${maxDate}">
+            <div class="when-row" style="margin-top:8px">
+                <select class="sheet-input" id="dcHour">
+                    <option value="">Hr</option>
+                    ${Array.from({ length: 12 }, (_, i) => i + 1).map((h) => `<option value="${h}">${h}</option>`).join('')}
+                </select>
+                <select class="sheet-input" id="dcMin">
+                    ${Array.from({ length: 12 }, (_, i) => i * 5).map((m) => `<option value="${m}">${String(m).padStart(2, '0')}</option>`).join('')}
+                </select>
+                <select class="sheet-input" id="dcAmPm">
+                    <option value="AM">AM</option>
+                    <option value="PM" selected>PM</option>
+                </select>
+            </div>
+            <div class="dc-err" id="dcErr" style="display:none"></div>
+            <button class="dc-post" onclick="postEvent()">Post event</button>
+            <div style="height:10px"></div>`;
+    }
+
+    function setCat(c) { const t = keepText(); pickCat = c; renderCreate(); restoreText(t); }
+    function clearImg() { const t = keepText(); pendingImg = null; renderCreate(); restoreText(t); }
+    function keepText() {
+        return {
+            text: document.getElementById('dcText')?.value ?? '',
+            place: document.getElementById('dcPlace')?.value ?? '',
+            date: document.getElementById('dcDate')?.value ?? '',
+            hour: document.getElementById('dcHour')?.value ?? '',
+            min: document.getElementById('dcMin')?.value ?? '',
+            ampm: document.getElementById('dcAmPm')?.value ?? 'PM',
+        };
+    }
+    function restoreText(t) {
+        const a = document.getElementById('dcText'); if (a) a.value = t.text;
+        const b = document.getElementById('dcPlace'); if (b) b.value = t.place;
+        const c = document.getElementById('dcDate'); if (c) c.value = t.date;
+        const h = document.getElementById('dcHour'); if (h) h.value = t.hour;
+        const m = document.getElementById('dcMin'); if (m) m.value = t.min;
+        const ap = document.getElementById('dcAmPm'); if (ap) ap.value = t.ampm;
+    }
+    function showErr(msg) { const e = document.getElementById('dcErr'); if (!e) return; e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+
+    document.getElementById('photoInput').addEventListener('change', (ev) => {
+        const f = ev.target.files[0];
+        ev.target.value = '';
+        if (!f) return;
+        if (f.size > 1024 * 1024) { showErr('That image is too large — max 1 MB.'); return; }
+        const r = new FileReader();
+        r.onload = () => { const t = keepText(); pendingImg = r.result; renderCreate(); restoreText(t); };
+        r.readAsDataURL(f);
+    });
+
+    function postEvent() {
+        const text = (document.getElementById('dcText')?.value || '').trim();
+        const place = (document.getElementById('dcPlace')?.value || '').trim();
+        const dateVal = document.getElementById('dcDate')?.value;
+        const hourVal = document.getElementById('dcHour')?.value;
+        const minVal = document.getElementById('dcMin')?.value;
+        const ampm = document.getElementById('dcAmPm')?.value || 'PM';
+        if (!text) { showErr('Describe your event first.'); return; }
+        if (!place) { showErr('Add a location — where is it happening?'); return; }
+        if (!dateVal || hourVal === '' || minVal === '') { showErr('Set when the event is happening.'); return; }
+        let h24 = parseInt(hourVal, 10) % 12;        // 12 → 0
+        if (ampm === 'PM') h24 += 12;                // 1pm → 13, 12pm → 12
+        const timeVal = `${String(h24).padStart(2, '0')}:${String(minVal).padStart(2, '0')}`;
+        const eventDate = new Date(dateVal + 'T' + timeVal);
+        const now = new Date();
+        if (eventDate <= now) { showErr('Event time must be in the future.'); return; }
+        if (eventDate > new Date(now.getTime() + 7 * 86400000)) { showErr('Event must be within one week from today.'); return; }
+        const ident = identities.find((x) => x.id === postingAs) || identities[0];
+        myPost = { id: 'mine', asId: ident.id, author: ident.name, initials: ident.initials, photo: ident.photo || null, link: ident.link || '', personal: ident.personal, cat: pickCat, text, img: pendingImg, dist: 0, eventDate, loc: place, interested: [], me: true };
+        posts = [myPost, ...posts];
+        pendingImg = null;
+        closeCreate(); renderFeed();
+        toast('Event posted — visible to people within 12 miles');
+    }
+    function deleteMine() {
+        posts = posts.filter((p) => !p.me);
+        myPost = null;
+        closeCreate(); renderFeed();
+        toast('Event deleted');
+    }
+
+    /* ---- city fallback (manual anchor) ---- */
+    function openCity() {
+        document.getElementById('cityList').innerHTML = CITIES.map((c) =>
+            `<div class="city-row" onclick="pickCity('${c}')"><span class="city-txt">${c}</span><span class="city-chev">›</span></div>`).join('');
+        document.getElementById('cityScrim').classList.add('open');
+        document.getElementById('citySheet').classList.add('open');
+    }
+    function closeCity() {
+        document.getElementById('cityScrim').classList.remove('open');
+        document.getElementById('citySheet').classList.remove('open');
+    }
+    function pickCity(c) {
+        document.getElementById('anchorLabel').textContent = c;
+        closeCity();
+        toast(`Showing events near ${c}`);
+    }
+
+    renderPills();
+    renderFeed();
+</script>
+<script src="nav.js?v=11"></script>
+<script src="notif.js?v=12"></script>
+</body>
+</html>

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import {
-  collection, onSnapshot, query, where, orderBy, doc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp,
+  collection, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase';
@@ -14,25 +13,9 @@ export type NewPling = {
   hangoutId?: string; activity?: string;
 };
 
-/* Plings = the "New Plings" notification feed. Live docs in plings/{id} addressed to you
-   (toUid == your uid). Friend requests are plings with action 'Add' — Accept writes the
-   mutual friend edge, Decline just drops the pling. Other actions (Reply/Join) are handled
-   in the UI (no in-app chat per CLAUDE.md). */
-export function usePlings(uid: string | null) {
-  const [plings, setPlings] = useState<Pling[]>([]);
-  useEffect(() => {
-    if (!uid) { setPlings([]); return; }
-    const q = query(
-      collection(db, 'plings'),
-      where('toUid', '==', uid),
-      orderBy('createdAt', 'desc'),
-    );
-    return onSnapshot(q, (snap) => {
-      setPlings(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Pling, 'id'>) })));
-    });
-  }, [uid]);
-  return plings;
-}
+/* Plings = the "New Plings" notification feed. The LISTENER lives in lib/live.tsx
+   (useMyPlings) — one root-mounted, unread-only stream. Friend requests are plings with
+   action 'Add' — Accept writes the mutual friend edge, Decline just drops the pling. */
 
 /** Accept a friend-request pling: write the mutual edge, then drop the request. */
 /* Accept via the acceptFriend Cloud Function — it writes BOTH friend edges + deletes the pling
@@ -63,7 +46,10 @@ export async function markPlingRead(plingId: string) {
   await updateDoc(doc(db, 'plings', plingId), { read: true });
 }
 
-/** Mark several plings read; ignores individual failures. */
+/** Mark several plings read in one atomic batch (1 round-trip, not N requests). */
 export async function markAllRead(plingIds: string[]) {
-  await Promise.all(plingIds.map((id) => markPlingRead(id).catch(() => {})));
+  if (plingIds.length === 0) return;
+  const batch = writeBatch(db);
+  plingIds.forEach((id) => batch.update(doc(db, 'plings', id), { read: true }));
+  await batch.commit().catch(() => {});
 }

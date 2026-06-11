@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { LayoutAnimation, Modal, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -52,6 +52,24 @@ function ago(ts: any): string {
   } catch { return 'now'; }
 }
 
+/* Per-notification animated wrapper — flies up + fades out when clearing=true. */
+function AnimatedItem({ clearing, delay, children }: { clearing: boolean; delay: number; children: ReactNode }) {
+  const ty = useSharedValue(0);
+  const op = useSharedValue(1);
+  useEffect(() => {
+    if (clearing) {
+      ty.value = withDelay(delay, withTiming(-160, { duration: 380, easing: Easing.in(Easing.quad) }));
+      op.value = withDelay(delay, withTiming(0, { duration: 300, easing: Easing.out(Easing.quad) }));
+    } else {
+      ty.value = 0;
+      op.value = 1;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clearing]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: ty.value }], opacity: op.value }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 /* Global notification bell + dropdown — shared across tabs.
    Card: scale 0.96→1 + translateY -12→0 + fade over 260ms (sheet bezier); scrim 250ms. */
 export function NotifBell({ topInset }: { topInset: number }) {
@@ -64,6 +82,9 @@ export function NotifBell({ topInset }: { topInset: number }) {
 function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; onClose: () => void; onOpen: () => void; topInset: number }) {
   const [mounted, setMounted] = useState(visible);
   const [cleared, setCleared] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const clearBtnScale = useSharedValue(1);
+  const clearBtnStyle = useAnimatedStyle(() => ({ transform: [{ scale: clearBtnScale.value }] }));
   const { theme } = useTheme();
 
   // Per-item state keyed by stable id (survives list reordering / live updates).
@@ -74,20 +95,25 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   const { uid } = useAuth();
   const { me } = useMe();
   const live = useMyPlings();
-  // Live feed: show a pling if it's a pinned friend request, is still unread, OR was just
-  // actioned this session (done → keep its chip visible while the bell is open). "Mark all
-  // read" flips everything non-pinned to read → the feed visibly empties; on reopen the
-  // local `done` state is gone (bell remounts) so cleared items stay hidden. New plings
-  // (read:false) always come through.
-  const items: Item[] = cleared
+  // The live stream is UNREAD-ONLY (read optimization in live.tsx) — marking a pling read
+  // removes it from the snapshot instantly. Items actioned this bell session are kept in a
+  // local cache so their ✓ chip stays visible until the dropdown closes; on reopen they're
+  // gone (they're read server-side). New plings (read:false) always come through.
+  const doneCache = useRef<Map<string, Item>>(new Map());
+  useEffect(() => { if (!visible) doneCache.current.clear(); }, [visible]);
+
+  const liveItems: Item[] = cleared
     ? []
     : USE_FIREBASE && uid
       ? live
           // hide seeded demo_* plings (invites/requests) when "Fake dev data" is OFF
           .filter((p) => (me?.devData ? true : !p.id.startsWith('demo_')))
-          .filter((p) => isPinned(p.action ?? '') || !p.read || stOf(p.id).done)
           .map((p) => ({ id: p.id, e: p.emoji, t: p.text, m: ago(p.createdAt), a: p.action ?? '', pling: p }))
       : NOTIFS.map((n, i) => ({ id: `mock${i}`, e: n.e, t: n.t, m: n.m, a: n.a }));
+  const liveIds = new Set(liveItems.map((it) => it.id));
+  const items: Item[] = [...liveItems, ...[...doneCache.current.values()].filter((c) => !liveIds.has(c.id))];
+  // remember any item actioned this session (render-time ref write is fine — no re-render needed)
+  items.forEach((it) => { if (stOf(it.id).done) doneCache.current.set(it.id, it); });
 
   // unread = not locally actioned AND (mock: always) (live: pling.read is false)
   const pending = items.filter((it) => !stOf(it.id).done && !it.pling?.read).length;
@@ -204,16 +230,26 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
     showToast(`${verb} ${detail}`);
   }
   function clearAll() {
-    LayoutAnimation.configureNext(LayoutAnimation.create(280, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
-    // Live: only mark the unread plings read (zeroes the badge). Do NOT set `cleared` — that
-    // permanently blanked the feed and blocked every future incoming pling. New plings arrive
-    // read:false and re-light the badge. Mock has no read flag, so it still uses `cleared`.
-    if (USE_FIREBASE && uid) {
-      // Mark everything read except friend requests (pinned) → the feed visibly empties.
-      markAllRead(live.filter((p) => !isPinned(p.action ?? '') && !p.read).map((p) => p.id)).catch(() => {});
-    } else {
-      setCleared(true);
-    }
+    if (clearing) return;
+    // Button pulse: grow then snap back.
+    clearBtnScale.value = withSequence(
+      withTiming(1.22, { duration: 130, easing: Easing.out(Easing.quad) }),
+      withTiming(1, { duration: 220, easing: Easing.inOut(Easing.quad) }),
+    );
+    // Items fly up staggered. Wait for last item animation to finish, then do data clear.
+    const nonPinned = items.filter((it) => !isPinned(it.a));
+    const lastDelay = nonPinned.length > 0 ? (nonPinned.length - 1) * 60 : 0;
+    setClearing(true);
+    setTimeout(() => {
+      setClearing(false);
+      // Live: only mark the unread plings read (zeroes the badge). Do NOT set `cleared` — that
+      // permanently blanked the feed and blocked every future incoming pling.
+      if (USE_FIREBASE && uid) {
+        markAllRead(live.filter((p) => !isPinned(p.action ?? '') && !p.read).map((p) => p.id)).catch(() => {});
+      } else {
+        setCleared(true);
+      }
+    }, lastDelay + 420); // wait for stagger + animation duration
   }
 
   return (
@@ -226,17 +262,21 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
         <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
           <AP style={[st.scrim, scrim]} onPress={onClose} />
           <Animated.View style={[st.card, { top: topInset + 56 }, card]} onLayout={(e) => { cw.value = e.nativeEvent.layout.width; ch.value = e.nativeEvent.layout.height; }}>
-            <View style={st.head}><Text style={st.headT}>NEW PLINGS</Text><Pressable onPress={clearAll}><Text style={[st.clear, { color: theme.accent }]}>Mark all read</Text></Pressable></View>
+            <View style={st.head}><Text style={st.headT}>NEW PLINGS</Text><AP onPress={clearAll}><Animated.View style={clearBtnStyle}><Text style={[st.clear, { color: theme.accent }]}>Mark all read</Text></Animated.View></AP></View>
             {items.length === 0 && <Text style={st.empty}>All caught up 🎉</Text>}
-            {items.map((it) => {
+            {items.map((it, idx) => {
               const s = stOf(it.id);
               const isReq = it.a === 'Add';
               // Invite/nudge plings use a "Title · detail" text — render the detail as a
               // muted second line so hangout invites read as a clean two-line card.
               const [tMain, ...tRest] = it.t.split(' · ');
               const tSub = tRest.join(' · ');
+              // Pinned friend requests don't fly away — only non-pinned items clear.
+              const itemClearing = clearing && !isPinned(it.a);
+              const nonPinnedIdx = items.slice(0, idx).filter((x) => !isPinned(x.a)).length;
               return (
-                <View key={it.id} style={[st.item, { shadowColor: theme.accent }, s.done && st.itemDone]}>
+                <AnimatedItem key={it.id} clearing={itemClearing} delay={nonPinnedIdx * 60}>
+                <View style={[st.item, { shadowColor: theme.accent }, s.done && st.itemDone]}>
                   <View style={st.row}>
                     <View style={[st.emoji, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 19 }}>{it.e}</Text></View>
                     <View style={{ flex: 1 }}>
@@ -267,6 +307,7 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
                     ) : null}
                   </View>
                 </View>
+                </AnimatedItem>
               );
             })}
           </Animated.View>

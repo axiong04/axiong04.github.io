@@ -6,6 +6,8 @@ export type Rsvp = 'going' | 'maybe' | 'cant';
 export interface UserDoc {
   uid: string;
   name: string;
+  /** unique @handle chosen at signup (lowercase, [a-z0-9_]) */
+  username?: string;
   phone: string;
   initials: string;
   /** avatar gradient key (theme/tokens AVATAR_GRADIENTS); fallback when no photo */
@@ -36,6 +38,10 @@ export interface UserDoc {
 export interface Friend {
   uid: string;
   name: string;
+  username?: string;
+  /** E.164 number, denormalized onto your friend edge by the acceptFriend function
+      (drives Message / Call / FaceTime on the profile sheet). Absent on older edges. */
+  phone?: string;
   initials: string;
   avatarColor?: string;
   photoURL?: string;
@@ -59,6 +65,31 @@ export interface Hangout {
   code: string; // private share code
   note?: string; // host announcement / pinned note for attendees
   createdAt: Timestamp;
+}
+
+/* Discover: public nearby events, one active post per user (doc id == authorId),
+   auto-expiring when the event starts (expiresAt + Firestore TTL policy). */
+export interface DiscoverPost {
+  postId: string;
+  authorId: string;
+  /** denormalized author display (avoids a user-doc read per card) */
+  authorName: string;
+  authorInitials: string;
+  authorColor?: string;
+  /** posting identity (personal or org) used for this post — lets an identity edit relabel it */
+  asId?: string;
+  /** poster contact link (Instagram / GroupMe / website), shown in the poster profile sheet */
+  link?: string | null;
+  textContent: string;
+  imageUrl: string | null;
+  /** event category — one of Social / Eats / Sports / Study / Other */
+  category: string;
+  /** human place label ("the Oval", "100 N High St") — tappable, opens maps */
+  place?: string;
+  createdAt: Timestamp;
+  expiresAt: Timestamp; // the event start time; post expires when the event begins (max 7 days out)
+  interestedUsers: string[];
+  location: { lat: number; lng: number; geohash: string };
 }
 
 export interface GroupEvent {

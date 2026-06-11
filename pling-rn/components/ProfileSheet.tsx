@@ -40,6 +40,14 @@ const initials = (name: string) => {
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
 };
 
+/* Open Messages / dialer / FaceTime at the friend's number. Edges made before the phone
+   denormalization (or mock profiles) have no number — explain instead of opening blank. */
+function contact(scheme: 'sms' | 'tel' | 'facetime', phone: string | undefined, first: string) {
+  const n = (phone ?? '').replace(/[^\d+]/g, '');
+  if (!n) { Alert.alert('No number yet', `${first}'s number isn't available — re-add them to sync it.`); return; }
+  Linking.openURL(`${scheme}:${n}`).catch(() => {});
+}
+
 /* `favorite`/`onToggleFavorite` (live mode) control the star externally + persist it.
    When omitted (mock mode), the star is local-only. */
 export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPling, onRemove, profileData }: {
@@ -148,6 +156,7 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
               ? <Image source={{ uri: data.photoUri }} style={st.avatar} />
               : <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{initials(name)}</Text></LinearGradient>}
             <Text style={st.name}>{name}</Text>
+            {!!data.username && <Text style={st.handle}>@{data.username}</Text>}
             {/* status + location on one line */}
             <View style={st.status}>
               <View style={[st.dot, { backgroundColor: data.status === 'free' ? colors.free : data.status === 'busy' ? colors.busy : colors.offline }]} />
@@ -155,11 +164,11 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
             </View>
           </View>
 
-          {/* compact icon-only contact row */}
+          {/* compact icon-only contact row — deep-links to the friend's real number */}
           <View style={st.actions}>
-            <Act icon="chatbubble-outline" color={theme.accent} onPress={() => Linking.openURL('sms:')} />
-            <Act icon="call-outline" color="#34c759" onPress={() => Linking.openURL('tel:')} />
-            <Act icon="videocam-outline" color={theme.accent} onPress={() => Linking.openURL('facetime:')} />
+            <Act icon="chatbubble-outline" color={theme.accent} onPress={() => contact('sms', data.phone, first)} />
+            <Act icon="call-outline" color="#34c759" onPress={() => contact('tel', data.phone, first)} />
+            <Act icon="videocam-outline" color={theme.accent} onPress={() => contact('facetime', data.phone, first)} />
           </View>
 
           <Text style={st.section}>THIS WEEK</Text>
@@ -210,6 +219,7 @@ const st = StyleSheet.create({
   avatar: { width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', shadowColor: '#9a5cf0', shadowOpacity: 0.4, shadowRadius: 26, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
   avatarTxt: { color: '#fff', fontSize: 30, fontWeight: '700' },
   name: { fontSize: 23, fontWeight: '800', color: colors.textDark, marginTop: 12, letterSpacing: -0.4 },
+  handle: { fontSize: 14, fontWeight: '600', color: colors.textGray, marginTop: 2 },
   status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 7, marginTop: 5 },
   dot: { width: 9, height: 9, borderRadius: 4.5 },
   statusTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray },

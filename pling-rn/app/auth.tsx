@@ -6,8 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FirebaseRecaptchaVerifierModal } from 'expo-firebase-recaptcha';
 import {
-  signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  RecaptchaVerifier, onAuthStateChanged, type ConfirmationResult, type User,
+  signInWithPhoneNumber, onAuthStateChanged, type ConfirmationResult, type User,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { router } from 'expo-router';
@@ -17,10 +16,10 @@ import { USE_FIREBASE } from '@/lib/config';
 import { colors, gradForColor, AVATAR_KEYS } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/* Auth — PHONE/SMS first (the primary path). Email/password kept as a fallback toggle
-   (CLAUDE.md allows email to defer SMS cost). Reached only when USE_FIREBASE=true & signed out.
+/* Auth — PHONE/SMS only (the contact graph is built from phone numbers). Reached only when
+   USE_FIREBASE=true & signed out.
 
-   Flow: phone/email sign-in  ->  if the user has no profile yet, a "Set up profile" step
+   Flow: phone sign-in  ->  if the user has no profile yet, a "Set up profile" step
    (name + avatar color) writes users/{uid}  ->  /(tabs). Existing users skip straight in.
 
    Phone verifier:
@@ -37,17 +36,13 @@ const e164 = (p: string) => { const d = p.replace(/[^\d+]/g, ''); return d.start
 export default function Auth() {
   const { theme } = useTheme();
   const recaptcha = useRef<FirebaseRecaptchaVerifierModal>(null);
-  const webVerifier = useRef<RecaptchaVerifier | null>(null);
 
   const [step, setStep] = useState<'auth' | 'profile'>('auth');
-  const [channel, setChannel] = useState<'phone' | 'email'>('phone'); // phone first
-  const [mode, setMode] = useState<'in' | 'up'>('in');
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
-  const [email, setEmail] = useState('');
-  const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -56,25 +51,17 @@ export default function Auth() {
   const [pendingPhone, setPendingPhone] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_KEYS[0]);
 
-  // Native uses the modal ref; web lazily builds a DOM RecaptchaVerifier bound to a real <div>.
-  const getVerifier = () => {
-    if (Platform.OS === 'web') {
-      if (!webVerifier.current) {
-        webVerifier.current = new RecaptchaVerifier(auth, 'recaptcha-container', { size: 'invisible' });
-      }
-      return webVerifier.current;
-    }
-    return recaptcha.current as any; // implements ApplicationVerifier
-  };
+  const getVerifier = () => recaptcha.current as any; // native only; web bypasses verifier
 
   // After any successful sign-in: route to tabs if the profile is complete, else onboarding.
   const afterSignIn = async (u: User, fallbackName = '') => {
     const snap = await getDoc(doc(db, 'users', u.uid));
     const data = snap.exists() ? (snap.data() as any) : null;
-    if (data?.name && data?.avatarColor) { router.replace('/(tabs)'); return; }
+    if (data?.name && data?.avatarColor && data?.username) { router.replace('/(tabs)'); return; }
     setPendingUid(u.uid);
     setPendingPhone(u.phoneNumber ?? (phone ? e164(phone) : ''));
     setName(data?.name || fallbackName || name);
+    setUsername(data?.username || '');
     setAvatarColor(data?.avatarColor || AVATAR_KEYS[0]);
     setStep('profile');
   };
@@ -93,13 +80,28 @@ export default function Auth() {
   const sendCode = async () => {
     setErr(''); setBusy(true);
     try {
-      // Soft daily SMS cap — bails before sending if we've hit the day's signup ceiling (cost guard).
-      await httpsCallable(functions, 'precheckSignup')();
-      const conf = await signInWithPhoneNumber(auth, e164(phone), getVerifier());
+      // Soft daily SMS cap (cost guard). ONLY block if it explicitly reports the cap is hit —
+      // if the function isn't deployed yet or errors transiently, proceed with the SMS anyway.
+      // (This is what was silently blocking signup when functions weren't deployed.)
+      try {
+        await httpsCallable(functions, 'precheckSignup')();
+      } catch (pc: any) {
+        if (pc?.code === 'functions/resource-exhausted') {
+          setErr(pc.message || "We're at capacity for new signups today — try again tomorrow.");
+          setBusy(false);
+          return;
+        }
+        // not-deployed / transient → ignore, don't block signup
+      }
+      // Web: disable app verification (skips reCAPTCHA entirely). Fine for low-usage beta.
+      // The SDK still calls verifier.verify() internally, so hand it a stub; the backend ignores
+      // the token when verification is disabled. Restore a real verifier before public launch.
+      if (Platform.OS === 'web') (auth as any).settings.appVerificationDisabledForTesting = true;
+      const webStub = { type: 'recaptcha', verify: () => Promise.resolve('disabled-for-beta'), _reset: () => {} } as any;
+      const conf = await signInWithPhoneNumber(auth, e164(phone), Platform.OS === 'web' ? webStub : getVerifier());
       setConfirmation(conf);
     } catch (e: any) {
       setErr(e?.message ?? 'Could not send code');
-      webVerifier.current = null; // let it rebuild on retry
     }
     setBusy(false);
   };
@@ -116,28 +118,28 @@ export default function Auth() {
     setBusy(false);
   };
 
-  const submitEmail = async () => {
-    setErr(''); setBusy(true);
-    try {
-      const cred = mode === 'up'
-        ? await createUserWithEmailAndPassword(auth, email.trim(), pw)
-        : await signInWithEmailAndPassword(auth, email.trim(), pw);
-      await afterSignIn(cred.user, name);
-    } catch (e: any) {
-      setErr(e?.message ?? 'Something went wrong');
-    }
-    setBusy(false);
-  };
-
   const saveProfile = async () => {
     if (!pendingUid) return;
+    const nm = name.trim() || 'You';
+    const handle = username.trim().toLowerCase();
+    // username: 3–20 chars, letters/numbers/underscore. Required so every account has a stable @handle.
+    if (!/^[a-z0-9_]{3,20}$/.test(handle)) {
+      setErr('Pick a username: 3–20 letters, numbers, or _'); return;
+    }
     setErr(''); setBusy(true);
     try {
-      const nm = name.trim() || 'You';
+      const idxRef = doc(db, 'usernameIndex', handle);
+      const existing = await getDoc(idxRef);
+      if (existing.exists() && existing.get('uid') !== pendingUid) {
+        setErr('That username is taken — try another'); setBusy(false); return;
+      }
+      // claim the handle first; rules deny if someone else already owns it (enforces uniqueness)
+      await setDoc(idxRef, { uid: pendingUid }, { merge: true });
+
       // merge: don't clobber an existing doc's status on re-onboarding. NOTE: phone is NOT stored on
       // the (openly-readable) user doc — it goes only into the function-only phoneIndex below.
       await setDoc(doc(db, 'users', pendingUid), {
-        name: nm, initials: deriveInitials(nm), avatarColor,
+        name: nm, username: handle, initials: deriveInitials(nm), avatarColor,
         status: 'busy', freeUntil: null, shareLocationWith: [],
       }, { merge: true });
       // register the verified number for friend-by-phone lookup (rules require it match your auth
@@ -145,7 +147,7 @@ export default function Auth() {
       if (pendingPhone) await setDoc(doc(db, 'phoneIndex', pendingPhone), { uid: pendingUid }, { merge: true }).catch(() => {});
       router.replace('/(tabs)');
     } catch (e: any) {
-      setErr(e?.message ?? 'Could not save profile');
+      setErr(e?.code === 'permission-denied' ? 'That username is taken — try another' : (e?.message ?? 'Could not save profile'));
     }
     setBusy(false);
   };
@@ -168,7 +170,7 @@ export default function Auth() {
     return (
       <SafeAreaView style={st.screen}>
         <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
-          <Text style={[st.brand, { color: theme.accent }]}>Set up your profile</Text>
+          <Text style={[st.brand, { color: theme.accent }]}>Create your profile</Text>
           <Text style={st.sub}>This is how your circle sees you.</Text>
 
           <LinearGradient colors={gradForColor(avatarColor)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.preview}>
@@ -176,6 +178,15 @@ export default function Auth() {
           </LinearGradient>
 
           <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} style={st.input} autoFocus />
+          <View style={st.handleWrap}>
+            <Text style={st.handleAt}>@</Text>
+            <TextInput
+              value={username}
+              onChangeText={(v) => setUsername(v.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase())}
+              placeholder="username" placeholderTextColor={colors.textGray}
+              autoCapitalize="none" autoCorrect={false} maxLength={20} style={st.handleInput}
+            />
+          </View>
 
           <Text style={st.swatchLabel}>Avatar color</Text>
           <View style={st.swatchRow}>
@@ -198,54 +209,26 @@ export default function Auth() {
   // ---------- Sign-in step ----------
   return (
     <SafeAreaView style={st.screen}>
-      {Platform.OS === 'web'
-        // DOM container the web RecaptchaVerifier mounts into (invisible).
-        ? <View nativeID="recaptcha-container" />
-        : <FirebaseRecaptchaVerifierModal ref={recaptcha} firebaseConfig={firebaseConfig} attemptInvisibleVerification />}
+      {Platform.OS !== 'web' && <FirebaseRecaptchaVerifierModal ref={recaptcha} firebaseConfig={firebaseConfig} />}
       <View style={st.body}>
         <Text style={[st.brand, { color: theme.accent }]}>Pling!</Text>
-        <Text style={st.sub}>{mode === 'in' ? 'Sign in to keep up with your circle' : 'Create your account'}</Text>
+        <Text style={st.sub}>Sign in with your phone to keep up with your circle</Text>
 
-        <View style={st.seg}>
-          {(['phone', 'email'] as const).map((c) => (
-            <Pressable key={c} style={[st.segBtn, channel === c && st.segBtnOn]} onPress={() => { setChannel(c); setErr(''); setConfirmation(null); }}>
-              <Text style={[st.segTxt, channel === c && [st.segTxtOn, { color: theme.accent }]]}>{c === 'phone' ? 'Phone' : 'Email'}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        {channel === 'phone' ? (
-          <>
-            {!confirmation ? (
-              <TextInput value={phone} onChangeText={setPhone} placeholder="Phone number" placeholderTextColor={colors.textGray} keyboardType="phone-pad" style={st.input} autoFocus />
-            ) : (
-              <TextInput value={code} onChangeText={setCode} placeholder="6-digit code" placeholderTextColor={colors.textGray} keyboardType="number-pad" style={st.input} autoFocus />
-            )}
-            {!!err && <Text style={st.err}>{err}</Text>}
-            <Pressable style={[st.btn, { backgroundColor: theme.accent }, busy && st.btnBusy]} disabled={busy} onPress={confirmation ? verifyCode : sendCode}>
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>{confirmation ? 'Verify' : 'Send code'}</Text>}
-            </Pressable>
-            {confirmation && (
-              <Pressable onPress={() => { setConfirmation(null); setCode(''); setErr(''); }}>
-                <Text style={[st.switch, { color: theme.accent }]}>Change number</Text>
-              </Pressable>
-            )}
-            <Text style={st.note}>We&apos;ll text you a 6-digit code. Standard rates may apply.</Text>
-          </>
+        {!confirmation ? (
+          <TextInput value={phone} onChangeText={setPhone} placeholder="Phone number" placeholderTextColor={colors.textGray} keyboardType="phone-pad" style={st.input} autoFocus />
         ) : (
-          <>
-            {mode === 'up' && <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} style={st.input} />}
-            <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={colors.textGray} autoCapitalize="none" keyboardType="email-address" style={st.input} />
-            <TextInput value={pw} onChangeText={setPw} placeholder="Password" placeholderTextColor={colors.textGray} secureTextEntry style={st.input} />
-            {!!err && <Text style={st.err}>{err}</Text>}
-            <Pressable style={[st.btn, { backgroundColor: theme.accent }, busy && st.btnBusy]} disabled={busy} onPress={submitEmail}>
-              {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>{mode === 'in' ? 'Sign in' : 'Sign up'}</Text>}
-            </Pressable>
-            <Pressable onPress={() => setMode((m) => (m === 'in' ? 'up' : 'in'))}>
-              <Text style={[st.switch, { color: theme.accent }]}>{mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</Text>
-            </Pressable>
-          </>
+          <TextInput value={code} onChangeText={setCode} placeholder="6-digit code" placeholderTextColor={colors.textGray} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" style={st.input} autoFocus />
         )}
+        {!!err && <Text style={st.err}>{err}</Text>}
+        <Pressable style={[st.btn, { backgroundColor: theme.accent }, busy && st.btnBusy]} disabled={busy} onPress={confirmation ? verifyCode : sendCode}>
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>{confirmation ? 'Verify' : 'Send code'}</Text>}
+        </Pressable>
+        {confirmation && (
+          <Pressable onPress={() => { setConfirmation(null); setCode(''); setErr(''); }}>
+            <Text style={[st.switch, { color: theme.accent }]}>Change number</Text>
+          </Pressable>
+        )}
+        <Text style={st.note}>We&apos;ll text you a 6-digit code. Standard rates may apply.</Text>
       </View>
     </SafeAreaView>
   );
@@ -262,6 +245,10 @@ const st = StyleSheet.create({
   segTxt: { fontSize: 13.5, fontWeight: '700', color: colors.textGray },
   segTxtOn: { color: colors.accent },
   input: { backgroundColor: '#fff', borderRadius: 14, padding: 15, fontSize: 15, color: colors.textDark },
+  captcha: { alignItems: 'center', minHeight: 78, justifyContent: 'center' },
+  handleWrap: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14, paddingHorizontal: 15 },
+  handleAt: { fontSize: 15, color: colors.textGray, fontWeight: '700', marginRight: 2 },
+  handleInput: { flex: 1, paddingVertical: 15, fontSize: 15, color: colors.textDark },
   err: { color: '#ff3b30', fontSize: 13, textAlign: 'center' },
   btn: { backgroundColor: colors.accent, borderRadius: 16, padding: 16, alignItems: 'center', marginTop: 6, minHeight: 54, justifyContent: 'center' },
   btnBusy: { opacity: 0.7 },

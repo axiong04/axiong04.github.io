@@ -7,6 +7,9 @@
    Flip to true only after those are done. */
 export const USE_FIREBASE = true;
 
+/** Working app name (per CLAUDE.md: keep it in one constant so a rename is trivial). */
+export const APP_NAME = 'Pling';
+
 /** Random hangout share code — replaces the old 4-char time-derived code (predictable + brute-able).
     6 chars from an unambiguous alphabet (no 0/O/1/I/L) → ~10^9 space; joinByCode is also rate-limited. */
 export function makeJoinCode(len = 6): string {

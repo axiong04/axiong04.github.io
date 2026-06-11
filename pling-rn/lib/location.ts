@@ -16,19 +16,21 @@ export async function clearMyLocation(uid: string) {
 /* Ask permission + read the device's current location, reverse-geocoded to a short place
    label. Returns null if permission denied or unavailable. Only called when the user
    opts into location sharing. */
-export async function getDeviceLocation(): Promise<{ place: string; geo: Geo } | null> {
+export async function getDeviceLocation(): Promise<{ place: string; city: string; geo: Geo } | null> {
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') return null;
     const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
     const { latitude, longitude } = pos.coords;
-    let place = '';
+    let place = '';   // street/POI + city — used for presence ("where am I")
+    let city = '';    // city only — used for the public Discover anchor (don't leak exact address)
     try {
       const g = await Location.reverseGeocodeAsync({ latitude, longitude });
       const a = g[0];
       place = a ? [a.name, a.city].filter(Boolean).join(', ') : '';
+      city = a ? (a.city || a.subregion || a.region || '') : '';
     } catch { /* reverse-geocode is best-effort */ }
-    return { place, geo: { lat: latitude, lng: longitude } };
+    return { place, city, geo: { lat: latitude, lng: longitude } };
   } catch {
     return null;
   }

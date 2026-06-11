@@ -98,6 +98,27 @@ service cloud.firestore {
         && phone == request.auth.token.phone_number;
     }
 
+    // Discover: public nearby events. Doc id == author uid → structurally one active post
+    // per user. Author has full control; anyone signed-in may ONLY touch interestedUsers
+    // (toggling their own interest). 24h expiry enforced by client filter + Firestore TTL.
+    match /discoverPosts/{uid} {
+      allow read: if signedIn();
+      allow create: if isUser(uid) && request.resource.data.authorId == uid;
+      allow update: if isUser(uid)
+        || (signedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['interestedUsers']));
+      allow delete: if isUser(uid);
+    }
+
+    // Username → uid directory (unique handles). Readable so the signup screen can pre-check
+    // availability. A taken handle already has a doc, so a second claimant hits the `update` path
+    // and is denied (only the owner can touch their own handle) — that enforces uniqueness.
+    match /usernameIndex/{handle} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // Server-only bookkeeping (signup counter, rate limiters) — written by functions via admin.
     match /counters/{id} { allow read, write: if false; }
     match /ratelimits/{id} { allow read, write: if false; }

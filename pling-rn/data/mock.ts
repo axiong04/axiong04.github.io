@@ -200,7 +200,7 @@ export const FRIEND_ROWS: FriendRow[] = [
   { name: 'Kevin Zhang', initials: 'KZ', phone: '+1 614 555 0255', locOn: false, avatarColor: 'slate' },
 ];
 
-export type Profile = { status: Availability; statusText: string; loc: string; week: string[]; photoUri?: string };
+export type Profile = { status: Availability; statusText: string; loc: string; week: string[]; photoUri?: string; username?: string; phone?: string };
 export const PROFILES: Record<string, Profile> = {
   'Emily Carter': { status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library', week: ['bbff', 'bmff', 'fbbm', 'bbff', 'fffm', 'mffb', 'bffb'] },
   'Jacob Miller': { status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym', week: ['ffbb', 'fmbf', 'bbff', 'ffmb', 'fbff', 'ffff', 'bbmf'] },

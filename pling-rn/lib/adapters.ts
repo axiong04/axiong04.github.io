@@ -44,7 +44,7 @@ export function friendToMock(f: Friend, i: number, favSet?: Set<string>, myGeo?:
 
 /** Firestore Friend → Friends-tab management row (FriendRow). */
 export function friendToRow(f: Friend, favSet?: Set<string>): FriendRow {
-  return { uid: f.uid, name: f.name, initials: f.initials, avatarColor: f.avatarColor, avatarUri: f.photoURL, phone: '', locOn: f.location != null, fav: favSet ? favSet.has(f.uid) : false };
+  return { uid: f.uid, name: f.name, initials: f.initials, avatarColor: f.avatarColor, avatarUri: f.photoURL, phone: f.phone ?? '', locOn: f.location != null, fav: favSet ? favSet.has(f.uid) : false };
 }
 
 /* A friend as an invite-picker row. `id` is the uid in live mode (so selections ARE uids),
@@ -86,7 +86,7 @@ export function profileFromMock(f: MockFriend): Profile {
 export function profileFromFriend(f: Friend): Profile {
   const mins = f.freeUntil ? Math.max(0, Math.round((f.freeUntil.toMillis() - Date.now()) / 60_000)) : null;
   const free = mins != null ? `Free ${mins >= 60 ? Math.round(mins / 60) + 'h' : mins + 'm'}` : 'Free now';
-  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.location ?? 'Location off', week: f.schedule ?? FREE_GRID(), photoUri: f.photoURL };
+  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.location ?? 'Location off', week: f.schedule ?? FREE_GRID(), photoUri: f.photoURL, username: f.username, phone: f.phone };
 }
 
 /** Resolve a list of friend initials → their uids using the live friend list. Skips

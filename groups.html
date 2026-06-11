@@ -4,7 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pling — Groups</title>
-    <link rel="stylesheet" href="styles.css?v=23">
+    <link rel="stylesheet" href="styles.css?v=24">
+    <script>
+      (function () {
+        var topLevel = window.self === window.top;
+        var mobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+        if (topLevel && !mobile) document.documentElement.classList.add('pling-zoom');
+      })();
+    </script>
+    <style>html.pling-zoom .phone { zoom: 1.1; }</style>
     <style>
         /* ---- dashboard ---- */
         /* floating bottom CTA — matches Home / Plans FAB */
@@ -167,6 +175,10 @@
         <div class="header">
             <div class="page-title">Circles</div>
             <div class="header-right" id="headerRight"></div>
+        </div>
+        <div class="circles-seg anim" style="animation-delay:0.03s">
+            <a href="friends.html">Friends</a>
+            <a href="groups.html" class="active">Groups</a>
         </div>
         <div class="content">
             <div class="section-label anim" style="animation-delay:0.05s; margin-top:8px">YOUR GROUPS</div>
@@ -513,7 +525,7 @@
 
     renderGroups();
 </script>
-<script src="nav.js?v=9"></script>
+<script src="nav.js?v=10"></script>
 <script src="notif.js?v=12"></script>
 </body>
 </html>

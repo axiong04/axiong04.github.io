@@ -1,23 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
-  collection, onSnapshot, query, where, doc, addDoc, updateDoc, limit,
+  collection, onSnapshot, doc, addDoc, updateDoc,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { logEvent } from '@/lib/events';
 import type { Group, GroupEvent, Rsvp } from '@/lib/types';
 
-/** Groups you're a member of. Events live in groups/{id}/events subcollection. */
-export function useGroups(uid: string | null) {
-  const [groups, setGroups] = useState<Group[]>([]);
-  useEffect(() => {
-    if (!uid) { setGroups([]); return; }
-    const q = query(collection(db, 'groups'), where('members', 'array-contains', uid), limit(50));
-    return onSnapshot(q, (snap) => {
-      setGroups(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Group)));
-    });
-  }, [uid]);
-  return groups;
-}
+/* The groups LISTENER lives in lib/live.tsx (useMyGroups) — one root-mounted, background-paused
+   stream. Events of the OPEN group still stream from here (bounded: one group at a time). */
 
 /** Live events of one group (the open workspace). */
 export function useGroupEvents(groupId: string | null) {

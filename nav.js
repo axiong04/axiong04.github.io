@@ -164,14 +164,15 @@ window.PLING_THEME_ORDER = ['sunset', 'berry', 'lagoon', 'watermelon', 'citrus',
         plans:    '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9h18"/><path d="M8 2.5v4M16 2.5v4"/>',
         home:     '<path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/>',
         groups:   '<rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/><rect x="13" y="13" width="8" height="8" rx="2.2"/>',
+        discover: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/>',
     };
-    /* 4 tabs. Schedule moved into Home settings; Plans is now a dedicated
-       coordination tab. Order: Home · Groups · Plans · Friends. */
+    /* 4 tabs. Circles merges Friends + Groups behind a segmented control (friends.html +
+       groups.html both = Circles). Order: Home · Circles · Discover · Plans. */
     const ITEMS = [
-        { key: 'home',    href: 'app.html',     label: 'Home' },
-        { key: 'groups',  href: 'groups.html',  label: 'Circles' },
-        { key: 'plans',   href: 'plans.html',   label: 'Plans' },
-        { key: 'friends', href: 'friends.html', label: 'Friends' },
+        { key: 'home',     href: 'app.html',      label: 'Home' },
+        { key: 'groups',   href: 'groups.html',   label: 'Circles' },
+        { key: 'plans',    href: 'plans.html',    label: 'Plans' },
+        { key: 'discover', href: 'discover.html', label: 'Discover' },
     ];
 
     /* Prototype home now lives at app.html (index.html is the marketing landing). */
@@ -182,7 +183,9 @@ window.PLING_THEME_ORDER = ['sunset', 'berry', 'lagoon', 'watermelon', 'citrus',
     if (!nav) return;
     nav.className = 'nav';
     nav.innerHTML = ITEMS.map(it => {
-        const active = it.href === cur || (it.key === 'home' && cur === 'app.html');
+        const active = it.href === cur
+            || (it.key === 'home' && cur === 'app.html')
+            || (it.key === 'groups' && cur === 'friends.html'); // Friends pane lives under Circles
         const sw = active ? '2.2' : '2';
         const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ICONS[it.key]}</svg>`;
         const icon = it.badge

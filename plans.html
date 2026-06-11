@@ -4,7 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Pling — Plans</title>
-    <link rel="stylesheet" href="styles.css?v=23">
+    <link rel="stylesheet" href="styles.css?v=24">
+    <script>
+      (function () {
+        var topLevel = window.self === window.top;
+        var mobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+        if (topLevel && !mobile) document.documentElement.classList.add('pling-zoom');
+      })();
+    </script>
+    <style>html.pling-zoom .phone { zoom: 1.1; }</style>
     <style>
         /* Plans-only: coordination dashboard for FUTURE activities */
 
@@ -1019,7 +1027,7 @@
 
     renderUpcoming();
 </script>
-<script src="nav.js?v=9"></script>
+<script src="nav.js?v=10"></script>
 <script src="notif.js?v=12"></script>
 </body>
 </html>

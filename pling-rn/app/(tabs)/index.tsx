@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,16 +27,17 @@ import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
-import { useMe, useMyFriends, useUsers } from '@/lib/live';
+import { useMe, useMyFriends, useMyHangouts, useUsers } from '@/lib/live';
 import { useRoutines, createRoutine, updateRoutine, deleteRoutineDoc } from '@/lib/hooks/useRoutines';
 import { sendPling } from '@/lib/hooks/usePlings';
-import { createHangout, useHangouts, setRsvp as liveSetRsvp } from '@/lib/hooks/useHangouts';
+import { createHangout, setRsvp as liveSetRsvp } from '@/lib/hooks/useHangouts';
 import { friendToMock, friendsToInvite, profileFromMock, hangoutToHome, type InvitePerson } from '@/lib/adapters';
 import { getDeviceLocation, writeMyLocation, clearMyLocation } from '@/lib/location';
 import { unregisterPush } from '@/lib/push';
 import { useLocationWatch } from '@/lib/hooks/useLocation';
 import { uploadAvatar } from '@/lib/photo';
 import { routinesToGrid, isBusyNow } from '@/lib/schedule';
+import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import { seedDemo, unseedDemo } from '@/lib/seed';
 import type { Rsvp } from '@/lib/types';
 
@@ -58,6 +59,7 @@ const fmtCountdown = (s: number) => {
 export default function Home() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { refreshing, onRefresh } = usePullRefresh();
   const { theme, saved: savedTheme, setTheme } = useTheme();
   const [feed, setFeed] = useState<'friends' | 'invites'>('friends');
   const [sort, setSort] = useState<SortMode>('rec');
@@ -248,7 +250,7 @@ export default function Home() {
   }, [query, chSort, inviteList]);
 
   // Live hangouts → Home invites/now feed (uid-resolved); mock state otherwise.
-  const liveHangoutsRaw = useHangouts(USE_FIREBASE ? uid : null);
+  const liveHangoutsRaw = useMyHangouts(); // shared root listener — Plans reads the same stream
   // When "Fake dev data" is OFF, hide seeded demo_* hangouts so no demo plans/invites show.
   const liveHangouts = useMemo(
     () => (me?.devData ? liveHangoutsRaw : liveHangoutsRaw.filter((h) => !h.id.startsWith('demo_'))),
@@ -353,7 +355,10 @@ export default function Home() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={st.content} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} />}
+      >
         {/* hero */}
         <Rise delay={50}>
           <Animated.View style={[st.hero, heroShadow]}>
@@ -433,16 +438,20 @@ export default function Home() {
                       <Text style={st.fName}>{f.name}</Text>
                       {f.fav && <Text style={{ color: '#FFC233', fontSize: 13, marginLeft: 6 }}>★</Text>}
                     </View>
-                    <Text style={st.fLoc}>{f.loc} · <Text style={[st.fDist, { color: theme.accent }]}>{dist(f.dist)}</Text></Text>
+                    {f.locShared && f.dist > 0
+                      ? <Text style={st.fLoc}>{f.loc} · <Text style={[st.fDist, { color: theme.accent }]}>{dist(f.dist)}</Text></Text>
+                      : f.locShared
+                        ? <Text style={st.fLoc}>{f.loc}</Text>
+                        : null}
                   </View>
                   {!!f.timer && <Text style={[st.timer, f.status !== 'free' && st.timerAway]}>{f.timer}</Text>}
                 </Pressable>
               </Rise>
             ))}
             {friendsData.length === 0
-              ? <EmptyState emoji="👋" title="No friends yet" sub="Add friends to see who's free to hang. Head to the Friends tab to add by phone number." />
+              ? <EmptyState emoji="👋" title="No friends yet" sub="Add friends to see who's free to hang. Head to the Circles tab to add by phone number." />
               : (
-                <Pressable onPress={() => router.push('/friends')}>
+                <Pressable onPress={() => router.push('/circles')}>
                   <Text style={[st.seeAll, { color: theme.accent }]}>See all friends →</Text>
                 </Pressable>
               )}
@@ -589,7 +598,7 @@ export default function Home() {
                 )}
               </View>
             </View>
-            {sortedSearch.length === 0 && <Text style={st.empty}>{USE_FIREBASE ? 'No friends yet — add some on the Friends tab' : 'No friends match'}</Text>}
+            {sortedSearch.length === 0 && <Text style={st.empty}>{USE_FIREBASE ? 'No friends yet — add some on the Circles tab' : 'No friends match'}</Text>}
             {sortedSearch.map((f) => {
               const on = added.has(f.id);
               return (

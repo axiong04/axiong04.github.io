@@ -19,12 +19,17 @@ function NavIcon({ name, color, sw }: { name: string; color: string; sw: number 
   return (
     <Svg width={24} height={24} viewBox="0 0 24 24">
       {name === 'index' && <Path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z" {...common} />}
-      {name === 'groups' && (
+      {name === 'circles' && (
         <>
-          <Rect x={3} y={3} width={8} height={8} rx={2.2} {...common} />
-          <Rect x={13} y={3} width={8} height={8} rx={2.2} {...common} />
-          <Rect x={3} y={13} width={8} height={8} rx={2.2} {...common} />
-          <Rect x={13} y={13} width={8} height={8} rx={2.2} {...common} />
+          <Circle cx={9} cy={8} r={3.2} {...common} />
+          <Path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" {...common} />
+          <Path d="M16.5 5.2a3 3 0 0 1 0 5.6M19 19.5c0-2.5-1.3-4.3-3.2-5" {...common} />
+        </>
+      )}
+      {name === 'discover' && (
+        <>
+          <Circle cx={12} cy={12} r={9} {...common} />
+          <Path d="M15.5 8.5l-2 5-5 2 2-5 5-2z" {...common} />
         </>
       )}
       {name === 'plans' && (
@@ -32,13 +37,6 @@ function NavIcon({ name, color, sw }: { name: string; color: string; sw: number 
           <Rect x={3} y={4.5} width={18} height={16} rx={2.5} {...common} />
           <Path d="M3 9h18" {...common} />
           <Path d="M8 2.5v4M16 2.5v4" {...common} />
-        </>
-      )}
-      {name === 'friends' && (
-        <>
-          <Circle cx={9} cy={8} r={3.2} {...common} />
-          <Path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" {...common} />
-          <Path d="M16.5 5.2a3 3 0 0 1 0 5.6M19 19.5c0-2.5-1.3-4.3-3.2-5" {...common} />
         </>
       )}
     </Svg>

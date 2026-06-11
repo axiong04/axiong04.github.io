@@ -11,22 +11,61 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Pling shares your location with friends you choose, so they can see how close you are.",
         "NSCalendarsUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
-        "NSCalendarsFullAccessUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events."
-      }
+        "NSCalendarsFullAccessUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
+        "NSContactsUsageDescription": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared."
+      },
+      "bundleIdentifier": "com.wduan.pling"
     },
     "android": {
-      "adaptiveIcon": { "backgroundColor": "#eef0fb" },
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "READ_CALENDAR"]
+      "adaptiveIcon": {
+        "backgroundColor": "#eef0fb"
+      },
+      "permissions": [
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.READ_CALENDAR",
+        "android.permission.READ_CONTACTS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.WRITE_CALENDAR",
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
-    "web": { "bundler": "metro", "output": "single" },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
     "plugins": [
       "expo-router",
-      ["expo-image-picker", { "photosPermission": "Pling uses your photos to set your profile picture." }],
-      ["expo-location", { "locationWhenInUsePermission": "Pling shares your location with friends you choose, so they can see how close you are." }],
-      ["expo-calendar", { "calendarPermission": "Pling reads your calendar to automatically set your status to busy during classes and events." }],
-      "expo-notifications"
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pling uses your photos to set your profile picture."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Pling shares your location with friends you choose, so they can see how close you are."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Pling reads your calendar to automatically set your status to busy during classes and events."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared."
+        }
+      ],
+      "expo-notifications",
+      "@react-native-community/datetimepicker"
     ],
-    "experiments": { "typedRoutes": true },
+    "experiments": {
+      "typedRoutes": true
+    },
     "extra": {
       "firebase": {
         "apiKey": "AIzaSyC1MStRrvJeAyvGIkABx49wwVZiHCq_zr4",

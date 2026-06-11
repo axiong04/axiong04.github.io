@@ -10,7 +10,7 @@
     {
       "name": "expo-web",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-lc", "cd pling-rn && npx expo start --web --port 8082"],
+      "runtimeArgs": ["-lc", "cd pling-rn && npx expo start --web --port 8082 --clear"],
       "port": 8082,
       "autoPort": false
     }

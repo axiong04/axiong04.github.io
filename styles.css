@@ -574,3 +574,13 @@ html.pling-mobile .nav {
     height: calc(92px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* Circles tab segmented control (Friends | Groups) — merges the two into one tab,
+   matching the RN app. Full-width track, white active pill. */
+.circles-seg { display: flex; background: rgba(224, 90, 132, 0.07); border-radius: 20px; padding: 4px; margin: 0 22px 4px; }
+.circles-seg a {
+    flex: 1; text-align: center; padding: 11px 0; border-radius: 16px;
+    font-size: 15px; font-weight: 700; color: var(--text-gray);
+    text-decoration: none; transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.circles-seg a.active { background: #fff; color: var(--accent); box-shadow: 0 4px 12px rgba(224, 90, 132, 0.12); }
