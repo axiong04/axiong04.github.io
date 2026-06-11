@@ -12,7 +12,8 @@
         "NSLocationWhenInUseUsageDescription": "Pling shares your location with friends you choose, so they can see how close you are.",
         "NSCalendarsUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
         "NSCalendarsFullAccessUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
-        "NSContactsUsageDescription": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared."
+        "NSContactsUsageDescription": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.wduan.pling"
     },

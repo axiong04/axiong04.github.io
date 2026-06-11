@@ -9,6 +9,7 @@ import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { PROFILES, type Profile } from '@/data/mock';
 
+// avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };
@@ -131,7 +132,7 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
           />
         </Animated.View>
       </View>
-      <Pressable onPress={doPling}>
+      <Pressable style={{ alignSelf: 'stretch' }} onPress={doPling}>
         <View style={[st.pling, { backgroundColor: theme.accent, shadowColor: theme.accent }]}><Text style={st.plingTxt}>Pling {first}</Text></View>
       </Pressable>
     </View>

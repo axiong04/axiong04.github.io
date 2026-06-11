@@ -37,8 +37,11 @@ const chunk = <T,>(arr: T[], n: number): T[][] => {
 };
 
 // ---------- Me (users/{uid}) ----------
+/* `me` = the user doc merged with the private loc/current subdoc (geo never lives on the
+   open user doc — see lib/types.ts UserDoc note). */
+export type Me = UserDoc & { geo?: Geo };
 type MeCtx = {
-  me: UserDoc | null;
+  me: Me | null;
   meReady: boolean;
   setStatus: (status: Availability, freeForMins: number | null) => Promise<void>;
   setUserField: (patch: Partial<UserDoc>) => Promise<void>;
@@ -70,7 +73,7 @@ function MeProvider({ uid, active, children }: { uid: string | null; active: boo
     });
   }, [uid, active]);
 
-  const me = useMemo<UserDoc | null>(
+  const me = useMemo<Me | null>(
     () => (meDoc ? { ...meDoc, geo: myLoc.geo, location: myLoc.location ?? meDoc.location } : null),
     [meDoc, myLoc],
   );

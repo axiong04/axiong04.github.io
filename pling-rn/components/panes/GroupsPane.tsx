@@ -14,7 +14,7 @@ import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
-import { createHangout } from '@/lib/hooks/useHangouts';
+import { createHangout, setRsvp as setHangoutRsvp } from '@/lib/hooks/useHangouts';
 import { sendPling } from '@/lib/hooks/usePlings';
 import { pushMockPlan, pushMockNotif } from '@/lib/feed';
 import { useMe, useMyFriends, useMyGroups, useUsers } from '@/lib/live';
@@ -23,6 +23,7 @@ import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import type { Rsvp } from '@/lib/types';
 
 const SCREEN_W = Dimensions.get('window').width;
+// avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
@@ -68,9 +69,12 @@ export function GroupsPane() {
 
   const cur = groups.find((g) => g.id === curId) ?? null;
 
-  const rsvp = (eventId: string, choice: 'going' | 'maybe' | 'cant') => {
+  const rsvp = (eventId: string, choice: Rsvp) => {
     if (USE_FIREBASE && uid && curId) {
-      setEventRsvp(curId, eventId, uid, choice as Rsvp).catch(() => {});
+      setEventRsvp(curId, eventId, uid, choice).catch(() => {});
+      // mirror to the linked hangout doc so the Plans/Home copy shows the same answer
+      const hid = cur?.events.find((e) => e.id === eventId)?.hangoutId;
+      if (hid) setHangoutRsvp(hid, uid, choice).catch(() => {});
     } else {
       setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: g.events.map((e) => e.id === eventId ? { ...e, me: e.me === choice ? null : choice } : e) }));
     }
@@ -142,14 +146,21 @@ export function GroupsPane() {
           their Plans screen (hangout w/ all members), and their bell (Join pling). */}
       <ProposeSheet visible={peOpen} group={cur} onClose={() => setPeOpen(false)} onCreate={(ev) => {
         if (USE_FIREBASE && uid && curId) {
-          proposeEvent(curId, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' } }).catch(() => {});
-          const g = liveGroups.find((x) => x.id === curId);
+          const gid = curId;
+          const g = liveGroups.find((x) => x.id === gid);
           const others = (g?.members ?? []).filter((m) => m !== uid);
           const myName = me?.name ?? 'Someone';
           const code = Date.now().toString(36).slice(-4).toUpperCase();
+          // Chained, single source of truth: hangout FIRST (Plans/Home copy), then the group
+          // event linked to it via hangoutId (RSVPs mirror through rsvp() above), then the
+          // member plings. If the hangout write fails, nothing downstream fires — no
+          // notifications pointing at a plan that doesn't exist.
           createHangout(uid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, durationMins: null, code, members: others })
-            .then((ref) => others.forEach((m) =>
-              sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: ev.emoji, text: `${myName} proposed ${ev.title} · ${g?.name ?? 'your group'}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
+            .then((ref) => {
+              proposeEvent(gid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' }, hangoutId: ref.id }).catch(() => {});
+              others.forEach((m) =>
+                sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: ev.emoji, text: `${myName} proposed ${ev.title} · ${g?.name ?? 'your group'}`, action: 'Join', hangoutId: ref.id }).catch(() => {}));
+            })
             .catch(() => {});
         } else {
           setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));

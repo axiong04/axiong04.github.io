@@ -28,6 +28,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import type { DiscoverPost } from '@/lib/types';
 
+// avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
@@ -459,7 +460,7 @@ function CreateSheet({ visible, onClose, uid, anchor, myPost, identities, postin
             📅 {formatEventDate(myPost.expiresAt.toDate())}{myPost.place ? ` · 📍 ${myPost.place}` : ''} · {myPost.interestedUsers.length} interested
           </Text>
         </View>
-        <Pressable onPress={startEdit}>
+        <Pressable style={{ alignSelf: 'stretch' }} onPress={startEdit}>
           <LinearGradient colors={GRAD} start={GS} end={GE} style={st.postBtn}>
             <Text style={st.postBtnTxt}>✏️ Edit event</Text>
           </LinearGradient>
@@ -511,14 +512,14 @@ function CreateSheet({ visible, onClose, uid, anchor, myPost, identities, postin
           {orgPhoto && (
             <View style={st.thumbWrap}>
               <Image source={{ uri: orgPhoto }} style={st.thumb} />
-              <Pressable style={st.thumbX} onPress={() => setOrgPhoto(null)}><Text style={st.thumbXTxt}>✕</Text></Pressable>
+              <Pressable style={st.thumbX} hitSlop={8} onPress={() => setOrgPhoto(null)}><Text style={st.thumbXTxt}>✕</Text></Pressable>
             </View>
           )}
           <Text style={st.sheetLabel}>CONTACT LINK</Text>
           <TextInput style={st.sheetInput} placeholder="Instagram, GroupMe, or website (optional)" placeholderTextColor={colors.textGray}
             value={orgLink} onChangeText={setOrgLink} autoCapitalize="none" autoCorrect={false} />
           {!!orgErr && <Text style={st.err}>{orgErr}</Text>}
-          <Pressable onPress={saveOrg}>
+          <Pressable style={{ alignSelf: 'stretch' }} onPress={saveOrg}>
             <LinearGradient colors={GRAD} start={GS} end={GE} style={st.postBtn}>
               <Text style={st.postBtnTxt}>{editingId ? 'Save changes' : 'Save org'}</Text>
             </LinearGradient>
@@ -548,7 +549,7 @@ function CreateSheet({ visible, onClose, uid, anchor, myPost, identities, postin
           {imageUri && (
             <View style={st.thumbWrap}>
               <Image source={{ uri: imageUri }} style={st.thumb} />
-              <Pressable style={st.thumbX} onPress={() => setImageUri(null)}><Text style={st.thumbXTxt}>✕</Text></Pressable>
+              <Pressable style={st.thumbX} hitSlop={8} onPress={() => setImageUri(null)}><Text style={st.thumbXTxt}>✕</Text></Pressable>
             </View>
           )}
           <TextInput
@@ -590,7 +591,7 @@ function CreateSheet({ visible, onClose, uid, anchor, myPost, identities, postin
           </View>
 
           {!!err && <Text style={st.err}>{err}</Text>}
-          <Pressable onPress={post} disabled={busy}>
+          <Pressable style={{ alignSelf: 'stretch' }} onPress={post} disabled={busy}>
             <LinearGradient colors={GRAD} start={GS} end={GE} style={[st.postBtn, busy && { opacity: 0.6 }]}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.postBtnTxt}>{editing ? 'Save changes' : 'Post event'}</Text>}
             </LinearGradient>

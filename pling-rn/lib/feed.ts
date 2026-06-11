@@ -4,7 +4,11 @@
    listeners (hangouts + plings) do the propagation for every member. */
 import type { MockPlan } from '@/data/mock';
 
-export type MockNotif = { e: string; t: string; m: string; a: string };
+/* `id` is stamped here (monotonic counter) — consumers key per-item state on it.
+   Never key on array index: unshift would shift indices and transfer done-state
+   to the wrong notification. */
+export type MockNotif = { id: string; e: string; t: string; m: string; a: string };
+let notifSeq = 0;
 
 const plans: MockPlan[] = [];
 const notifs: MockNotif[] = [];
@@ -21,8 +25,8 @@ export function onMockPlans(fn: (all: MockPlan[]) => void): () => void {
   return () => planSubs.delete(fn);
 }
 
-export function pushMockNotif(n: MockNotif) {
-  notifs.unshift(n);
+export function pushMockNotif(n: Omit<MockNotif, 'id'>) {
+  notifs.unshift({ ...n, id: `hub_${++notifSeq}` });
   notifSubs.forEach((fn) => fn([...notifs]));
 }
 export function onMockNotifs(fn: (all: MockNotif[]) => void): () => void {

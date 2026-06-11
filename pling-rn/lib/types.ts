@@ -31,8 +31,9 @@ export interface UserDoc {
   devData?: boolean;
   /** Expo push tokens for this user's devices */
   pushTokens?: string[];
-  /** device coordinates (written only when location sharing is on) */
-  geo?: { lat: number; lng: number };
+  /* NOTE: raw geo deliberately does NOT live on this doc. The user doc is readable by any
+     signed-in user (so group/hangout co-members can render names + schedules); coordinates
+     live only in users/{uid}/loc/current, which rules gate per-friend via shareLocationWith. */
 }
 
 export interface Friend {
@@ -99,6 +100,9 @@ export interface GroupEvent {
   place: string;
   when: string;
   rsvps: Record<string, Rsvp>;
+  /** the hangout doc this proposal fanned out to (Plans/Home mirror) — RSVPs are mirrored
+      there so the group card and the Plans card never contradict */
+  hangoutId?: string;
 }
 
 export interface Group {

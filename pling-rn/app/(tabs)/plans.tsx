@@ -25,6 +25,7 @@ import type { Rsvp } from '@/lib/types';
 
 const shortCode = () => Date.now().toString(36).slice(-4).toUpperCase();
 
+// avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
@@ -59,7 +60,7 @@ const userStatusOf = (p: MockPlan): 'host' | 'going' | 'maybe' | 'cant' | 'none'
   if (p.mine) return 'host';
   const me = (p.people ?? []).find((x) => x.i === 'ME');
   if (!me || me.st === 'invited') return 'none';
-  return me.st as any;
+  return me.st; // narrowed to Rsvp after the 'invited' guard
 };
 const BADGE: Record<string, { cls: 'host' | 'going' | 'maybe' | 'cant' | 'respond'; label: string }> = {
   host: { cls: 'host', label: 'Hosting' }, going: { cls: 'going', label: 'Going' }, maybe: { cls: 'maybe', label: 'Maybe' }, cant: { cls: 'cant', label: "Can't" }, none: { cls: 'respond', label: 'Respond' },
@@ -199,7 +200,7 @@ export default function Plans() {
       </ScrollView>
 
       <Rise delay={50} style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14, backgroundColor: theme.accent, shadowColor: theme.accent }]}>
-        <Pressable onPress={() => { setPaInitial(null); setPaOpen(true); }}><Text style={st.fabTxt}>+ Plan Activity</Text></Pressable>
+        <Pressable style={st.fabPress} onPress={() => { setPaInitial(null); setPaOpen(true); }}><Text style={st.fabTxt}>+ Plan Activity</Text></Pressable>
       </Rise>
 
       <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
@@ -604,8 +605,9 @@ const st = StyleSheet.create({
   upFaceMoreTxt: { color: colors.textGray, fontSize: 11, fontWeight: '800' },
   readout: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(224, 90, 132,0.07)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10 },
 
-  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, alignItems: 'center', shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
-  fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2, padding: 16 },
+  fab: { position: 'absolute', left: 22, right: 22, backgroundColor: colors.accent, borderRadius: 18, shadowColor: '#e1457e', shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
+  fabPress: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', paddingVertical: 16, borderRadius: 18 },
+  fabTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
   toast: { position: 'absolute', left: '50%', backgroundColor: colors.textDark, paddingVertical: 11, paddingHorizontal: 18, borderRadius: 14, maxWidth: '80%', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 30, shadowOffset: { width: 0, height: 10 } },
   toastTxt: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 

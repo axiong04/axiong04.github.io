@@ -115,7 +115,7 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
           .filter((p) => (me?.devData ? true : !p.id.startsWith('demo_')))
           .map((p) => ({ id: p.id, e: p.emoji, t: p.text, m: ago(p.createdAt), a: p.action ?? '', pling: p }))
       : [
-          ...hubNotifs.map((n, i) => ({ id: `hub${i}`, e: n.e, t: n.t, m: n.m, a: n.a })),
+          ...hubNotifs.map((n) => ({ id: n.id, e: n.e, t: n.t, m: n.m, a: n.a })), // stable id from feed.ts — index keys break when new notifs unshift
           ...NOTIFS.map((n, i) => ({ id: `mock${i}`, e: n.e, t: n.t, m: n.m, a: n.a })),
         ];
   const liveIds = new Set(liveItems.map((it) => it.id));

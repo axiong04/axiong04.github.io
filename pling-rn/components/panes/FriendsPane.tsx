@@ -17,6 +17,7 @@ import { friendToRow, profileFromFriend } from '@/lib/adapters';
 import { findContactsOnPling, sendInviteText, type ContactMatch, type ContactInvite } from '@/lib/contacts';
 import { usePullRefresh } from '@/lib/hooks/useRefresh';
 
+// avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
 const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };

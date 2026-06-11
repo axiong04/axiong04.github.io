@@ -56,7 +56,7 @@ export default function Auth() {
   // After any successful sign-in: route to tabs if the profile is complete, else onboarding.
   const afterSignIn = async (u: User, fallbackName = '') => {
     const snap = await getDoc(doc(db, 'users', u.uid));
-    const data = snap.exists() ? (snap.data() as any) : null;
+    const data = snap.exists() ? (snap.data() as Partial<import('@/lib/types').UserDoc>) : null;
     if (data?.name && data?.avatarColor && data?.username) { router.replace('/(tabs)'); return; }
     setPendingUid(u.uid);
     setPendingPhone(u.phoneNumber ?? (phone ? e164(phone) : ''));

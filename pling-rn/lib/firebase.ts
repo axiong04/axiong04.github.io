@@ -11,7 +11,8 @@ import { USE_FIREBASE } from './config';
 
 /* PASTE your config here, or put it in app.json -> expo.extra.firebase.
    Firebase console -> Project settings -> Your apps -> Web app -> SDK config. */
-const fromExtra = (Constants.expoConfig?.extra as any)?.firebase ?? {};
+type FirebaseExtra = Partial<Record<'apiKey' | 'authDomain' | 'projectId' | 'storageBucket' | 'messagingSenderId' | 'appId' | 'measurementId', string>>;
+const fromExtra: FirebaseExtra = (Constants.expoConfig?.extra as { firebase?: FirebaseExtra } | undefined)?.firebase ?? {};
 export const firebaseConfig = {
   apiKey: fromExtra.apiKey || 'YOUR_API_KEY',
   authDomain: fromExtra.authDomain || 'YOUR_PROJECT.firebaseapp.com',

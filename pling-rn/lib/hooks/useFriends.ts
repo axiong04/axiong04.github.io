@@ -94,7 +94,9 @@ export function useFriends(uid: string | null) {
             photoURL: u.photoURL,
             status: u.status,
             location: sharesLoc ? u.location : null,
-            geo: sharesLoc ? (u.geo ?? undefined) : undefined,
+            // geo never lives on the open user doc — precise coords come from the
+            // rules-gated users/{uid}/loc/current stream (see lib/live.tsx geoMap)
+            geo: undefined,
             schedule: u.schedule,
             freeUntil: u.freeUntil,
           });

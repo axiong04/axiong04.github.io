@@ -159,6 +159,7 @@ export function eventToMock(e: GroupEvent, users: U, myUid: string): MockEvent {
   return {
     id: e.id, emoji: e.emoji, title: e.title, place: e.place, time: e.when,
     going: pick('going'), maybe: pick('maybe'), cant: pick('cant'),
-    me: (mine as You) ?? null,
+    me: mine ?? null,
+    hangoutId: e.hangoutId, // carried so the workspace RSVP can mirror to the Plans copy
   };
 }

@@ -49,6 +49,9 @@ const DURS: { label: string; secs: number | null }[] = [
 type SortMode = 'rec' | 'dist' | 'time';
 const SORT_LABEL: Record<SortMode, string> = { rec: 'Recommended', dist: 'Distance', time: 'Time free' };
 const CH_EMOJIS = ['☕', '🏀', '🍜', '📚', '🎮', '✨'];
+/* Invites are a binary call (Going / Can't) — 'maybe' can still ARRIVE on a hangout
+   (set from the Plans screen, or legacy data). It sorts here and renders as a pill;
+   the two buttons remain, so a maybe is always one tap from a real answer. */
 const RANK: Record<You, number> = { host: 0, going: 1, maybe: 2, cant: 3, invited: 9 };
 const fmtCountdown = (s: number) => {
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -162,11 +165,15 @@ export default function Home() {
   // during classes & events"). Calendar is checked live via expo-calendar when connected.
   useEffect(() => {
     if (!isLive || !calSyncVal) return;
+    let checking = false; // slow calendar reads must not stack up across ticks
     const check = async () => {
-      if (me?.status !== 'free') return;
-      if (isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow())) {
-        setStatus('busy', null).catch(() => {});
-      }
+      if (checking || me?.status !== 'free') return;
+      checking = true;
+      try {
+        if (isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow())) {
+          setStatus('busy', null).catch(() => {});
+        }
+      } finally { checking = false; }
     };
     check();
     const t = setInterval(check, 60_000);
@@ -175,6 +182,8 @@ export default function Home() {
   }, [isLive, calSyncVal, me?.schedule, me?.status, cal.connected]);
 
   // ---- live countdown (setInterval 1000, auto-off at 0) ----
+  // NOTE: picking a new duration while available intentionally RESTARTS the countdown from
+  // the new total (matches the prototype: the pill is "free for X from now", not an extension).
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
     if (tick.current) clearInterval(tick.current);
@@ -451,7 +460,7 @@ export default function Home() {
             {friendsData.length === 0
               ? <EmptyState emoji="👋" title="No friends yet" sub="Add friends to see who's free to hang. Head to the Circles tab to add by phone number." />
               : (
-                <Pressable onPress={() => router.push('/circles')}>
+                <Pressable hitSlop={8} onPress={() => router.push('/circles')}>
                   <Text style={[st.seeAll, { color: theme.accent }]}>See all friends →</Text>
                 </Pressable>
               )}
@@ -648,7 +657,7 @@ export default function Home() {
                   <Avatar initials={initialsOf(nameVal)} size={88} uri={photo ?? me?.photoURL} />
                   <Pressable style={[st.acctCam, { backgroundColor: theme.accent }]} onPress={pickPhoto}><Ionicons name="camera" size={15} color="#fff" /></Pressable>
                 </View>
-                <Pressable onPress={pickPhoto}><Text style={[st.acctChange, { color: theme.accent }]}>Change photo</Text></Pressable>
+                <Pressable hitSlop={12} onPress={pickPhoto}><Text style={[st.acctChange, { color: theme.accent }]}>Change photo</Text></Pressable>
               </View>
               {editingName ? (
                 <TextInput style={st.input} value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={colors.textGray} autoFocus onBlur={() => { saveName(name); setEditingName(false); }} onSubmitEditing={() => { saveName(name); setEditingName(false); }} returnKeyType="done" />
@@ -868,8 +877,8 @@ function pillStyle(y: You, theme: ResolvedTheme) {
   return { color: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.12)` };
 }
 function invBtnSel(c: You, theme: ResolvedTheme) {
+  // only 'going' / 'cant' are offered as invite buttons (binary call — see RANK note)
   if (c === 'going') return { backgroundColor: theme.accent, borderColor: theme.accent };
-  if (c === 'maybe') return { backgroundColor: colors.busy, borderColor: colors.busy };
   return { backgroundColor: '#ff5a5a', borderColor: '#ff5a5a' };
 }
 

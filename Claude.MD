@@ -8,8 +8,14 @@ The core loop: a user flips their status to Available and optionally sets how lo
 
 Deliberately narrow. Things we are NOT building in v1:
 - No in-app messaging. iMessage already does this better. Do not add chat.
-- No public feed, no community/club features, no follower graph.
+- No follower graph, no likes/counts, no scrolling social feed.
 - Location is optional, off by default, and toggleable per friend.
+
+One deliberate exception to "no feed": the **Discover** tab — a nearby-events board
+(campus orgs + friends posting one active event each, 24h expiry, no comments/likes/follows).
+It exists as the future monetization surface (sponsored activities). It is NOT a social feed:
+one post per user, auto-expiring, interest = one tap. Anything beyond that scope still needs
+explicit confirmation before building.
 
 Target user: college students in tight friend groups of 10-20 people. Network is built from phone contacts, so it stays small and trusted.
 
@@ -48,24 +54,31 @@ Solo builder. Strong in Java, comfortable with HTML/CSS/JS, learning React Nativ
 Sleek, minimal, fast, and feels fast. Theme is soft blue-to-purple gradients, white floating cards on a light lavender background, large rounded corners (~24-28px), gentle shadows, frosted-glass bottom nav. There is an existing HTML mockup of the home screen that defines the look; match it when building real screens.
 
 Home screen layout:
-- App name top left, settings gear top right.
+- App name top left, settings gear + notification bell top right.
 - Hero card with your own status: a slide-to-set Available/Busy control, a duration pill ("Free for 45 min"), and an "Auto-off" toggle.
 - "Your circle" list: each friend is a row with a colored status dot (green free / yellow away / gray offline), name, location, and a small countdown for free friends.
-- Bottom nav, 5 tabs: Home, Friends, Plans, Routines, Pings.
+- Bottom nav, 4 tabs: Home, Circles, Plans, Discover.
 
-## Tab meanings (for when we build them)
+## Tab meanings (as shipped)
 
-- **Home:** your status + friends' live availability (the screen above).
-- **Friends:** add/manage your circle (phone contacts).
-- **Plans:** see who's free, start a hangout.
-- **Routines:** recurring activities to link up on, e.g. gym or study sessions.
-- **Pings:** notifications and nudges from friends.
+- **Home:** your status + friends' live availability + the Friends/Invites feed. Routines and
+  the start-a-hangout flow live here too.
+- **Circles:** Friends + Groups behind a segmented control (add/manage friends via phone
+  contacts; groups with shared best-times heatmap and proposed events).
+- **Plans:** long-lead coordination — hangouts/events with RSVPs, plus the Activity Ideas
+  carousel (future sponsored slots).
+- **Discover:** nearby events board (see scope note above).
+- Notifications ("Pings") are a bell + dropdown on every tab, not a tab of their own.
 
 ## Current state
 
-- Product spec written.
-- HTML mockup of the home screen done (defines visual direction).
-- Next: validate the habit loop manually with friends, then scaffold the Expo project and rebuild the home screen as real React Native.
+- Marketing landing (index.html) + full HTML prototype (app/groups/plans/friends/discover
+  pages) define the visual direction and demo dataset.
+- React Native app (pling-rn/) implements the same surface against Firebase (Spark tier),
+  with a USE_FIREBASE flag that flips between live Firestore and the mock seed data.
+- Shared root listeners live in pling-rn/lib/live.tsx (background-paused, read-cost-guarded);
+  security rules enforce per-friend location sharing, self-only RSVPs, and pinned pling senders.
+- Next: TestFlight beta with the target friend group; validate the habit loop.
 
 ## Naming note
 

@@ -1,6 +1,6 @@
 /* Static demo data for the UI build. Mirrors the prototype.
    Swap for Firestore hooks in the functionality phase. */
-import type { Availability } from '@/lib/types';
+import type { Availability, Rsvp } from '@/lib/types';
 
 export type MockFriend = {
   id: string; name: string; initials: string; status: Availability;
@@ -51,7 +51,9 @@ export const SUGGESTED_INVITE: { initials: string; name: string; sub: string }[]
   { initials: 'DF', name: 'Daniel F.', sub: '1 wk' },
 ];
 
-export type You = 'invited' | 'going' | 'maybe' | 'cant' | 'host';
+/* RSVP unions derive from the canonical lib/types Rsvp — one source of truth,
+   no `as Rsvp` casts at screen boundaries. */
+export type You = Rsvp | 'invited' | 'host';
 export type MockHangout = {
   id: string; emoji: string; title: string; host: string; hostI: string;
   place: string; when: string; dur: string; going: string[]; you: You;
@@ -73,7 +75,7 @@ export const NAMES: Record<string, string> = {
   OP: 'Olivia Parker', EW: 'Ethan Ward', TH: 'Tyler Hughes',
 };
 
-export type MockEvent = { id: string; emoji: string; title: string; place: string; time: string; going: string[]; maybe: string[]; cant: string[]; me: You | null };
+export type MockEvent = { id: string; emoji: string; title: string; place: string; time: string; going: string[]; maybe: string[]; cant: string[]; me: You | null; hangoutId?: string };
 export type MockGroup = { id: string; name: string; emoji: string; members: { i: string; n: string; s: Availability; st: string }[]; best: string; heat: number[][]; events: MockEvent[] };
 
 export const GROUPS: MockGroup[] = [
@@ -126,7 +128,7 @@ export const ROUTINES: MockRoutine[] = [
 ];
 
 /* ---- Plans dashboard model (long-lead coordination) ---- */
-export type PlanStatus = 'going' | 'maybe' | 'invited' | 'cant';
+export type PlanStatus = Rsvp | 'invited';
 export type PlanPerson = { i: string; name: string; st: PlanStatus; circle: string };
 export type MockPlan = {
   id: string; emoji: string; name: string; when: string; loc: string;

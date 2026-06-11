@@ -6,6 +6,16 @@ service cloud.firestore {
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
     // unchanged keys between the incoming write and the existing doc
     function unchanged(field) { return request.resource.data[field] == resource.data[field]; }
+    // the write touches ONLY the caller's own key inside the named map field
+    function mapDiffOnlySelf(field) {
+      return request.resource.data.get(field, {}).diff(resource.data.get(field, {}))
+        .affectedKeys().hasOnly([request.auth.uid]);
+    }
+    // members array changed by at most adding/removing the caller themself
+    function membersDiffOnlySelf() {
+      return request.resource.data.members.toSet().difference(resource.data.members.toSet()).hasOnly([request.auth.uid])
+        && resource.data.members.toSet().difference(request.resource.data.members.toSet()).hasOnly([request.auth.uid]);
+    }
 
     match /users/{uid} {
       // The user doc holds ONLY non-sensitive presence (name, initials, avatarColor, photoURL,
@@ -51,7 +61,11 @@ service cloud.firestore {
         request.auth.uid == resource.data.hostId
         || (request.auth.uid in resource.data.members
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps', 'members'])
-            && unchanged('hostId') && unchanged('code') && unchanged('title'))
+            && unchanged('hostId') && unchanged('code') && unchanged('title')
+            // non-hosts may only touch THEIR OWN rsvp entry and add/remove THEMSELVES —
+            // no overwriting other members' votes or evicting people
+            && mapDiffOnlySelf('rsvps')
+            && membersDiffOnlySelf())
       );
       allow delete: if signedIn() && request.auth.uid == resource.data.hostId;
     }
@@ -61,16 +75,30 @@ service cloud.firestore {
     match /groups/{id} {
       allow read, update: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() && request.auth.uid in request.resource.data.members;
+      // Events: any member may read + propose. Updates may ONLY touch your own rsvps entry —
+      // no rewriting someone else's event title/time/place or other members' votes.
+      // Delete is seeder-only (demo_* groups); real events have no client delete path.
       match /events/{eid} {
-        allow read, write: if signedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/groups/$(id)).data.members;
+        function groupMember() {
+          return signedIn() && request.auth.uid in get(/databases/$(database)/documents/groups/$(id)).data.members;
+        }
+        allow read, create: if groupMember();
+        allow update: if groupMember()
+          && (id.matches('demo_.*') // dev seeder may re-write demo events wholesale
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps'])
+                  && mapDiffOnlySelf('rsvps')));
+        allow delete: if groupMember() && id.matches('demo_.*');
       }
     }
 
     // Plings: recipient reads/updates/deletes. Sender is PINNED to the authed user — no spoofing
     // someone else's fromUid (forged friend requests / push phishing).
     match /plings/{id} {
-      allow read, update, delete: if signedIn() && request.auth.uid == resource.data.toUid;
+      allow read, delete: if signedIn() && request.auth.uid == resource.data.toUid;
+      // Recipient may ONLY flip the read flag — not rewrite text/action/sender (forgery guard).
+      allow update: if signedIn() && request.auth.uid == resource.data.toUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true;
       // Sender pinned to the authed user (no spoofing real users). Carve-out: the dev seeder may
       // create demo_* plings addressed ONLY to itself (so seedDemo works; can't spam others).
       allow create: if signedIn() && (

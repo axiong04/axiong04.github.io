@@ -30,8 +30,10 @@ export async function registerPush(uid: string) {
         name: 'default', importance: Notifications.AndroidImportance.DEFAULT,
       });
     }
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? (Constants.expoConfig as any)?.projectId;
-    const token = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId
+      ?? (Constants.expoConfig as { projectId?: string } | null)?.projectId;
+    if (!projectId) return; // no EAS project configured — token fetch would fail silently
+    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
     await AsyncStorage.setItem(TOKEN_KEY, token).catch(() => {});
     await setDoc(doc(db, 'users', uid, 'private', 'push'), { tokens: arrayUnion(token) }, { merge: true });
   } catch {
