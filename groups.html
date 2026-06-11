@@ -271,7 +271,7 @@
     </div>
 </div>
 
-<script src="groups-data.js"></script>
+<script src="groups-data.js?v=2"></script>
 <script>
     /* ---- friend directory (for group creation) ---- */
     const DIR = [
@@ -512,13 +512,27 @@
     }
     function createEvent() {
         const g = GROUPS[curGroup];
+        const title = document.getElementById('peName').value.trim() || 'New event';
+        const loc = document.getElementById('peLoc').value.trim() || 'TBD';
+        const time = document.getElementById('peTime').value.trim() || 'TBD';
         g.events.unshift({
             id: nextEventId++, emoji: peEmoji,
-            title: document.getElementById('peName').value.trim() || 'New event',
-            loc: document.getElementById('peLoc').value.trim() || 'TBD',
-            time: document.getElementById('peTime').value.trim() || 'TBD',
+            title, loc, time,
             going: [], maybe: [], cant: [], me: 'going',   // you propose → you're going
         });
+        /* fan the proposal out to the other prototype pages via localStorage:
+           plans.html prepends it to the Plans feed, notif.js surfaces it in every
+           page's bell — every group member sees both (single-user demo = you). */
+        try {
+            const plans = JSON.parse(localStorage.getItem('pling_group_plans') || '[]');
+            plans.unshift({ id: 'gp' + Date.now(), emoji: peEmoji, name: title, loc, when: time, group: g.name, members: g.members.map(m => m.i) });
+            localStorage.setItem('pling_group_plans', JSON.stringify(plans.slice(0, 12)));
+            const notifs = JSON.parse(localStorage.getItem('pling_extra_notifs') || '[]');
+            const notif = { emoji: peEmoji, name: g.name, html: `<b>${title}</b> proposed to <b>${g.name}</b> — invites sent to ${g.members.length} members`, time: 'just now', action: '' };
+            notifs.unshift(notif);
+            localStorage.setItem('pling_extra_notifs', JSON.stringify(notifs.slice(0, 12)));
+            if (window.plingAddNotif) window.plingAddNotif(notif); // live-update this page's bell
+        } catch (e) {}
         renderEvents();
         closePropose();
     }
@@ -526,6 +540,6 @@
     renderGroups();
 </script>
 <script src="nav.js?v=10"></script>
-<script src="notif.js?v=12"></script>
+<script src="notif.js?v=14"></script>
 </body>
 </html>

@@ -57,12 +57,15 @@ export type MockHangout = {
   place: string; when: string; dur: string; going: string[]; you: You;
 };
 
+/* Every solo-invite pling in NOTIFS has a matching invite row here (notif ↔ invites-tab
+   parity): Ashley's coffee ping → id 6, Jacob's pickup ping → id 3 (invited, undecided). */
 export const HANGOUTS: MockHangout[] = [
   { id: '1', emoji: '☕', title: 'Coffee run', host: 'Emily Carter', hostI: 'EC', place: 'Berry Café', when: 'Now', dur: '1 hr', going: ['EC', 'AT'], you: 'invited' },
   { id: '2', emoji: '🍜', title: 'Late dinner', host: 'Michael Brooks', hostI: 'MB', place: 'Kenny Rd', when: 'Today · 8:00 PM', dur: '2 hr', going: ['MB', 'SB'], you: 'invited' },
-  { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob Miller', hostI: 'JM', place: 'RPAC Gym', when: 'Now', dur: '2 hr', going: ['JM', 'DF'], you: 'maybe' },
+  { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob Miller', hostI: 'JM', place: 'RPAC Gym', when: 'Now', dur: '2 hr', going: ['JM', 'DF'], you: 'invited' },
   { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', hostI: 'ME', place: 'Your place', when: 'Now', dur: 'Open', going: ['DF', 'SB'], you: 'host' },
   { id: '5', emoji: '🥪', title: 'Union lunch', host: 'Ashley Turner', hostI: 'AT', place: 'The Union', when: 'Now', dur: '45 min', going: ['AT'], you: 'cant' },
+  { id: '6', emoji: '☕', title: 'Coffee with Ashley', host: 'Ashley Turner', hostI: 'AT', place: 'Caffe Apropos', when: 'Now', dur: '30 min', going: ['AT'], you: 'invited' },
 ];
 
 export const NAMES: Record<string, string> = {

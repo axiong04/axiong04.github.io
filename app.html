@@ -1225,13 +1225,25 @@
 
     /* ---- invites feed (merged from Plans) ---- */
     const RANK = { host: 0, going: 1, maybe: 2, cant: 3, invited: 9 };
+    /* Every solo-invite pling in the bell has a matching invite row here (notif ↔
+       invites-tab parity): Ashley's coffee ping → id 6, Jacob's pickup → id 3.
+       Cross-page truth: id 3 = the Lifting Monkeys group event (groups.html +
+       plans.html, Today · 4:00 PM); id 4 = Smash night, the plan you host on Plans. */
     let HANGOUTS = [
         { id: '1', emoji: '☕', title: 'Coffee run', host: 'Emily', place: 'Berry Café', when: 'now', going: ['EC', 'AT'], you: 'invited' },
         { id: '2', emoji: '🍜', title: 'Late dinner', host: 'Michael', place: 'Kenny Rd', when: 'today 8pm', going: ['MB', 'SB'], you: 'invited' },
-        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob', place: 'RPAC Gym', when: 'now', going: ['JM', 'DF'], you: 'maybe' },
-        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'now', going: ['DF', 'SB'], you: 'host' },
+        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob', place: 'RPAC Gym', when: 'today 4pm', going: ['JM', 'AT'], you: 'invited' },
+        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'tonight 8pm', going: ['JM', 'DF'], you: 'host' },
         { id: '5', emoji: '🥪', title: 'Union lunch', host: 'Ashley', place: 'The Union', when: 'now', going: ['AT'], you: 'cant' },
+        { id: '6', emoji: '☕', title: 'Coffee with Ashley', host: 'Ashley', place: 'Caffe Apropos', when: 'now', going: ['AT'], you: 'invited' },
     ];
+    /* bell Join → RSVP the matching invite card here (notif.js calls this) */
+    window.plingJoinHangout = function (id) {
+        const h = HANGOUTS.find(x => x.id === id);
+        if (!h) return;
+        h.you = 'going';
+        renderInvites();
+    };
     function flash(msg) {
         const t = document.getElementById('toast');
         t.textContent = msg; t.classList.add('show');
@@ -1247,7 +1259,6 @@
                 <div style="flex:1"><div class="inv-title">${h.title}</div><div class="inv-sub">${h.host} invited you · ${h.place}</div></div></div>
                 <div class="inv-rsvp">
                     <button class="inv-btn going" onclick="setRsvp('${h.id}','going')">Going</button>
-                    <button class="inv-btn maybe" onclick="setRsvp('${h.id}','maybe')">Maybe</button>
                     <button class="inv-btn cant" onclick="setRsvp('${h.id}','cant')">Can't</button>
                 </div></div>`;
         }
@@ -1258,7 +1269,6 @@
             <div class="inv-faces">${faces}</div>
             ${h.you === 'host' ? '' : `<div class="inv-rsvp">
                 <button class="inv-btn going${sel('going')}" onclick="setRsvp('${h.id}','going')">Going</button>
-                <button class="inv-btn maybe${sel('maybe')}" onclick="setRsvp('${h.id}','maybe')">Maybe</button>
                 <button class="inv-btn cant${sel('cant')}" onclick="setRsvp('${h.id}','cant')">Can't</button>
             </div>`}</div>`;
     }
@@ -1648,7 +1658,7 @@
     }
 </script>
 <script src="nav.js?v=10"></script>
-<script src="notif.js?v=12"></script>
+<script src="notif.js?v=14"></script>
 <script src="profile.js?v=14"></script>
 <script>applySort('home','rec');</script>
 

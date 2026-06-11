@@ -635,6 +635,8 @@
 </div>
 <script>
     /* Plans = long-lead coordination. Each plan tracks an RSVP headcount. */
+    /* Group proposals from groups.html arrive via localStorage and are prepended
+       below (after the seed array) — every member's Plans shows the group event. */
     let PLANS = [
         { id: 'p0', emoji: '🎮', name: 'Smash night', when: 'Tonight · 8:00 PM', loc: 'My place', invited: ['ME','JM','DF'], going: 3, maybe: 1, mine: true, day: 0,
           note: 'BYO controller. Pizza at 8:30 — Venmo me $6.',
@@ -666,15 +668,28 @@
             { i: 'SB', name: 'Sarah Bennett', st: 'maybe', circle: 'Individual Friend' },
             { i: 'EC', name: 'Emily Carter', st: 'invited', circle: 'Individual Friend' },
           ] },
-        { id: 'p3', emoji: '🏀', name: 'Weekend pickup', when: 'Sun · 2:00 PM', loc: 'RPAC Court 3', invited: ['JM','MB','OP','DF'], going: 5, maybe: 0, day: 7,
+        /* ---- group events — mirror groups-data.js exactly (same title/time/place/RSVPs,
+                circle = the group). "Pickup at RPAC" also matches the bell notif + Home invite. ---- */
+        { id: 'g_gym1', emoji: '🏀', name: 'Pickup at RPAC', when: 'Today · 4:00 PM', loc: 'RPAC Gym', invited: ['JM','MB','AT'], going: 1, maybe: 1, day: 0,
           people: [
-            { i: 'ME', name: 'You', st: 'invited', circle: 'You' },
+            { i: 'ME', name: 'You', st: 'invited', circle: 'Lifting Monkeys' },
             { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'MB', name: 'Michael Brooks', st: 'going', circle: 'Lifting Monkeys' },
-            { i: 'OP', name: 'Olivia Parker', st: 'going', circle: 'Individual Friend' },
-            { i: 'DF', name: 'Daniel Foster', st: 'going', circle: 'Individual Friend' },
-            { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Individual Friend' },
-            { i: 'AT', name: 'Ashley Turner', st: 'invited', circle: 'Study Crew' },
+            { i: 'AT', name: 'Ashley Turner', st: 'maybe', circle: 'Lifting Monkeys' },
+            { i: 'MB', name: 'Michael Brooks', st: 'invited', circle: 'Lifting Monkeys' },
+          ] },
+        { id: 'g_study1', emoji: '📚', name: 'Midterm cram session', when: 'Thu · 2:00 PM', loc: 'Thompson Library', invited: ['EC','AT','DF','MB'], going: 2, maybe: 1, day: 3,
+          people: [
+            { i: 'ME', name: 'You', st: 'invited', circle: 'Study Crew' },
+            { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Study Crew' },
+            { i: 'AT', name: 'Ashley Turner', st: 'going', circle: 'Study Crew' },
+            { i: 'DF', name: 'Daniel Foster', st: 'maybe', circle: 'Study Crew' },
+            { i: 'MB', name: 'Michael Brooks', st: 'invited', circle: 'Study Crew' },
+          ] },
+        { id: 'g_room1', emoji: '🍜', name: 'Grocery + dinner', when: 'Sun · 6:00 PM', loc: 'Kroger', invited: ['SB','MB'], going: 1, maybe: 0, day: 7,
+          people: [
+            { i: 'ME', name: 'You', st: 'invited', circle: 'Roommates' },
+            { i: 'SB', name: 'Sarah Bennett', st: 'going', circle: 'Roommates' },
+            { i: 'MB', name: 'Michael Brooks', st: 'cant', circle: 'Roommates' },
           ] },
     ];
     let paEmoji = '🍽️';
@@ -684,6 +699,20 @@
         t.textContent = msg; t.classList.add('show');
         clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
     }
+
+    /* group proposals (groups.html) → prepend as plans you host; members invited */
+    try {
+        JSON.parse(localStorage.getItem('pling_group_plans') || '[]').reverse().forEach(gp => {
+            if (PLANS.some(p => p.id === gp.id)) return;
+            PLANS.unshift({
+                id: gp.id, emoji: gp.emoji, name: gp.name, when: gp.when, loc: gp.loc,
+                invited: ['ME', ...(gp.members || [])], going: 1, maybe: 0, mine: true, day: 0,
+                note: 'Proposed to ' + (gp.group || 'your group'),
+                people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' },
+                         ...(gp.members || []).map(i => ({ i, name: i, st: 'invited', circle: gp.group || 'Group' }))],
+            });
+        });
+    } catch (e) { /* no-op */ }
 
     // live counts derived from the roster (people)
     function countsOf(p) {
@@ -1028,6 +1057,6 @@
     renderUpcoming();
 </script>
 <script src="nav.js?v=10"></script>
-<script src="notif.js?v=12"></script>
+<script src="notif.js?v=14"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ window.PLING_GROUPS = {
         ],
     },
     study: {
-        name: 'Study Squad', emoji: '📚',
+        name: 'Study Crew', emoji: '📚',
         members: [
             { i: 'EC', n: 'Emily Carter', s: 'free', st: 'free · Thompson Library' },
             { i: 'AT', n: 'Ashley Turner', s: 'free', st: 'free for 15 min' },

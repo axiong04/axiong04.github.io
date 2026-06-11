@@ -10,6 +10,7 @@ import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { acceptFriendRequest, dismissPling, sendPling, markAllRead } from '@/lib/hooks/usePlings';
 import { useMe, useMyPlings } from '@/lib/live';
+import { onMockNotifs, type MockNotif } from '@/lib/feed';
 import { addMember } from '@/lib/hooks/useHangouts';
 import { fireLinkUp } from '@/lib/linkup';
 import type { Pling } from '@/lib/types';
@@ -102,6 +103,10 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   const doneCache = useRef<Map<string, Item>>(new Map());
   useEffect(() => { if (!visible) doneCache.current.clear(); }, [visible]);
 
+  // mock-mode extras pushed cross-screen (e.g. a group proposal) land above the seed feed
+  const [hubNotifs, setHubNotifs] = useState<MockNotif[]>([]);
+  useEffect(() => { if (!USE_FIREBASE) return onMockNotifs(setHubNotifs); }, []);
+
   const liveItems: Item[] = cleared
     ? []
     : USE_FIREBASE && uid
@@ -109,7 +114,10 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
           // hide seeded demo_* plings (invites/requests) when "Fake dev data" is OFF
           .filter((p) => (me?.devData ? true : !p.id.startsWith('demo_')))
           .map((p) => ({ id: p.id, e: p.emoji, t: p.text, m: ago(p.createdAt), a: p.action ?? '', pling: p }))
-      : NOTIFS.map((n, i) => ({ id: `mock${i}`, e: n.e, t: n.t, m: n.m, a: n.a }));
+      : [
+          ...hubNotifs.map((n, i) => ({ id: `hub${i}`, e: n.e, t: n.t, m: n.m, a: n.a })),
+          ...NOTIFS.map((n, i) => ({ id: `mock${i}`, e: n.e, t: n.t, m: n.m, a: n.a })),
+        ];
   const liveIds = new Set(liveItems.map((it) => it.id));
   const items: Item[] = [...liveItems, ...[...doneCache.current.values()].filter((c) => !liveIds.has(c.id))];
   // remember any item actioned this session (render-time ref write is fine — no re-render needed)

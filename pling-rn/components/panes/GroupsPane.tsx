@@ -14,6 +14,9 @@ import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
+import { createHangout } from '@/lib/hooks/useHangouts';
+import { sendPling } from '@/lib/hooks/usePlings';
+import { pushMockPlan, pushMockNotif } from '@/lib/feed';
 import { useMe, useMyFriends, useMyGroups, useUsers } from '@/lib/live';
 import { groupToMock, eventToMock, friendsToInvite, type InvitePerson } from '@/lib/adapters';
 import { usePullRefresh } from '@/lib/hooks/useRefresh';
@@ -135,12 +138,30 @@ export function GroupsPane() {
         setCgOpen(false);
       }} />
 
-      {/* propose event */}
+      {/* propose event — fans out to every member: group workspace (event doc),
+          their Plans screen (hangout w/ all members), and their bell (Join pling). */}
       <ProposeSheet visible={peOpen} group={cur} onClose={() => setPeOpen(false)} onCreate={(ev) => {
         if (USE_FIREBASE && uid && curId) {
           proposeEvent(curId, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' } }).catch(() => {});
+          const g = liveGroups.find((x) => x.id === curId);
+          const others = (g?.members ?? []).filter((m) => m !== uid);
+          const myName = me?.name ?? 'Someone';
+          const code = Date.now().toString(36).slice(-4).toUpperCase();
+          createHangout(uid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, durationMins: null, code, members: others })
+            .then((ref) => others.forEach((m) =>
+              sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: ev.emoji, text: `${myName} proposed ${ev.title} · ${g?.name ?? 'your group'}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
+            .catch(() => {});
         } else {
           setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));
+          // mock: surface the proposal on Plans + the bell (single-user demo)
+          const g = groupsLocal.find((x) => x.id === curId);
+          const members = (g?.members ?? []).map((m) => m.i);
+          pushMockPlan({
+            id: 'gp' + Date.now(), emoji: ev.emoji, name: ev.title, when: ev.time, loc: ev.place,
+            invited: ['ME', ...members], going: 1, maybe: 0, mine: true, day: 0,
+            people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...(g?.members ?? []).map((m) => ({ i: m.i, name: m.n, st: 'invited' as const, circle: g?.name ?? 'Group' }))],
+          });
+          pushMockNotif({ e: ev.emoji, t: `You proposed ${ev.title} · ${g?.name ?? 'your group'} — invites sent to ${members.length} members`, m: 'just now', a: '' });
         }
         setPeOpen(false);
       }} />

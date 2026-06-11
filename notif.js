@@ -2,11 +2,22 @@
    on every page. Tap a friend's pling to act (Reply / Join). Shared so pings
    are reachable from any tab, not just Home. */
 (function () {
+    /* One coherent feed (matches the RN mock + the rest of the prototype):
+       - every Join pling has a matching card on Home's Invites tab (hid = hangout id there)
+       - "Pickup at RPAC" is THE Lifting Monkeys group event (groups.html + plans.html, same time)
+       - the Study Crew line is the group event that also sits in Plans */
     const NOTIFS = [
+        { emoji: '👋', name: 'Nora Whitfield', html: '<b>Nora Whitfield</b> wants to be friends', time: 'just now', action: 'Add', done: false },
         { emoji: '👋', name: 'Emily Carter', html: '<b>Emily Carter</b> plinged you — free for 30 min', time: '2 min ago', action: 'Reply', done: false },
-        { emoji: '☕', name: 'Ashley Turner', html: '<b>Ashley Turner</b> wants to grab coffee', time: '8 min ago', action: 'Join', done: false },
-        { emoji: '🏀', name: 'Jacob Miller', html: '<b>Jacob Miller</b> started a pickup game at RPAC', time: '15 min ago', action: 'Join', done: false },
+        { emoji: '☕', name: 'Ashley Turner', html: '<b>Ashley Turner</b> wants to grab coffee', time: '8 min ago', action: 'Join', hid: '6', done: false },
+        { emoji: '🏀', name: 'Jacob Miller', html: '<b>Jacob Miller</b> started a pickup game at RPAC — today 4 PM', time: '15 min ago', action: 'Join', hid: '3', done: false },
+        { emoji: '📚', name: 'Study Crew', html: '<b>Midterm cram session</b> proposed in <b>Study Crew</b> — Thu 2 PM', time: '1h ago', action: '', done: false },
     ];
+    /* group proposals (groups.html) fan out via localStorage → every page's bell */
+    try {
+        JSON.parse(localStorage.getItem('pling_extra_notifs') || '[]')
+            .reverse().forEach(n => NOTIFS.unshift({ emoji: n.emoji, name: n.name, html: n.html, time: n.time, action: n.action || '', done: false }));
+    } catch (e) { /* no-op */ }
     const PAST = { Reply: 'Replied', Join: 'Joined', Add: 'Added' };
     const TOAST = { Reply: '💬 Replied to', Join: '🎉 Joined', Add: '✅ Added' };
 
@@ -52,7 +63,8 @@
             const trailing = n.done
                 ? `<span class="notif-done">✓ ${PAST[n.action] || 'Done'}</span>`
                 : n.mode ? '' /* expanded → hide the Reply button */
-                : `<button class="notif-btn" data-i="${i}">${n.action}</button>`;
+                : n.action ? `<button class="notif-btn" data-i="${i}">${n.action}</button>`
+                : ''; /* info-only (e.g. your own group proposal) — no action button */
             const reply = n.mode
                 ? `<div class="notif-reply" data-i="${i}">${n.mode === 'custom' ? customHTML() : pillsHTML(i)}</div>`
                 : '';
@@ -95,8 +107,12 @@
     function onAction(i) {
         const n = NOTIFS[i];
         if (!n || n.done) return;
-        if (n.action === 'Reply') { n.mode = 'pills'; render(); }
-        else fire(i, TOAST[n.action] || 'Done', n.name.split(' ')[0]);
+        if (n.action === 'Reply') { n.mode = 'pills'; render(); return; }
+        // Join from the bell also RSVPs the matching card on Home's Invites tab
+        if (n.action === 'Join' && n.hid && window.plingJoinHangout) {
+            try { window.plingJoinHangout(n.hid); } catch (e) {}
+        }
+        fire(i, TOAST[n.action] || 'Done', n.name.split(' ')[0]);
     }
     function onPill(i, act) {
         if (act === 'custom') return goCustom(i);
@@ -141,6 +157,12 @@
         NOTIFS.length = 0;
         render();
     });
+
+    /* live-add for same-page producers (groups.html proposal → this page's bell) */
+    window.plingAddNotif = function (n) {
+        NOTIFS.unshift({ emoji: n.emoji, name: n.name, html: n.html, time: n.time || 'just now', action: n.action || '', done: false });
+        render();
+    };
 
     render();
 })();

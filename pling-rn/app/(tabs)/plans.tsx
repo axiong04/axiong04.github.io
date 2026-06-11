@@ -19,6 +19,7 @@ import { setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joi
 import { sendPling } from '@/lib/hooks/usePlings';
 import { useMe, useMyFriends, useMyHangouts, useUsers } from '@/lib/live';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
+import { onMockPlans } from '@/lib/feed';
 import { heatFromSchedules } from '@/lib/schedule';
 import type { Rsvp } from '@/lib/types';
 
@@ -75,6 +76,15 @@ export default function Plans() {
   // live friends as invite rows (uid-keyed); mock falls back to the demo lists
   const inviteList: InvitePerson[] = USE_FIREBASE ? friendsToInvite(friends, me?.geo) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }));
   const [plansLocal, setPlansLocal] = useState<MockPlan[]>(() => SEED.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
+  // mock-mode: group proposals (GroupsPane) land here too, so Plans mirrors the group event
+  useEffect(() => onMockPlans((extra) => {
+    if (USE_FIREBASE) return;
+    setPlansLocal((ps) => {
+      const have = new Set(ps.map((p) => p.id));
+      const fresh = extra.filter((p) => !have.has(p.id));
+      return fresh.length ? [...fresh, ...ps] : ps;
+    });
+  }), []);
   const [evId, setEvId] = useState<string | null>(null);
   const [paOpen, setPaOpen] = useState(false);
   const [paInitial, setPaInitial] = useState<{ emoji: string; name: string; place?: string } | null>(null);

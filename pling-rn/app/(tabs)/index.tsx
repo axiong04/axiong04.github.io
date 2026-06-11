@@ -847,11 +847,12 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
       )}
       {h.you !== 'host' && (
         <View style={{ flexDirection: 'row', columnGap: 8, marginTop: 11 }}>
-          {(['going', 'maybe', 'cant'] as You[]).map((c) => {
+          {/* invites are a two-way call: in or out — no Maybe */}
+          {(['going', 'cant'] as You[]).map((c) => {
             const sel = h.you === c;
             return (
               <Pressable key={c} style={[st.invBtn, sel && invBtnSel(c, theme)]} onPress={() => onRsvp(h.id, c)}>
-                <Text style={[st.invBtnTxt, sel && { color: c === 'maybe' ? '#5b4b00' : '#fff' }]}>{c === 'going' ? 'Going' : c === 'maybe' ? 'Maybe' : "Can't"}</Text>
+                <Text style={[st.invBtnTxt, sel && { color: '#fff' }]}>{c === 'going' ? 'Going' : "Can't"}</Text>
               </Pressable>
             );
           })}
