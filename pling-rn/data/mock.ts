@@ -6,6 +6,7 @@ export type MockFriend = {
   id: string; name: string; initials: string; status: Availability;
   avatarColor?: string; // gradient key (theme/tokens AVATAR_GRADIENTS)
   avatarUri?: string;   // uploaded photo URL (overrides the initials avatar)
+  phone?: string;       // E.164, from the friend edge (live) — drives Message/Call/FaceTime
   loc: string; timer: string; locShared: boolean;
   dist: number;     // miles to you (arbitrary)
   freeMins: number; // remaining free minutes; 9999 if not free (sort key)

@@ -30,6 +30,7 @@ export function friendToMock(f: Friend, i: number, favSet?: Set<string>, myGeo?:
     initials: f.initials,
     avatarColor: f.avatarColor,
     avatarUri: f.photoURL,
+    phone: f.phone,
     status: f.status,
     loc: f.location ?? 'Location off',
     timer: timerOf(f),
@@ -79,7 +80,7 @@ const statusLabel = (status: Friend['status'], free: string) =>
 /** Build the ProfileSheet's data from a Home circle row (live friends aren't in mock PROFILES). */
 export function profileFromMock(f: MockFriend): Profile {
   const free = f.timer ? f.timer.replace(/^free /i, 'Free ') : 'Free now';
-  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.loc, week: f.week, photoUri: f.avatarUri };
+  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.loc, week: f.week, photoUri: f.avatarUri, phone: f.phone };
 }
 
 /** Build the ProfileSheet's data from a raw Firestore Friend (Friends tab). */
