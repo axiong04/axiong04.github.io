@@ -162,9 +162,16 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   }
 
   // Friend request: Accept writes the mutual edge (live) + chip; Decline drops it.
+  // Live success UI waits for the callable — httpsCallable has no offline queue, so an
+  // optimistic "✓ Added" would lie when the network is down and no edge was written.
   function onAccept(it: Item) {
     if (stOf(it.id).done) return;
-    if (USE_FIREBASE && uid && it.pling) acceptFriendRequest(uid, it.pling).catch(() => {});
+    if (USE_FIREBASE && uid && it.pling) {
+      acceptFriendRequest(uid, it.pling)
+        .then(() => { setItem(it.id, { done: true, result: 'added' }); showToast(`✅ Added ${first(it.t)}`); })
+        .catch(() => showToast(`Couldn't add ${first(it.t)} — check connection`));
+      return;
+    }
     setItem(it.id, { done: true, result: 'added' });
     showToast(`✅ Added ${first(it.t)}`);
   }
