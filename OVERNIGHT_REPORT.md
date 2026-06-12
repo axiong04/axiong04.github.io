@@ -8,7 +8,7 @@ Branch: `overnight/bughunt-jun12` (not merged, not pushed, nothing deployed).
 ## Summary
 
 - Triaged all 16 bug candidates from `OVERNIGHT_BRIEF.md` §2 with one independent skeptical verifier per candidate (each read the actual code with instructions to refute the claim). **13 rejected, 3 confirmed real. All 3 fixed.**
-- A 3-lens adversarial review (correctness / mock-live parity / UX flow) was run over the fix diff; confirmed findings (if any) are addressed or listed below.
+- A 3-lens adversarial review (correctness / mock-live parity / UX flow) of the fix diff — every finding independently re-verified — confirmed **4 follow-up issues in my own fixes**; all 4 fixed in a fifth commit (see "Review round" below).
 - Strategy (Goal B) and feature proposals (Goal C) written below.
 - One **new** bug was discovered during verification (offline cold-start misroute) — left unfixed deliberately, see "Found but not fixed."
 
@@ -21,6 +21,7 @@ Commits (oldest first):
 | `3c7db17` | Distinguish self from a friend with initials 'ME' in plan people rows (`isMeP` flag) |
 | `06dd3b9` | Carry friend phone through the Home profile path (SMS/Call/FaceTime dead-ended from Home) |
 | `38ef2d0` | Surface friend-accept failure instead of faking "✓ Added" offline |
+| `8625219` | Address review findings on the overnight fixes (pending state, doneCache race, ProfileSheet reopen, duplicate keys) |
 
 ---
 
@@ -47,6 +48,19 @@ Commits (oldest first):
 - **Where:** `components/NotifBell.tsx` `onAccept`.
 - **Scenario:** airplane mode, tap **Accept** on a friend request. `acceptFriendRequest` is an `httpsCallable` (no offline queue) → rejects immediately; the old code swallowed it and unconditionally showed the "✓ Added" chip + toast. No edge written, request still pending, user believes the friend was added.
 - **Fix:** in live mode the chip/toast now wait for the callable to resolve; failure shows "Couldn't add — check connection" and the request stays actionable. Mock mode keeps the immediate path. (Decline still optimistically dismisses — it's a Firestore delete, which queues offline, unlike the callable.)
+
+---
+
+## Review round — issues the adversarial review found in my own fixes (`8625219`)
+
+The fix diff was reviewed under three lenses (correctness, mock/live parity, UX flow); each finding was then handed to an independent verifier instructed to refute it. Four survived, all real, all fixed:
+
+1. **Accept had no in-flight state** (made possible by `38ef2d0`). The `done` guard stayed false during the callable round-trip, so on a slow connection a natural second tap re-invoked `acceptFriend` *after* its batch deleted the request pling → `not-found` → a false "Couldn't add — check connection" toast right after the real "✅ Added". Worse, tapping **Decline** mid-flight could delete the request the server had just accepted (contradictory chip states). → Rows now carry `pending`; both buttons disable, Accept shows "Adding…".
+2. **The "✓ Added" chip was a race the UI usually lost.** `acceptFriend` deletes the pling server-side *before* the https response returns, and the unread-only snapshot removes the row immediately — `doneCache` only captured rows still rendered when `done` flipped, so the request card often just vanished with no chip. → The row is pre-cached at tap time; on failure the cache entry is dropped so the still-live row resurfaces.
+3. **ProfileSheet reopened by itself.** New id-keyed resolution + the 20s background-pause (live providers detach, friends list empties) meant: background the app with a profile open → row lookup nulls → sheet closes → on foreground the row returns and the still-set `profileId` popped the sheet back open. → `profileId` is cleared whenever the open row disappears (also covers friend-removed-while-open).
+4. **Duplicate React keys in event-modal people lists** (`key={tab + x.i}`) when you and a real-initials-'ME' friend land in the same RSVP tab — the exact scenario `3c7db17` exists for. → Key now includes the name.
+
+Accepted limitation (documented in the commit): the accept result toast lives inside the dropdown Modal, so closing the bell mid-flight drops the toast. State stays observable (failure → the request row is still there on reopen; success → the friend appears in your circle).
 
 ---
 
