@@ -130,7 +130,11 @@ export const ROUTINES: MockRoutine[] = [
 
 /* ---- Plans dashboard model (long-lead coordination) ---- */
 export type PlanStatus = Rsvp | 'invited';
-export type PlanPerson = { i: string; name: string; st: PlanStatus; circle: string };
+export type PlanPerson = { i: string; name: string; st: PlanStatus; circle: string; me?: boolean };
+/* Self-detection on plan people. Live rows carry an explicit `me` flag — a friend's real
+   initials can legitimately be 'ME' (e.g. Mary Evans) and must NOT read as you. Mock rows
+   predate the flag and fall back to the 'ME' sentinel. */
+export const isMeP = (x: PlanPerson) => x.me ?? x.i === 'ME';
 export type MockPlan = {
   id: string; emoji: string; name: string; when: string; loc: string;
   invited: string[]; going: number; maybe: number;

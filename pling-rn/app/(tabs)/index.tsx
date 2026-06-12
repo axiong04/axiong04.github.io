@@ -15,7 +15,7 @@ import { Rise, FadeUp } from '@/components/Rise';
 import { Avatar, Dot, EmptyState } from '@/components/ui';
 import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
-import { FRIENDS, HANGOUTS, PLANS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type MockPlan, type MockRoutine, type PlanStatus, type You } from '@/data/mock';
+import { FRIENDS, HANGOUTS, PLANS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, isMeP, type MockHangout, type MockPlan, type MockRoutine, type PlanStatus, type You } from '@/data/mock';
 import { RoutineEditor } from '@/components/RoutineEditor';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
@@ -1107,7 +1107,7 @@ function HomeEventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onS
   if (!mounted || !disp) return null;
   const p = disp;
   const c = countsOf(p);
-  const me = (p.people ?? []).find((x) => x.i === 'ME');
+  const me = (p.people ?? []).find(isMeP);
   const myStatus = (me?.st === 'going' || me?.st === 'maybe' || me?.st === 'cant') ? me.st : 'going';
   const list = (p.people ?? []).filter((x) => tab === 'other' ? (x.st === 'invited' || x.st === 'cant') : x.st === tab);
 
@@ -1166,10 +1166,10 @@ function HomeEventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onS
 
           {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
             : list.map((x) => (
-              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, x.i === 'ME' && st.evRowYou, x.i === 'ME' && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
+              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
                 <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
                 <View style={{ flex: 1 }}>
-                  <Text style={st.evRowN}>{x.i === 'ME' ? 'You' : x.name}</Text>
+                  <Text style={st.evRowN}>{isMeP(x) ? 'You' : x.name}</Text>
                   <Text style={st.evCirclePill}>{x.st === 'cant' ? "Can't make it" : x.circle}</Text>
                 </View>
               </Animated.View>

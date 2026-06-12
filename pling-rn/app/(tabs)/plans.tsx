@@ -12,7 +12,7 @@ import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import { colors, gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
-import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, type MockPlan, type PlanStatus } from '@/data/mock';
+import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, isMeP, type MockPlan, type PlanStatus } from '@/data/mock';
 import { USE_FIREBASE, makeJoinCode } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
@@ -58,7 +58,7 @@ const countsOf = (p: MockPlan) => ({
 });
 const userStatusOf = (p: MockPlan): 'host' | 'going' | 'maybe' | 'cant' | 'none' => {
   if (p.mine) return 'host';
-  const me = (p.people ?? []).find((x) => x.i === 'ME');
+  const me = (p.people ?? []).find(isMeP);
   if (!me || me.st === 'invited') return 'none';
   return me.st; // narrowed to Rsvp after the 'invited' guard
 };
@@ -323,7 +323,7 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
   if (!mounted || !disp) return null;
   const p = disp;
   const c = countsOf(p);
-  const me = (p.people ?? []).find((x) => x.i === 'ME');
+  const me = (p.people ?? []).find(isMeP);
   const myStatus = (me?.st === 'going' || me?.st === 'maybe' || me?.st === 'cant') ? me.st : 'going';
   const list = (p.people ?? []).filter((x) => tab === 'other' ? (x.st === 'invited' || x.st === 'cant') : x.st === tab);
 
@@ -383,10 +383,10 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
 
           {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
             : list.map((x) => (
-              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, x.i === 'ME' && st.evRowYou, x.i === 'ME' && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
+              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
                 <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
                 <View style={{ flex: 1 }}>
-                  <Text style={st.evRowN}>{x.i === 'ME' ? 'You' : x.name}</Text>
+                  <Text style={st.evRowN}>{isMeP(x) ? 'You' : x.name}</Text>
                   <Text style={st.evCirclePill}>{x.st === 'cant' ? "Can't make it" : x.circle}</Text>
                 </View>
               </Animated.View>

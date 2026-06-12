@@ -112,7 +112,7 @@ export function hangoutToPlan(h: Hangout, users: U, myUid: string): MockPlan {
       const isMe = m === myUid;
       const r = h.rsvps[m];
       const st: PlanStatus = (r as PlanStatus) ?? (isMe ? 'going' : 'invited');
-      return { i: isMe ? 'ME' : initialsOf(users, m), name: isMe ? 'You' : (users.get(m)?.name ?? 'Friend'), st, circle: '' };
+      return { i: isMe ? 'ME' : initialsOf(users, m), name: isMe ? 'You' : (users.get(m)?.name ?? 'Friend'), st, circle: '', me: isMe };
     }),
   };
 }
