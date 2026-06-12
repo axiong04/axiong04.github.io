@@ -30,8 +30,8 @@ const TOAST: Record<string, string> = { Join: '🎉 Joined' };
 
 // Normalized notification item (mock NOTIFS or live plings).
 type Item = { id: string; e: string; t: string; m: string; a: string; pling?: Pling };
-// Per-item local state: done + result (drives the chip).
-type ItemState = { done: boolean; result?: 'added' | 'declined' | 'accepted' };
+// Per-item local state: done + result (drives the chip); pending = callable in flight.
+type ItemState = { done: boolean; result?: 'added' | 'declined' | 'accepted'; pending?: boolean };
 
 const first = (t: string) => t.split(' ')[0]; // first token of the bold name
 // Only friend requests stay pinned through "mark all read" (they need an explicit Accept/Decline
@@ -164,19 +164,28 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
   // Friend request: Accept writes the mutual edge (live) + chip; Decline drops it.
   // Live success UI waits for the callable — httpsCallable has no offline queue, so an
   // optimistic "✓ Added" would lie when the network is down and no edge was written.
+  // While the callable is in flight the row is `pending`: both buttons are inert (double-tap
+  // would re-invoke the function after its batch deleted the pling → spurious not-found
+  // failure toast; Decline mid-flight could delete the request the server just accepted),
+  // and the row is pre-cached so the unread-snapshot's server-delete (which often arrives
+  // BEFORE the https response) can't unmount it out from under the pending state.
   function onAccept(it: Item) {
-    if (stOf(it.id).done) return;
+    const s = stOf(it.id);
+    if (s.done || s.pending) return;
     if (USE_FIREBASE && uid && it.pling) {
+      doneCache.current.set(it.id, it);
+      setItem(it.id, { pending: true });
       acceptFriendRequest(uid, it.pling)
-        .then(() => { setItem(it.id, { done: true, result: 'added' }); showToast(`✅ Added ${first(it.t)}`); })
-        .catch(() => showToast(`Couldn't add ${first(it.t)} — check connection`));
+        .then(() => { setItem(it.id, { pending: false, done: true, result: 'added' }); showToast(`✅ Added ${first(it.t)}`); })
+        .catch(() => { doneCache.current.delete(it.id); setItem(it.id, { pending: false }); showToast(`Couldn't add ${first(it.t)} — check connection`); });
       return;
     }
     setItem(it.id, { done: true, result: 'added' });
     showToast(`✅ Added ${first(it.t)}`);
   }
   function onDecline(it: Item) {
-    if (stOf(it.id).done) return;
+    const s = stOf(it.id);
+    if (s.done || s.pending) return;
     if (USE_FIREBASE && uid && it.pling) dismissPling(it.id).catch(() => {});
     setItem(it.id, { done: true, result: 'declined' });
   }
@@ -306,9 +315,9 @@ function Dropdown({ visible, onClose, onOpen, topInset }: { visible: boolean; on
                         </Text>
                       </View>
                     ) : isReq ? (
-                      <View style={st.reqBtns}>
-                        <Pressable style={st.declineBtn} onPress={() => onDecline(it)}><Text style={st.declineTxt}>Decline</Text></Pressable>
-                        <Pressable style={[st.btn, { backgroundColor: theme.accent }]} onPress={() => onAccept(it)}><Text style={st.btnTxt}>Accept</Text></Pressable>
+                      <View style={[st.reqBtns, s.pending && { opacity: 0.45 }]}>
+                        <Pressable style={st.declineBtn} disabled={s.pending} onPress={() => onDecline(it)}><Text style={st.declineTxt}>Decline</Text></Pressable>
+                        <Pressable style={[st.btn, { backgroundColor: theme.accent }]} disabled={s.pending} onPress={() => onAccept(it)}><Text style={st.btnTxt}>{s.pending ? 'Adding…' : 'Accept'}</Text></Pressable>
                       </View>
                     ) : it.a === 'Reply' ? (
                       <View style={st.reqBtns}>

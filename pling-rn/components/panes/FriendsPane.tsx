@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSheet } from '@/components/ProfileSheet';
@@ -51,6 +51,12 @@ export function FriendsPane() {
   // hide seeded demo_* friends when "Fake dev data" is OFF
   const live = me?.devData ? liveRaw : liveRaw.filter((f) => !f.uid.startsWith('demo_'));
   const rows: FriendRow[] = USE_FIREBASE ? live.map((f) => friendToRow(f, favSet)) : FRIEND_ROWS;
+  const profRow = profileId ? rows.find((f) => (f.uid ?? f.name) === profileId) ?? null : null;
+  const profLive = profRow?.uid ? live.find((x) => x.uid === profRow.uid) ?? null : null;
+  // If the open profile's row disappears (friend removed, or live listeners paused after the
+  // 20s background grace empties the list), close the sheet for good — otherwise it would pop
+  // back open on its own when the listeners reattach and the row returns.
+  useEffect(() => { if (profileId && !profRow) setProfileId(null); }, [profileId, profRow]);
 
   // incoming friend requests = 'Add' plings (live); mock keeps a demo card. Hide when none.
   const plings = useMyPlings();
@@ -247,29 +253,23 @@ export function FriendsPane() {
       </ScrollView>
       </KeyboardAvoidingView>
 
-      {(() => {
-        const profRow = profileId ? rows.find((f) => (f.uid ?? f.name) === profileId) ?? null : null;
-        const profLive = profRow?.uid ? live.find((x) => x.uid === profRow.uid) ?? null : null;
-        return (
-          <ProfileSheet
-            name={profRow?.name ?? null}
-            onClose={() => setProfileId(null)}
-            profileData={USE_FIREBASE ? (profLive ? profileFromFriend(profLive) : null) : undefined}
-            favorite={USE_FIREBASE ? favSet.has(profRow?.uid ?? '') : undefined}
-            onToggleFavorite={USE_FIREBASE && uid ? (on) => {
-              if (profRow?.uid) toggleFavorite(uid, profRow.uid, on).catch(() => {});
-            } : undefined}
-            onPling={USE_FIREBASE && uid ? (activity) => {
-              if (!profRow?.uid) return;
-              const myName = me?.name ?? 'Someone';
-              sendPling({ toUid: profRow.uid, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
-            } : undefined}
-            onRemove={USE_FIREBASE && uid ? () => {
-              if (profRow?.uid) removeFriend(uid, profRow.uid).catch(() => {});
-            } : undefined}
-          />
-        );
-      })()}
+      <ProfileSheet
+        name={profRow?.name ?? null}
+        onClose={() => setProfileId(null)}
+        profileData={USE_FIREBASE ? (profLive ? profileFromFriend(profLive) : null) : undefined}
+        favorite={USE_FIREBASE ? favSet.has(profRow?.uid ?? '') : undefined}
+        onToggleFavorite={USE_FIREBASE && uid ? (on) => {
+          if (profRow?.uid) toggleFavorite(uid, profRow.uid, on).catch(() => {});
+        } : undefined}
+        onPling={USE_FIREBASE && uid ? (activity) => {
+          if (!profRow?.uid) return;
+          const myName = me?.name ?? 'Someone';
+          sendPling({ toUid: profRow.uid, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
+        } : undefined}
+        onRemove={USE_FIREBASE && uid ? () => {
+          if (profRow?.uid) removeFriend(uid, profRow.uid).catch(() => {});
+        } : undefined}
+      />
     </View>
   );
 }

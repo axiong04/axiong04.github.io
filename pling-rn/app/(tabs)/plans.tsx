@@ -383,7 +383,7 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
 
           {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
             : list.map((x) => (
-              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
+              <Animated.View key={`${tab}:${x.i}:${x.name}`} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
                 <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
                 <View style={{ flex: 1 }}>
                   <Text style={st.evRowN}>{isMeP(x) ? 'You' : x.name}</Text>

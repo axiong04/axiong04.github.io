@@ -297,6 +297,10 @@ export default function Home() {
   const favSet = useFavorites(USE_FIREBASE ? uid : null);
   const friendsData = USE_FIREBASE ? liveFriends.map((f, i) => friendToMock(f, i, favSet, me?.geo)) : FRIENDS;
   const profFriend = profileId ? friendsData.find((f) => f.id === profileId) ?? null : null;
+  // If the open profile's row disappears (friend removed, or live listeners paused after the
+  // 20s background grace empties friendsData), close the sheet for good — otherwise the sheet
+  // would pop back open on its own when the listeners reattach and the row returns.
+  useEffect(() => { if (profileId && !profFriend) setProfileId(null); }, [profileId, profFriend]);
 
   const sortedFriends = useMemo(() => {
     const arr = [...friendsData];
@@ -1166,7 +1170,7 @@ function HomeEventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onS
 
           {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
             : list.map((x) => (
-              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
+              <Animated.View key={`${tab}:${x.i}:${x.name}`} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
                 <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
                 <View style={{ flex: 1 }}>
                   <Text style={st.evRowN}>{isMeP(x) ? 'You' : x.name}</Text>
