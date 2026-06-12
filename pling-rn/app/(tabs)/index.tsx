@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import Animated, { interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { StatusSlider } from '@/components/StatusSlider';
 import { HeroBubbles } from '@/components/HeroBubbles';
 import { AppName } from '@/components/AppName';
@@ -15,7 +15,7 @@ import { Rise, FadeUp } from '@/components/Rise';
 import { Avatar, Dot, EmptyState } from '@/components/ui';
 import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
-import { FRIENDS, HANGOUTS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type MockRoutine, type You } from '@/data/mock';
+import { FRIENDS, HANGOUTS, PLANS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, type MockHangout, type MockPlan, type MockRoutine, type PlanStatus, type You } from '@/data/mock';
 import { RoutineEditor } from '@/components/RoutineEditor';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
@@ -27,11 +27,11 @@ import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
-import { useMe, useMyFriends, useMyHangouts, useUsers } from '@/lib/live';
+import { useMe, useMyFriends, useMyHangouts, useMyPlings, useUsers } from '@/lib/live';
 import { useRoutines, createRoutine, updateRoutine, deleteRoutineDoc } from '@/lib/hooks/useRoutines';
 import { sendPling } from '@/lib/hooks/usePlings';
-import { createHangout, setRsvp as liveSetRsvp } from '@/lib/hooks/useHangouts';
-import { friendToMock, friendsToInvite, profileFromMock, hangoutToHome, type InvitePerson } from '@/lib/adapters';
+import { createHangout, deleteHangout, leaveHangout, setRsvp as liveSetRsvp, updateHangoutNote } from '@/lib/hooks/useHangouts';
+import { friendToMock, friendsToInvite, hangoutToPlan, hangoutToHome, profileFromMock, type InvitePerson } from '@/lib/adapters';
 import { getDeviceLocation, writeMyLocation, clearMyLocation } from '@/lib/location';
 import { unregisterPush } from '@/lib/push';
 import { useLocationWatch } from '@/lib/hooks/useLocation';
@@ -42,6 +42,14 @@ import { seedDemo, unseedDemo } from '@/lib/seed';
 import type { Rsvp } from '@/lib/types';
 
 const AP = Animated.createAnimatedComponent(Pressable);
+const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
+const GS = { x: 0, y: 0 };
+const GE = { x: 1, y: 1 };
+const countsOf = (p: MockPlan) => ({
+  going: (p.people ?? []).filter((x) => x.st === 'going').length,
+  maybe: (p.people ?? []).filter((x) => x.st === 'maybe').length,
+  other: (p.people ?? []).filter((x) => x.st === 'invited' || x.st === 'cant').length,
+});
 const DURS: { label: string; secs: number | null }[] = [
   { label: '15 min', secs: 900 }, { label: '30 min', secs: 1800 }, { label: '45 min', secs: 2700 },
   { label: '1 hr', secs: 3600 }, { label: '2 hr', secs: 7200 }, { label: 'Until I turn it off', secs: null },
@@ -57,6 +65,40 @@ const fmtCountdown = (s: number) => {
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
   const p = (n: number) => String(n).padStart(2, '0');
   return hh > 0 ? `${hh}:${p(mm)}:${p(ss)}` : `${mm}:${p(ss)}`;
+};
+/* ---- Upcoming tab (replaces Invites) ---- */
+type UpItem = { id: string; emoji: string; name: string; when: string; loc: string; faces: string[]; badge: 'respond' | 'hosting' | 'going' | 'maybe' | 'cant' };
+const UPCOMING_MOCK: UpItem[] = [
+  { id: 'u1', emoji: '🎮', name: 'Smash night', when: 'Tonight 8:00 PM', loc: 'My place', faces: ['ME', 'JM', 'DF'], badge: 'hosting' },
+  { id: 'u2', emoji: '🏀', name: 'Pickup at RPAC', when: 'Today 4:00 PM', loc: 'RPAC Gym', faces: ['JM', 'ME', 'AT'], badge: 'respond' },
+  { id: 'u3', emoji: '📚', name: 'Midterm cram session', when: 'Tomorrow 2:00 PM', loc: 'Thompson Library', faces: ['EC', 'DF'], badge: 'respond' },
+];
+/* "happening today" heuristic over the display string. */
+const isToday = (w: string) => /^(today|tonight|now)/i.test(w.trim());
+/* parse "8:00 PM" out of a when-label → minutes since midnight (sort key; 9999 = unknown). */
+const whenMins = (w: string): number => {
+  const m = w.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
+  if (!m) return 9999;
+  let h = parseInt(m[1], 10) % 12;
+  if (/pm/i.test(m[3])) h += 12;
+  return h * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+};
+
+/* Relative time for pling responses ("now" / "12 min ago" / "3h ago"). */
+const agoShort = (ts: any): string => {
+  const ms = ts?.toMillis?.();
+  if (!ms) return 'now';
+  const m = Math.floor(Math.max(0, Date.now() - ms) / 60_000);
+  if (m < 1) return 'now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+};
+/* Settings display: E.164 → "+1 (614) 632-2153"; non-US numbers show as-is. */
+const fmtPhone = (e164?: string | null) => {
+  if (!e164) return USE_FIREBASE ? '—' : '+1 (614) 555-0142'; // mock keeps the demo number
+  const m = e164.match(/^\+1(\d{3})(\d{3})(\d{4})$/);
+  return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : e164;
 };
 
 export default function Home() {
@@ -106,8 +148,10 @@ export default function Home() {
   const [added, setAdded] = useState<Set<string>>(new Set());
 
   const [hangouts, setHangouts] = useState<MockHangout[]>(HANGOUTS.map((h) => ({ ...h })));
+  const [homePlans, setHomePlans] = useState<MockPlan[]>(() => PLANS.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
+  const [evId, setEvId] = useState<string | null>(null);
 
-  const { uid } = useAuth();
+  const { uid, user } = useAuth();
   const { me, setStatus, setUserField } = useMe();
   const [localAvail, setLocalAvail] = useState(false);
   const available = USE_FIREBASE ? me?.status === 'free' : localAvail;
@@ -273,10 +317,106 @@ export default function Home() {
   const invites = homeHangouts.filter((h) => h.you === 'invited');
   const live = homeHangouts.filter((h) => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
 
+  // Pling responses — accepted ('Yes' receipts) and "can't make it" declines, newest first.
+  // Live: from the shared unread pling stream (cleared by "Mark all read" in the bell).
+  const myPlings = useMyPlings();
+  const responses = USE_FIREBASE
+    ? myPlings
+        .filter((p) => (me?.devData ? true : !p.id.startsWith('demo_')))
+        .filter((p) => p.action === 'Yes' || (p.activity ?? '').includes("can't make it"))
+        .map((p) => ({ id: p.id, e: p.emoji || '💬', text: p.text, m: agoShort(p.createdAt), yes: p.action === 'Yes' }))
+    : [
+        { id: 'r1', e: '🎉', text: 'Emily is in · Coffee run', m: '5 min ago', yes: true },
+        { id: 'r2', e: '💬', text: "Daniel: can't make it", m: '1h ago', yes: false },
+      ];
+
+  // Upcoming tab: compact plan previews — needs-response first, then by start time.
+  const upcoming: UpItem[] = useMemo(() => {
+    const list: UpItem[] = USE_FIREBASE && uid
+      ? homeHangouts.map((h) => ({
+          id: h.id, emoji: h.emoji, name: h.title, when: h.when, loc: h.place,
+          faces: [...new Set([h.hostI, ...h.going])],
+          badge: h.you === 'invited' ? 'respond' : h.you === 'host' ? 'hosting' : h.you === 'cant' ? 'cant' : h.you === 'maybe' ? 'maybe' : 'going',
+        }))
+      : UPCOMING_MOCK;
+    return [...list].sort((a, b) =>
+      (a.badge === 'respond' ? 0 : 1) - (b.badge === 'respond' ? 0 : 1) || whenMins(a.when) - whenMins(b.when));
+  }, [homeHangouts, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // urgent = unresponded invites + plans happening today (each card counted once)
+  const urgentCount = upcoming.filter((u) => u.badge === 'respond' || (isToday(u.when) && u.badge !== 'cant')).length;
+
+  const evPlan: MockPlan | null = useMemo(() => {
+    if (!evId) return null;
+    if (USE_FIREBASE && uid) {
+      const h = liveHangouts.find((h) => h.id === evId);
+      return h ? hangoutToPlan(h, hUsers, uid) : null;
+    }
+    const byId = homePlans.find((p) => p.id === evId);
+    if (byId) return byId;
+    const up = UPCOMING_MOCK.find((u) => u.id === evId);
+    return up ? homePlans.find((p) => p.name === up.name) ?? null : null;
+  }, [evId, liveHangouts, hUsers, uid, homePlans]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Today reminder banner — soonest plan today that you're hosting/going to; shows once per mount.
+  const [banner, setBanner] = useState<UpItem | null>(null);
+  const bannerShown = useRef(false);
+  useEffect(() => {
+    if (bannerShown.current) return;
+    const elig = upcoming
+      .filter((u) => isToday(u.when) && (u.badge === 'hosting' || u.badge === 'going'))
+      .sort((a, b) => whenMins(a.when) - whenMins(b.when));
+    if (!elig.length) return;
+    bannerShown.current = true;
+    setBanner(elig[0]);
+  }, [upcoming]);
+
   const setRsvp = (id: string, choice: You) => {
     if (USE_FIREBASE && uid) liveSetRsvp(id, uid, choice as Rsvp).catch(() => {});
     else setHangouts((hs) => hs.map((h) => (h.id === id ? { ...h, you: choice } : h)));
     flash('Replied · ' + (choice === 'going' ? "you're in 🎉" : choice));
+  };
+  const rsvpPlan = (planId: string, choice: PlanStatus) => {
+    if (USE_FIREBASE && uid) {
+      if (choice !== 'invited') liveSetRsvp(planId, uid, choice as Rsvp).catch(() => {});
+    } else {
+      setHomePlans((ps) => ps.map((p) => {
+        if (p.id !== planId) return p;
+        const people = [...(p.people ?? [])];
+        const i = people.findIndex((x) => x.i === 'ME');
+        if (i >= 0) people[i] = { ...people[i], st: choice };
+        else people.unshift({ i: 'ME', name: 'You', st: choice, circle: 'You' });
+        return { ...p, people };
+      }));
+    }
+    flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
+  };
+  const deletePlanFromHome = (planId: string) => {
+    if (USE_FIREBASE) deleteHangout(planId).catch(() => {});
+    else setHomePlans((ps) => ps.filter((p) => p.id !== planId));
+    setEvId(null); flash('Event deleted');
+  };
+  const leavePlanFromHome = (planId: string) => {
+    if (USE_FIREBASE && uid) leaveHangout(planId, uid).catch(() => {});
+    else setHomePlans((ps) => ps.filter((p) => p.id !== planId));
+    setEvId(null); flash('Left the event');
+  };
+  const nudgePlan = (planId: string) => {
+    if (USE_FIREBASE && uid) {
+      const h = liveHangouts.find((x) => x.id === planId);
+      if (h) {
+        const myName = me?.name ?? 'Someone';
+        const pending = h.members.filter((m) => m !== uid && !h.rsvps[m]);
+        pending.forEach((m) => sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: '⚡', text: `${myName} nudged you · ${h.title}`, action: 'Join', hangoutId: h.id }).catch(() => {}));
+        flash(pending.length ? `Nudged ${pending.length} pending ⚡` : 'Everyone already replied');
+        return;
+      }
+    }
+    flash("Nudged everyone who hasn't replied ⚡");
+  };
+  const savePlanNote = (planId: string, note: string) => {
+    if (USE_FIREBASE) updateHangoutNote(planId, note).catch(() => {});
+    else setHomePlans((ps) => ps.map((p) => (p.id === planId ? { ...p, note } : p)));
+    flash('Announcement pinned 📌');
   };
   function pickDur(d: { label: string; secs: number | null }) {
     setDurLabel(d.secs == null ? 'Until I turn it off' : 'Free for ' + d.label);
@@ -395,11 +535,25 @@ export default function Home() {
         {/* segmented */}
         <Rise delay={100} style={st.feedHead}>
           <View style={st.segmented}>
-            {(['friends', 'invites'] as const).map((k) => (
-              <Pressable key={k} style={[st.segBtn, feed === k && st.segBtnActive, feed === k && { shadowColor: theme.accent }]} onPress={() => setFeed(k)}>
-                <Text style={[st.segTxt, feed === k && st.segTxtActive, feed === k && { color: theme.accent }]}>{k === 'friends' ? 'Friends' : 'Invites'}</Text>
-              </Pressable>
-            ))}
+            {(['friends', 'invites'] as const).map((k) => {
+              // Upcoming turns urgent (accent + count pill) when invites await a response
+              // or a plan is happening today; otherwise it sits neutral gray.
+              const urgent = k === 'invites' && urgentCount > 0;
+              return (
+                <Pressable key={k} style={[st.segBtn, feed === k && st.segBtnActive, feed === k && { shadowColor: theme.accent }]} onPress={() => setFeed(k)}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 6 }}>
+                    <Text style={[st.segTxt, feed === k && st.segTxtActive, (feed === k || urgent) && { color: theme.accent }]}>
+                      {k === 'friends' ? 'Friends' : 'Upcoming'}
+                    </Text>
+                    {urgent && (
+                      <View style={[st.segBadge, { backgroundColor: theme.accent }]}>
+                        <Text style={st.segBadgeTxt}>{urgentCount}</Text>
+                      </View>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
         </Rise>
 
@@ -466,12 +620,46 @@ export default function Home() {
               )}
           </View>
 
-          {/* INVITES */}
+          {/* UPCOMING — compact plan previews (needs-response first), pling responses below */}
           <View style={{ display: feed === 'invites' ? 'flex' : 'none' }}>
-            {invites.length > 0 && <Text style={st.invSection}>INVITES</Text>}
-            {invites.map((h) => <InviteCard key={h.id} h={h} onRsvp={setRsvp} />)}
-            <Text style={st.invSection}>HAPPENING NOW</Text>
-            {live.length ? live.map((h) => <InviteCard key={h.id} h={h} onRsvp={setRsvp} />) : <Text style={st.empty}>Nothing live right now.</Text>}
+            {upcoming.length === 0 && <Text style={st.empty}>No upcoming plans — start a hangout or join one.</Text>}
+            {upcoming.map((u) => {
+              const isHost = u.badge === 'hosting';
+              const planId = USE_FIREBASE ? u.id : (homePlans.find((p) => p.name === u.name)?.id ?? u.id);
+              const handleLong = () => {
+                if (isHost) {
+                  Alert.alert('Delete event', `Delete "${u.name}"? This can't be undone.`, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete', style: 'destructive', onPress: () => deletePlanFromHome(planId) },
+                  ]);
+                } else {
+                  Alert.alert('Leave event', `Leave "${u.name}"? You'll be removed from the guest list.`, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Leave', style: 'destructive', onPress: () => leavePlanFromHome(planId) },
+                  ]);
+                }
+              };
+              return <UpcomingCard key={u.id} u={u} onPress={() => setEvId(u.id)} onLongPress={handleLong} />;
+            })}
+
+            {responses.length > 0 && <Text style={st.invSection}>RESPONSES</Text>}
+            {responses.map((r) => (
+              <View key={r.id} style={[st.invCard, st.cardShadow]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12 }}>
+                  <View style={[st.invIcon, { backgroundColor: r.yes ? 'rgba(32, 201, 151,0.12)' : '#f6eef1' }]}><Text style={{ fontSize: 21 }}>{r.e}</Text></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.invTitle}>{r.text}</Text>
+                    <Text style={st.invSub}>{r.m}</Text>
+                  </View>
+                  <Text style={[st.invPill, r.yes
+                    ? { color: colors.free, backgroundColor: 'rgba(32, 201, 151,0.14)' }
+                    : { color: colors.textGray, backgroundColor: '#f6eef1' }]}>
+                    {r.yes ? '✓ Accepted' : "✕ Can't"}
+                  </Text>
+                </View>
+              </View>
+            ))}
+
           </View>
         </FadeUp>
 
@@ -484,6 +672,15 @@ export default function Home() {
       </AP>
 
       <Toast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
+
+      {/* today reminder — soonest plan you're going to / hosting today */}
+      {banner && (
+        <TodayBanner
+          item={banner} topInset={insets.top}
+          onPress={() => { setBanner(null); router.push('/plans'); }}
+          onDone={() => setBanner(null)}
+        />
+      )}
 
       {/* duration picker */}
       <ProfileSheet
@@ -633,6 +830,8 @@ export default function Home() {
       <RoutineEditor visible={rtOpen} mode={rtMode} initial={rtInitial} onClose={closeRoutine} onSave={saveRoutine} onDelete={deleteRoutine} friends={inviteList} />
       <CalendarSheet visible={calSheetOpen} onClose={closeCalSheet} connected={cal.connected} onConnectApple={onConnectApple} onDisconnect={onDisconnectCal} />
 
+      <HomeEventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={rsvpPlan} onDelete={deletePlanFromHome} onLeave={leavePlanFromHome} onNudge={nudgePlan} onSaveNote={savePlanNote} flash={flash} topInset={insets.top} />
+
       <AnimatedSheet visible={setOpen} onClose={() => setSetOpen(false)}>
         <SetSlide key={setView}>
           {setView === 'main' && (
@@ -664,7 +863,7 @@ export default function Home() {
               ) : (
                 <SetRow icon="👤" t="Display name" s="Tap to edit · how friends see you" onPress={() => { setName(nameVal || 'You'); setEditingName(true); }} right={<Text style={st.rowVal}>{nameVal || 'You'}</Text>} />
               )}
-              <SetRow icon="📱" t="Phone number" s="Used to find your contacts" right={<Text style={st.rowVal}>+1 (614) 555-0142</Text>} />
+              <SetRow icon="📱" t="Phone number" s="Used to find your contacts" right={<Text style={st.rowVal}>{fmtPhone(user?.phoneNumber)}</Text>} />
               {USE_FIREBASE && uid && (
                 <SetRow icon="🧪" t="Fake dev data" s="Show demo friends, plans & plings" right={
                   <Toggle on={!!me?.devData} onToggle={() => {
@@ -829,6 +1028,194 @@ function SetRow({ icon, t, s, right, onPress }: { icon: string; t: string; s: st
     : <View style={[st.calBanner, { shadowColor: theme.accent }]}>{inner}</View>;
 }
 
+/* ---- Upcoming tab: compact plan preview (Plans-tab card style, tightened) ---- */
+function UpcomingCard({ u, onPress, onLongPress }: { u: UpItem; onPress: () => void; onLongPress?: () => void }) {
+  const { theme } = useTheme();
+  const badge = u.badge === 'hosting' ? { label: 'Hosting', color: colors.free, bg: 'rgba(32, 201, 151,0.14)' }
+    : u.badge === 'going' ? { label: 'Going', color: colors.free, bg: 'rgba(32, 201, 151,0.14)' }
+    : u.badge === 'maybe' ? { label: 'Maybe', color: '#c98a00', bg: 'rgba(255,204,51,0.2)' }
+    : u.badge === 'cant' ? { label: "Can't", color: '#e23b3b', bg: 'rgba(255,90,90,0.14)' }
+    : null; // respond → pulsing pill
+  return (
+    <Pressable style={[st.upcCard, st.cardShadow, u.badge === 'cant' && { opacity: 0.58 }]} onPress={onPress} onLongPress={onLongPress} delayLongPress={400}>
+      <View style={[st.invIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 21 }}>{u.emoji}</Text></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={st.upcName}>{u.name}</Text>
+        <Text style={[st.upcWhen, { color: theme.accent }]}>{u.when}</Text>
+        <Text style={st.upcLoc}>{u.loc}</Text>
+        <View style={{ flexDirection: 'row', marginTop: 7 }}>
+          {u.faces.slice(0, 5).map((i, k) => (
+            <LinearGradient key={i + k} colors={['#ff8a5c', '#9a5cf0']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[st.invFace, k > 0 && { marginLeft: -8 }]}>
+              <Text style={st.invFaceTxt}>{i}</Text>
+            </LinearGradient>
+          ))}
+          {u.faces.length > 5 && <View style={[st.invFace, { marginLeft: -8, backgroundColor: '#ece2e8' }]}><Text style={[st.invFaceTxt, { color: colors.textGray }]}>+{u.faces.length - 5}</Text></View>}
+        </View>
+      </View>
+      {badge
+        ? <View style={[st.upcBadge, { backgroundColor: badge.bg }]}><Text style={[st.upcBadgeTxt, { color: badge.color }]}>• {badge.label}</Text></View>
+        : <RespondPulse />}
+    </Pressable>
+  );
+}
+
+/* Pulsing "Respond" pill — same treatment as the Plans tab badge. */
+function RespondPulse() {
+  const { theme } = useTheme();
+  const sh = useSharedValue(0);
+  useEffect(() => { sh.value = withRepeat(withSequence(withTiming(1, { duration: 1200, easing: EASE }), withTiming(0, { duration: 1200, easing: EASE })), -1); }, []); // eslint-disable-line
+  const s = useAnimatedStyle(() => ({ shadowRadius: 12 + sh.value * 6, shadowOpacity: 0.32 + sh.value * 0.23 }));
+  return (
+    <Animated.View style={[st.upcBadge, { backgroundColor: theme.accent, shadowColor: theme.accent, shadowOffset: { width: 0, height: 4 }, elevation: 6 }, s]}>
+      <Text style={[st.upcBadgeTxt, { color: '#fff' }]}>• Respond</Text>
+    </Animated.View>
+  );
+}
+
+/* ---- Event detail modal (Home tab — same as Plans tab EventModal) ---- */
+function HomeEventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveNote, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onLeave: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; flash: (m: string) => void; topInset: number }) {
+  const { theme } = useTheme();
+  const [mounted, setMounted] = useState(!!plan);
+  const [disp, setDisp] = useState<MockPlan | null>(plan);
+  const [tab, setTab] = useState<'going' | 'maybe' | 'other'>('going');
+  const [note, setNote] = useState('');
+  const [nudged, setNudged] = useState(false);
+  const ty = useSharedValue(1);
+  useEffect(() => { if (plan) { setDisp(plan); } }, [plan]);
+  useEffect(() => {
+    if (plan) { setMounted(true); setTab('going'); setNote(plan.note ?? ''); setNudged(false); ty.value = withTiming(0, { duration: 360, easing: SHEET }); }
+    else if (mounted) { ty.value = withTiming(1, { duration: 360, easing: SHEET }, (f) => f && runOnJS(setMounted)(false)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan?.id]);
+  const s = useAnimatedStyle(() => ({ transform: [{ translateY: `${ty.value * 100}%` as any }] }));
+  if (!mounted || !disp) return null;
+  const p = disp;
+  const c = countsOf(p);
+  const me = (p.people ?? []).find((x) => x.i === 'ME');
+  const myStatus = (me?.st === 'going' || me?.st === 'maybe' || me?.st === 'cant') ? me.st : 'going';
+  const list = (p.people ?? []).filter((x) => tab === 'other' ? (x.st === 'invited' || x.st === 'cant') : x.st === tab);
+
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[st.evModal, { paddingTop: topInset }, s]}>
+        <View style={st.evTop}>
+          <Pressable style={st.evBack} onPress={onClose}><Ionicons name="chevron-back" size={22} color={colors.textDark} /></Pressable>
+        </View>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={st.evScroll} showsVerticalScrollIndicator={false}>
+          <View style={[st.evIconLg, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 32 }}>{p.emoji}</Text></View>
+          <Text style={st.evTitle}>{p.name}</Text>
+          <Text style={[st.evWhen, { color: theme.accent }]}>{p.when}</Text>
+          <Pressable style={st.evLoc} onPress={() => Linking.openURL('https://maps.google.com/?q=' + encodeURIComponent(p.loc))}>
+            <Text>📍</Text><Text style={st.evLocTxt}>{p.loc}</Text>
+          </Pressable>
+
+          {!!p.code && (
+            <Pressable
+              style={[st.evCode, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)`, borderColor: `rgba(${theme.accentRgb}, 0.28)` }]}
+              onPress={() => Share.share({ message: `Join "${p.name}" on Pling — enter code ${p.code} in the Plans tab 🎉` }).catch(() => {})}
+            >
+              <Text style={[st.evCodeLbl, { color: theme.accent }]}>INVITE CODE</Text>
+              <Text style={[st.evCodeTxt, { color: theme.accent }]}>{p.code}</Text>
+              <Ionicons name="share-outline" size={15} color={theme.accent} />
+            </Pressable>
+          )}
+
+          {p.mine ? (
+            <View style={[st.evStatuspill, { backgroundColor: 'rgba(32, 201, 151,0.14)' }]}><Text style={[st.evStatusDot, { color: colors.free }]}>•</Text><Text style={[st.evStatusTxt, { color: colors.free }]}>You're hosting</Text></View>
+          ) : (
+            <>
+              <Text style={st.evMyrsvpLabel}>YOUR RSVP</Text>
+              <View style={st.evMyrsvp}>
+                {(['going', 'maybe', 'cant'] as const).map((r) => {
+                  const active = myStatus === r;
+                  const col = r === 'going' ? colors.free : r === 'maybe' ? '#c98a00' : '#d9534f';
+                  return (
+                    <Pressable key={r} style={[st.evMyrsvpBtn, active && st.evMyrsvpActive]} onPress={() => { onRsvp(p.id, r); setTab(r === 'cant' ? 'other' : r); }}>
+                      <Text style={{ color: col, fontWeight: '700', fontSize: 13.5, opacity: active ? 1 : 0.5 }}>{r === 'going' ? 'Going' : r === 'maybe' ? 'Maybe' : "Can't"}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          )}
+
+          <View style={st.evTabs}>
+            {([['going', 'Going', c.going], ['maybe', 'Maybe', c.maybe], ['other', 'Invited', c.other]] as const).map(([key, label, n]) => (
+              <Pressable key={key} style={[st.evTab, tab === key && st.evTabActive, tab === key && { shadowColor: theme.accent }]} onPress={() => setTab(key)}>
+                <Text style={[st.evTabTxt, tab === key && { color: theme.accent }]}>{label} <Text style={st.evTabCt}>{n}</Text></Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
+            : list.map((x) => (
+              <Animated.View key={tab + x.i} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, x.i === 'ME' && st.evRowYou, x.i === 'ME' && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
+                <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.evRowN}>{x.i === 'ME' ? 'You' : x.name}</Text>
+                  <Text style={st.evCirclePill}>{x.st === 'cant' ? "Can't make it" : x.circle}</Text>
+                </View>
+              </Animated.View>
+            ))}
+
+          {!p.mine && (
+            <Pressable style={st.evDelete} onPress={() => Alert.alert('Leave event', `Leave "${p.name}"? You'll be removed from the guest list.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Leave', style: 'destructive', onPress: () => onLeave(p.id) }])}>
+              <Text style={st.evDeleteTxt}>Leave event</Text>
+            </Pressable>
+          )}
+
+          {p.mine && (
+            <View style={st.evHost}>
+              <Text style={st.evHostLabel}>HOST TOOLS</Text>
+              <Pressable style={[st.evNudge, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }, nudged && st.evNudgeDone]} onPress={() => { setNudged(true); onNudge(p.id); setTimeout(() => setNudged(false), 2200); }}>
+                <Text style={[st.evNudgeTxt, { color: theme.accent }, nudged && { color: '#fff' }]}>{nudged ? '✓ Nudged pending invites' : '⚡ Nudge Pending Invites'}</Text>
+              </Pressable>
+              <View style={{ marginTop: 22 }}>
+                <Text style={[st.evHostLabel, { marginTop: 4 }]}>HOST ANNOUNCEMENT PINBOARD</Text>
+                <TextInput style={st.evPin} multiline textAlignVertical="top" value={note} onChangeText={setNote} placeholder="Pin a note for attendees — logistics, what to bring, where to meet…" placeholderTextColor={colors.textGray} />
+                <Pressable style={[st.evPinSave, { backgroundColor: theme.accent }]} onPress={() => onSaveNote(p.id, note)}><Text style={st.evPinSaveTxt}>Save note</Text></Pressable>
+              </View>
+              <Pressable style={st.evDelete} onPress={() => Alert.alert('Delete event', `Delete "${p.name}"? This can't be undone.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(p.id) }])}>
+                <Text style={st.evDeleteTxt}>Delete event</Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
+    </Modal>
+  );
+}
+
+/* Today reminder — slides down from the top, auto-dismisses after 4s, taps through to Plans. */
+function TodayBanner({ item, topInset, onPress, onDone }: { item: UpItem; topInset: number; onPress: () => void; onDone: () => void }) {
+  const { theme } = useTheme();
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withTiming(1, { duration: 380, easing: SHEET });
+    const t = setTimeout(() => { p.value = withTiming(0, { duration: 320, easing: EASE }, (f) => f && runOnJS(onDone)()); }, 4000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const s = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: -72 * (1 - p.value) }] }));
+  const friendsGoing = item.faces.filter((f) => f !== 'ME').length;
+  return (
+    <Animated.View style={[st.todayBanner, { top: topInset + 8, shadowColor: theme.accent }, s]}>
+      <Pressable style={st.todayBannerRow} onPress={onPress}>
+        <Text style={{ fontSize: 20 }}>{item.emoji}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={st.todayBannerTxt} numberOfLines={1}>
+            <Text style={{ fontWeight: '800' }}>{item.name}</Text> · {item.when}
+          </Text>
+          <Text style={[st.todayBannerSub, { color: theme.accent }]}>{friendsGoing} friend{friendsGoing === 1 ? '' : 's'} going</Text>
+        </View>
+        <Text style={[st.todayBannerChev, { color: theme.accent }]}>›</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You) => void }) {
   const { theme } = useTheme();
   const pill = { host: 'Hosting', going: 'Going', maybe: 'Maybe', cant: "Can't", invited: '' }[h.you];
@@ -842,7 +1229,10 @@ function InviteCard({ h, onRsvp }: { h: MockHangout; onRsvp: (id: string, c: You
             <Text style={st.invTitle}>{h.title}</Text>
             {!isInvited && pill ? <Text style={[st.invPill, pillStyle(h.you, theme)]}>{pill}</Text> : null}
           </View>
-          <Text style={st.invSub}>{isInvited ? `${h.host} invited you · ${h.place}` : `${h.host} · ${h.place} · ${h.when}`}</Text>
+          <Text style={st.invSub}>
+            {isInvited ? `${h.host} invited you · ${h.place}` : `${h.host} · ${h.place} · ${h.when}`}
+            {h.group ? ` · 👥 ${h.group}` : ''}
+          </Text>
         </View>
       </View>
       {!isInvited && h.going.length > 0 && (
@@ -944,6 +1334,22 @@ const st = StyleSheet.create({
   timerAway: { color: colors.textGray, backgroundColor: '#f6eef1' },
 
   invSection: { fontSize: 14, fontWeight: '700', color: colors.textGray, marginTop: 4, marginBottom: 12, marginLeft: 2 },
+  // Upcoming segment badge — inline filled pill with the urgent count
+  segBadge: { minWidth: 17, height: 17, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
+  segBadgeTxt: { color: '#fff', fontSize: 10.5, fontWeight: '800' },
+  // Upcoming compact plan card (Plans-tab card style, tightened for Home)
+  upcCard: { flexDirection: 'row', alignItems: 'flex-start', columnGap: 12, backgroundColor: '#fff', borderRadius: 18, padding: 13, marginBottom: 10 },
+  upcName: { fontSize: 15, fontWeight: '700', color: colors.textDark },
+  upcWhen: { fontSize: 12.5, fontWeight: '700', marginTop: 2 },
+  upcLoc: { fontSize: 12, color: colors.textGray, marginTop: 1 },
+  upcBadge: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, marginTop: 1 },
+  upcBadgeTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.1 },
+  // today reminder banner — white card sliding down from the top
+  todayBanner: { position: 'absolute', left: 16, right: 16, backgroundColor: '#fff', borderRadius: 18, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 10, zIndex: 50 },
+  todayBannerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, paddingVertical: 12, paddingHorizontal: 15 },
+  todayBannerTxt: { fontSize: 13.5, color: colors.textDark, fontWeight: '600' },
+  todayBannerSub: { fontSize: 12, fontWeight: '700', marginTop: 1 },
+  todayBannerChev: { fontSize: 20, fontWeight: '300' },
   invCard: { backgroundColor: '#fff', borderRadius: 18, padding: 14, marginBottom: 12 },
   invIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   invTitle: { fontSize: 15.5, fontWeight: '700', color: colors.textDark },
@@ -1058,4 +1464,46 @@ const st = StyleSheet.create({
   schedLeg: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
   schedSw: { width: 12, height: 12, borderRadius: 4 },
   schedLegTxt: { fontSize: 11.5, fontWeight: '600', color: colors.textGray },
+
+  evModal: { ...StyleSheet.absoluteFillObject, backgroundColor: '#fff' },
+  evTop: { paddingTop: 8, paddingHorizontal: 22, paddingBottom: 4 },
+  evBack: { width: 40, height: 40, borderRadius: 13, backgroundColor: '#f8f0f3', alignItems: 'center', justifyContent: 'center' },
+  evScroll: { paddingTop: 8, paddingHorizontal: 22, paddingBottom: 30 },
+  evIconLg: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  evTitle: { fontSize: 27, fontWeight: '800', color: colors.textDark, letterSpacing: -0.6, lineHeight: 30 },
+  evWhen: { fontSize: 15, fontWeight: '700', color: colors.accent, marginTop: 7 },
+  evLoc: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginTop: 4 },
+  evLocTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray, textDecorationLine: 'underline' },
+  evCode: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 12, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  evCodeLbl: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
+  evCodeTxt: { fontSize: 14, fontWeight: '800', letterSpacing: 1.5 },
+  evStatuspill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 6, paddingVertical: 5, paddingLeft: 9, paddingRight: 11, borderRadius: 9, marginTop: 13 },
+  evStatusDot: { fontSize: 13 },
+  evStatusTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.2 },
+  evMyrsvpLabel: { fontSize: 11.5, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 14, marginBottom: 8, marginHorizontal: 2 },
+  evMyrsvp: { flexDirection: 'row', backgroundColor: '#f6eef1', borderRadius: 13, padding: 3, columnGap: 3 },
+  evMyrsvpBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
+  evMyrsvpActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  evTabs: { flexDirection: 'row', backgroundColor: '#f1e7ec', borderRadius: 14, padding: 3, columnGap: 3, marginTop: 22, marginBottom: 14 },
+  evTab: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
+  evTabActive: { backgroundColor: '#fff', shadowColor: '#e1457e', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  evTabTxt: { fontSize: 13, fontWeight: '700', color: colors.textGray },
+  evTabCt: { fontWeight: '800', opacity: 0.6 },
+  evRow: { flexDirection: 'row', alignItems: 'center', columnGap: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#f6eef1', borderRadius: 16, paddingVertical: 11, paddingHorizontal: 13, marginBottom: 9 },
+  evRowYou: { borderColor: 'rgba(224, 90, 132,0.35)', backgroundColor: 'rgba(224, 90, 132,0.04)' },
+  evAvatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  evAvatarTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  evRowN: { fontSize: 15, fontWeight: '600', color: colors.textDark },
+  evCirclePill: { alignSelf: 'flex-start', fontSize: 10.5, fontWeight: '700', color: colors.textGray, backgroundColor: '#f6eef1', paddingVertical: 3, paddingHorizontal: 9, borderRadius: 8, marginTop: 3, overflow: 'hidden' },
+  evRowEmpty: { textAlign: 'center', fontSize: 13.5, color: colors.textGray, padding: 26 },
+  evHost: { marginTop: 26, borderTopWidth: 1, borderTopColor: '#f6eef1', paddingTop: 22 },
+  evHostLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginBottom: 10 },
+  evNudge: { backgroundColor: 'rgba(224, 90, 132,0.1)', borderRadius: 15, padding: 14, alignItems: 'center' },
+  evNudgeDone: { backgroundColor: colors.free },
+  evNudgeTxt: { color: colors.accent, fontSize: 15, fontWeight: '800' },
+  evPin: { minHeight: 84, borderWidth: 1.5, borderColor: '#f1e7ec', backgroundColor: '#fefcfb', borderRadius: 15, paddingVertical: 13, paddingHorizontal: 15, fontSize: 14.5, lineHeight: 20, color: colors.textDark },
+  evPinSave: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: colors.accent, borderRadius: 13, paddingVertical: 11, paddingHorizontal: 20 },
+  evPinSaveTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  evDelete: { marginTop: 22, backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'rgba(255,59,48,0.25)', borderRadius: 15, padding: 14, alignItems: 'center' },
+  evDeleteTxt: { color: '#ff3b30', fontSize: 15, fontWeight: '700' },
 });

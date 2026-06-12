@@ -55,6 +55,10 @@ export default function Auth() {
 
   // After any successful sign-in: route to tabs if the profile is complete, else onboarding.
   const afterSignIn = async (u: User, fallbackName = '') => {
+    // Self-heal the phoneIndex entry on EVERY sign-in (idempotent merge write). Accounts that
+    // onboarded before phoneIndex existed (or whose onboarding write silently failed) were
+    // unaddable by phone — "No Pling user with that number yet" for everyone who tried.
+    if (u.phoneNumber) setDoc(doc(db, 'phoneIndex', u.phoneNumber), { uid: u.uid }, { merge: true }).catch(() => {});
     const snap = await getDoc(doc(db, 'users', u.uid));
     const data = snap.exists() ? (snap.data() as Partial<import('@/lib/types').UserDoc>) : null;
     if (data?.name && data?.avatarColor && data?.username) { router.replace('/(tabs)'); return; }

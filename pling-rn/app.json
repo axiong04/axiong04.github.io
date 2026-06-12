@@ -4,6 +4,7 @@
     "slug": "pling",
     "scheme": "pling",
     "version": "1.0.0",
+    "icon": "./assets/pling_icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -62,7 +63,8 @@
         }
       ],
       "expo-notifications",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true
@@ -76,6 +78,10 @@
         "messagingSenderId": "628925671623",
         "appId": "1:628925671623:web:fd9be6b725e6d69f5176e2",
         "measurementId": "G-D61HEFRC3N"
+      },
+      "router": {},
+      "eas": {
+        "projectId": "bbe18b4c-4d10-45db-8334-4ed594d6b120"
       }
     }
   }

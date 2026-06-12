@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Support — Pling</title>
+<meta name="description" content="Get help with Pling. Contact support, report a bug, or ask about privacy and your account.">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#ff8a5c">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23e1457e'/%3E%3Cstop offset='1' stop-color='%23a96cf0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='46' font-family='SF Pro Display,Helvetica,Arial,sans-serif' font-size='42' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EP%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --accent: #e1457e;
+    --grad-start: #ff8a5c;
+    --grad-end: #9a5cf0;
+    --text: #241b26;
+    --gray: #71636c;
+    --card: #fffaf6;
+    --border: rgba(224, 90, 132, 0.12);
+    --radius: 24px;
+    --ease: cubic-bezier(0.32, 0.72, 0, 1);
+    --shadow-md: 0 12px 34px rgba(224, 90, 132, 0.14);
+    --shadow-lg: 0 30px 60px rgba(224, 90, 132, 0.18);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: var(--text);
+    background: linear-gradient(160deg, #fff0e8 0%, #fdeaf2 50%, #f0e9ff 100%) fixed;
+    min-height: 100vh;
+    line-height: 1.55;
+    padding: 0 22px 80px;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .wrap { max-width: 720px; margin: 0 auto; }
+
+  /* top bar */
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 26px 0 10px; }
+  .brand { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; color: var(--text); }
+  .brand .bang { background: linear-gradient(135deg, var(--grad-start), var(--grad-end)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .back { font-size: 14.5px; font-weight: 600; color: var(--gray); }
+
+  /* hero */
+  .hero { text-align: center; padding: 40px 0 26px; }
+  .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); }
+  .hero h1 { font-size: clamp(34px, 7vw, 50px); font-weight: 800; letter-spacing: -1.5px; margin: 10px 0 12px; }
+  .hero p { font-size: 17px; color: var(--gray); max-width: 480px; margin: 0 auto; }
+
+  /* primary contact card */
+  .contact {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    padding: 34px 30px;
+    text-align: center;
+    margin: 8px 0 34px;
+  }
+  .contact h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 6px; }
+  .contact p { color: var(--gray); font-size: 15.5px; margin-bottom: 20px; }
+  .mailbtn {
+    display: inline-flex; align-items: center; gap: 9px;
+    background: linear-gradient(135deg, var(--grad-start), var(--grad-end));
+    color: #fff; font-weight: 700; font-size: 16px;
+    padding: 15px 26px; border-radius: 16px;
+    box-shadow: var(--shadow-md);
+    transition: transform .25s var(--ease), box-shadow .25s var(--ease);
+  }
+  .mailbtn:hover { transform: translateY(-2px); text-decoration: none; box-shadow: var(--shadow-lg); }
+  .mailbtn svg { width: 19px; height: 19px; }
+  .mailfallback { display: block; margin-top: 14px; font-size: 13.5px; color: var(--gray); }
+  .mailfallback a { font-weight: 600; }
+
+  /* faq cards */
+  .sec-title { font-size: 15px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--gray); margin: 0 4px 14px; }
+  .faq {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow-md);
+    padding: 20px 22px;
+    margin-bottom: 12px;
+  }
+  .faq h3 { font-size: 16.5px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 6px; }
+  .faq p { font-size: 15px; color: var(--gray); }
+  .faq p a { font-weight: 600; }
+
+  .footer { text-align: center; margin-top: 44px; font-size: 13.5px; color: var(--gray); }
+  .footer a { font-weight: 600; }
+  .footer .dot { margin: 0 8px; opacity: 0.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="bar">
+    <a href="index.html" class="brand" aria-label="Pling home">Pling<span class="bang">!</span></a>
+    <a href="index.html" class="back">← Back to site</a>
+  </div>
+
+  <header class="hero">
+    <span class="eyebrow">Support</span>
+    <h1>Need a hand?</h1>
+    <p>Found a bug, have a question, or want your account deleted? Reach out — a real person reads every message.</p>
+  </header>
+
+  <section class="contact">
+    <h2>Email us</h2>
+    <p>We usually reply within a day or two.</p>
+    <a class="mailbtn" href="mailto:warrenduan@gmail.com?subject=Pling%20Support">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="2"/>
+        <path d="m3 7 9 6 9-6"/>
+      </svg>
+      Contact support
+    </a>
+    <span class="mailfallback">or write to <a href="mailto:support@pling.app">support@pling.app</a></span>
+  </section>
+
+  <h2 class="sec-title">Common questions</h2>
+
+  <div class="faq">
+    <h3>How do I add friends?</h3>
+    <p>Pling builds your circle from your phone contacts. Open the Circles tab and add friends by phone number — they show up once they join.</p>
+  </div>
+
+  <div class="faq">
+    <h3>Who can see my location?</h3>
+    <p>Nobody, unless you turn it on. Location is off by default and toggleable per friend. Manage it any time in the app, or read the <a href="privacy_policy.MD">privacy policy</a>.</p>
+  </div>
+
+  <div class="faq">
+    <h3>Report a bug</h3>
+    <p>Email <a href="mailto:support@pling.app?subject=Bug%20report">support@pling.app</a> with what happened, your phone model, and a screenshot if you have one. Details help us fix it faster.</p>
+  </div>
+
+  <div class="faq">
+    <h3>Delete my account or data</h3>
+    <p>Email <a href="mailto:support@pling.app?subject=Delete%20my%20account">support@pling.app</a> from the number on your account and we'll remove your profile, friends list, and data.</p>
+  </div>
+
+  <div class="faq">
+    <h3>Not getting SMS codes?</h3>
+    <p>Check the number is correct and your signal is on. Still stuck after a minute? Email us and we'll help you in.</p>
+  </div>
+
+  <div class="footer">
+    <a href="index.html">Home</a><span class="dot">·</span>
+    <a href="privacy_policy.MD">Privacy</a><span class="dot">·</span>
+    <a href="mailto:support@pling.app">support@pling.app</a>
+    <p style="margin-top:10px;">© 2026 Pling.</p>
+  </div>
+
+</div>
+</body>
+</html>

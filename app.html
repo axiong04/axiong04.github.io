@@ -401,6 +401,82 @@
         .add-routine { width: 100%; background: rgba(255,255,255,0.55); border: 1.5px dashed var(--offline); color: var(--accent); border-radius: 18px; padding: 16px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform 0.15s; }
         .add-routine:active { transform: scale(0.98); }
 
+        /* ---- Upcoming tab: compact plan cards ---- */
+        .seg-badge { display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; min-width: 16px; height: 16px; border-radius: 8px; padding: 0 4px; margin-left: 5px; vertical-align: middle; }
+        .upc-card { display: flex; align-items: center; gap: 12px; background: var(--card-white); border-radius: 18px; padding: 14px; margin-bottom: 10px; box-shadow: 0 4px 16px rgba(224,90,132,0.06); cursor: pointer; transition: transform 0.12s; }
+        .upc-card:active { transform: scale(0.98); }
+        .upc-emoji { width: 44px; height: 44px; border-radius: 13px; background: rgba(224,90,132,0.1); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+        .upc-info { flex: 1; min-width: 0; }
+        .upc-name { font-size: 15px; font-weight: 700; color: var(--text-dark); }
+        .upc-when { font-size: 12.5px; font-weight: 600; color: var(--accent); margin-top: 2px; }
+        .upc-loc { font-size: 12px; color: var(--text-gray); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .upc-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+        .upc-faces { display: flex; }
+        .upc-faces .avatar { width: 26px; height: 26px; font-size: 9.5px; margin-left: -7px; border: 2px solid #fff; }
+        .upc-faces .avatar:first-child { margin-left: 0; }
+        .upc-badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 8px; white-space: nowrap; }
+        .upc-badge.hosting { background: rgba(224,90,132,0.12); color: var(--accent); }
+        .upc-badge.going { background: rgba(32,201,151,0.14); color: var(--free); }
+        .upc-badge.respond { background: var(--accent); color: #fff; animation: respondPulse 1.4s ease-in-out infinite; }
+        @keyframes respondPulse { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:0.78;transform:scale(1.06);} }
+
+        /* ---- Upcoming seg button: flex so badge sits inline with text ---- */
+        #upcomingSegBtn { display: inline-flex; align-items: center; justify-content: center; }
+
+        /* ---- Event Detail modal (slide-up full-screen) — ported from plans.html ---- */
+        .ev-modal { position: absolute; inset: 0; background: #fff; border-radius: 46px; display: flex; flex-direction: column; transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1); z-index: 70; overflow: hidden; }
+        .ev-modal.open { transform: translateY(0); }
+        .ev-top { padding: 50px 22px 4px; flex-shrink: 0; }
+        .ev-back { width: 40px; height: 40px; border-radius: 13px; background: #f8f0f3; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-dark); transition: transform 0.15s, background 0.2s; }
+        .ev-back:active { transform: scale(0.9); background: #f1e7ec; }
+        .ev-back svg { width: 22px; height: 22px; }
+        .ev-scroll { flex: 1; overflow-y: auto; padding: 8px 22px 30px; }
+        .ev-scroll::-webkit-scrollbar { display: none; }
+        .ev-iconlg { width: 64px; height: 64px; border-radius: 20px; background: rgba(224,90,132,0.1); display: flex; align-items: center; justify-content: center; font-size: 32px; margin-bottom: 12px; }
+        .ev-title { font-size: 27px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.6px; line-height: 1.1; }
+        .ev-when { font-size: 15px; font-weight: 700; color: var(--accent); margin-top: 7px; }
+        .ev-loc { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; color: var(--text-gray); margin-top: 4px; text-decoration: none; }
+        .ev-loc u { text-decoration: underline; text-underline-offset: 2px; }
+        .ev-statuspill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; padding: 5px 11px 5px 9px; border-radius: 9px; margin-top: 13px; }
+        .ev-statuspill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; }
+        .ev-statuspill.host { color: var(--free); background: rgba(32,201,151,0.14); }
+        .ev-statuspill.host::before { background: var(--free); }
+        .ev-statuspill.att { color: var(--accent); background: rgba(224,90,132,0.12); }
+        .ev-statuspill.att::before { background: var(--accent); }
+        .myrsvp-label { font-size: 11.5px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin: 14px 2px 8px; }
+        .myrsvp { display: flex; background: #f6eef1; border-radius: 13px; padding: 3px; gap: 3px; }
+        .myrsvp-btn { flex: 1; border: none; background: transparent; font-family: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 4px; border-radius: 10px; cursor: pointer; transition: opacity 0.22s, background 0.22s, box-shadow 0.22s; }
+        .myrsvp-btn[data-r="going"] { color: var(--free); }
+        .myrsvp-btn[data-r="maybe"] { color: #c98a00; }
+        .myrsvp-btn[data-r="cant"]  { color: #d9534f; }
+        .myrsvp-btn:not(.active) { opacity: 0.5; }
+        .myrsvp-btn.active { background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .myrsvp-btn:active { transform: scale(0.97); }
+        .ev-tabs { display: flex; background: #f1e7ec; border-radius: 14px; padding: 3px; gap: 3px; margin: 22px 0 14px; }
+        .ev-tab { flex: 1; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 700; color: var(--text-gray); padding: 9px 4px; border-radius: 11px; cursor: pointer; transition: color 0.2s, background 0.2s, box-shadow 0.2s; }
+        .ev-tab.active { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(224,90,132,0.16); }
+        .ev-tab .ct { opacity: 0.6; font-weight: 800; }
+        .ev-row { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #f6eef1; border-radius: 16px; padding: 11px 13px; margin-bottom: 9px; animation: evRowIn 0.26s ease both; }
+        @keyframes evRowIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+        .ev-row.you { border-color: rgba(224,90,132,0.35); background: rgba(224,90,132,0.04); }
+        .ev-row .avatar { width: 42px; height: 42px; font-size: 14px; }
+        .ev-row .who { flex: 1; min-width: 0; }
+        .ev-row .who .n { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+        .ev-circle-pill { font-size: 10.5px; font-weight: 700; color: var(--text-gray); background: #f6eef1; padding: 3px 9px; border-radius: 8px; margin-top: 3px; display: inline-block; }
+        .ev-empty { text-align: center; font-size: 13.5px; color: var(--text-gray); padding: 26px; }
+        .ev-host { margin-top: 26px; border-top: 1px solid #f6eef1; padding-top: 22px; }
+        .ev-host-label { font-size: 12px; font-weight: 700; color: var(--text-gray); letter-spacing: 0.3px; margin-bottom: 10px; }
+        .ev-nudge { width: 100%; background: rgba(224,90,132,0.1); color: var(--accent); border: none; border-radius: 15px; padding: 14px; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; transition: transform 0.15s, background 0.25s, color 0.25s; }
+        .ev-nudge:active { transform: scale(0.98); }
+        .ev-nudge.done { background: var(--free); color: #fff; }
+        .ev-pin { margin-top: 22px; }
+        .ev-pin textarea { width: 100%; min-height: 84px; resize: none; border: 1.5px solid #f1e7ec; outline: none; background: #fefcfb; border-radius: 15px; padding: 13px 15px; font-size: 14.5px; line-height: 1.4; font-family: inherit; color: var(--text-dark); transition: border-color 0.2s; }
+        .ev-pin textarea:focus { border-color: var(--accent); }
+        .ev-pin-save { margin-top: 10px; background: var(--accent); color: #fff; border: none; border-radius: 13px; padding: 11px 20px; font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit; transition: transform 0.15s; }
+        .ev-pin-save:active { transform: scale(0.96); }
+        .ev-delete { width: 100%; margin-top: 22px; background: #fff; color: #ff3b30; border: 1.5px solid rgba(255,59,48,0.25); border-radius: 15px; padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; transition: transform 0.15s, background 0.2s; }
+        .ev-delete:active { transform: scale(0.98); background: rgba(255,59,48,0.06); }
+
         /* add-routine editor sheet */
         .rt-title { font-size: 22px; font-weight: 800; color: var(--text-dark); text-align: center; margin-bottom: 4px; letter-spacing: -0.4px; }
         .rt-sub { font-size: 13.5px; color: var(--text-gray); text-align: center; }
@@ -500,10 +576,11 @@
                 </div>
             </div>
 
-            <div class="feed-head anim" style="animation-delay:0.10s">
+
+<div class="feed-head anim" style="animation-delay:0.10s">
                 <div class="segmented" id="seg" style="width:100%">
                     <button class="seg-btn active" data-seg="friends" onclick="setSeg('friends')" style="flex:1">Friends</button>
-                    <button class="seg-btn" data-seg="invites" onclick="setSeg('invites')" style="flex:1">Invites</button>
+                    <button class="seg-btn" data-seg="upcoming" onclick="setSeg('upcoming')" style="flex:1" id="upcomingSegBtn">Upcoming<span class="seg-badge" id="urgentBadge" style="display:none">0</span></button>
                 </div>
             </div>
 
@@ -662,6 +739,39 @@
 
         <div class="toast" id="toast"></div>
 
+        <!-- Event Detail modal -->
+        <div class="ev-modal" id="eventModal">
+            <div class="ev-top">
+                <button class="ev-back" onclick="closeEvent()" aria-label="Back">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+                </button>
+            </div>
+            <div class="ev-scroll">
+                <div class="ev-iconlg" id="evIcon">🎮</div>
+                <div class="ev-title" id="evTitle">Event</div>
+                <div class="ev-when" id="evWhen">When</div>
+                <a class="ev-loc" id="evLoc" href="#" target="_blank" rel="noopener">
+                    <span>📍</span><u id="evLocText">Place</u>
+                </a>
+                <div id="evMyRsvp"></div>
+                <div class="ev-tabs" id="evTabs">
+                    <button class="ev-tab active" data-tab="going" onclick="setEvTab('going')">Going <span class="ct" id="evCtGoing"></span></button>
+                    <button class="ev-tab" data-tab="maybe" onclick="setEvTab('maybe')">Maybe <span class="ct" id="evCtMaybe"></span></button>
+                    <button class="ev-tab" data-tab="other" onclick="setEvTab('other')">Invited <span class="ct" id="evCtOther"></span></button>
+                </div>
+                <div id="evList"></div>
+                <div class="ev-host" id="evHostBlock" style="display:none">
+                    <div class="ev-host-label">HOST TOOLS</div>
+                    <button class="ev-nudge" id="evNudge" onclick="nudgeEvInvites()">⚡ Nudge Pending Invites</button>
+                    <div class="ev-pin">
+                        <div class="ev-host-label" style="margin-top:4px">HOST ANNOUNCEMENT PINBOARD</div>
+                        <textarea id="evPinText" placeholder="Pin a note for attendees — logistics, what to bring, where to meet…"></textarea>
+                        <button class="ev-pin-save" onclick="saveEvPinboard()">Save note</button>
+                    </div>
+                    <button class="ev-delete" onclick="deleteHomePlan()">Delete event</button>
+                </div>
+            </div>
+        </div>
 
         <!-- Duration picker sheet -->
         <div class="sheet-scrim" id="durScrim" onclick="closeDur()"></div>
@@ -1195,15 +1305,15 @@
         closeDur();
     }
 
-    /* ---- segmented feed: Friends / Invites ---- */
+    /* ---- segmented feed: Friends / Upcoming ---- */
     function setSeg(seg) {
         document.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
-        const views = { friends: 'friendList', invites: 'invitesList' };
+        const views = { friends: 'friendList', upcoming: 'invitesList' };
         Object.entries(views).forEach(([k, id]) => {
             const el = document.getElementById(id);
             if (el) el.style.display = k === seg ? '' : 'none';
         });
-        if (seg === 'invites') renderInvites();
+        if (seg === 'upcoming') renderUpcoming();
         const shown = document.getElementById(views[seg]);
         if (shown) { deAnim(shown); reanim(shown); }
     }
@@ -1223,74 +1333,205 @@
         el.classList.add('feed-list');
     }
 
-    /* ---- invites feed (merged from Plans) ---- */
-    const RANK = { host: 0, going: 1, maybe: 2, cant: 3, invited: 9 };
-    /* Every solo-invite pling in the bell has a matching invite row here (notif ↔
-       invites-tab parity): Ashley's coffee ping → id 6, Jacob's pickup → id 3.
-       Cross-page truth: id 3 = the Lifting Monkeys group event (groups.html +
-       plans.html, Today · 4:00 PM); id 4 = Smash night, the plan you host on Plans. */
+    /* ---- Upcoming feed ---- */
+    const RESPOND_RANK = { invited: 0, host: 1, going: 2, maybe: 3, cant: 4 };
     let HANGOUTS = [
-        { id: '1', emoji: '☕', title: 'Coffee run', host: 'Emily', place: 'Berry Café', when: 'now', going: ['EC', 'AT'], you: 'invited' },
-        { id: '2', emoji: '🍜', title: 'Late dinner', host: 'Michael', place: 'Kenny Rd', when: 'today 8pm', going: ['MB', 'SB'], you: 'invited' },
-        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob', place: 'RPAC Gym', when: 'today 4pm', going: ['JM', 'AT'], you: 'invited' },
-        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'tonight 8pm', going: ['JM', 'DF'], you: 'host' },
-        { id: '5', emoji: '🥪', title: 'Union lunch', host: 'Ashley', place: 'The Union', when: 'now', going: ['AT'], you: 'cant' },
-        { id: '6', emoji: '☕', title: 'Coffee with Ashley', host: 'Ashley', place: 'Caffe Apropos', when: 'now', going: ['AT'], you: 'invited' },
+        { id: '4', emoji: '🎮', title: 'Smash night', host: 'You', place: 'Your place', when: 'Tonight · 8:00 PM', goingFaces: ['JM', 'DF'], you: 'host', mine: true, note: 'BYO controller. Pizza at 8:30 — Venmo me $6.',
+          people: [
+            { i: 'ME', name: 'You', st: 'going', circle: 'Host' },
+            { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'DF', name: 'Daniel Foster', st: 'going', circle: 'Individual Friend' },
+            { i: 'SB', name: 'Sarah Bennett', st: 'maybe', circle: 'Individual Friend' },
+            { i: 'AT', name: 'Ashley Turner', st: 'invited', circle: 'Study Crew' },
+            { i: 'MB', name: 'Michael Brooks', st: 'cant', circle: 'Lifting Monkeys' },
+          ] },
+        { id: '3', emoji: '🏀', title: 'Pickup at RPAC', host: 'Jacob', place: 'RPAC Gym', when: 'Today · 4:00 PM', goingFaces: ['JM', 'AT'], you: 'invited',
+          people: [
+            { i: 'ME', name: 'You', st: 'invited', circle: 'Lifting Monkeys' },
+            { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+            { i: 'AT', name: 'Ashley Turner', st: 'maybe', circle: 'Lifting Monkeys' },
+            { i: 'MB', name: 'Michael Brooks', st: 'invited', circle: 'Lifting Monkeys' },
+          ] },
+        { id: '7', emoji: '📚', title: 'Midterm cram session', host: 'Emily', place: 'Thompson Library', when: 'Tomorrow · 2:00 PM', goingFaces: ['EC', 'SB'], you: 'invited',
+          people: [
+            { i: 'ME', name: 'You', st: 'invited', circle: 'Study Crew' },
+            { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Study Crew' },
+            { i: 'AT', name: 'Ashley Turner', st: 'going', circle: 'Study Crew' },
+            { i: 'DF', name: 'Daniel Foster', st: 'maybe', circle: 'Study Crew' },
+            { i: 'MB', name: 'Michael Brooks', st: 'invited', circle: 'Study Crew' },
+          ] },
+        { id: '1', emoji: '☕', title: 'Coffee run', host: 'Emily', place: 'Berry Café', when: 'Now', goingFaces: ['EC', 'AT'], you: 'going',
+          people: [
+            { i: 'ME', name: 'You', st: 'going', circle: 'Individual Friend' },
+            { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Individual Friend' },
+            { i: 'AT', name: 'Ashley Turner', st: 'going', circle: 'Individual Friend' },
+          ] },
     ];
-    /* bell Join → RSVP the matching invite card here (notif.js calls this) */
+    /* bell Join → RSVP the matching upcoming card (notif.js calls this) */
     window.plingJoinHangout = function (id) {
         const h = HANGOUTS.find(x => x.id === id);
         if (!h) return;
         h.you = 'going';
-        renderInvites();
+        renderUpcoming();
+        updateUrgentBadge();
     };
     function flash(msg) {
         const t = document.getElementById('toast');
         t.textContent = msg; t.classList.add('show');
         clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
     }
-    function invCard(h) {
-        const pill = { host: 'Hosting', going: 'Going', maybe: 'Maybe', cant: "Can't" }[h.you];
-        const faces = h.going.map(i => `<div class="avatar">${i}</div>`).join('');
-        const sel = c => h.you === c ? ' sel' : '';
-        if (h.you === 'invited') {
-            return `<div class="inv-card">
-                <div class="inv-top"><div class="inv-icon">${h.emoji}</div>
-                <div style="flex:1"><div class="inv-title">${h.title}</div><div class="inv-sub">${h.host} invited you · ${h.place}</div></div></div>
-                <div class="inv-rsvp">
-                    <button class="inv-btn going" onclick="setRsvp('${h.id}','going')">Going</button>
-                    <button class="inv-btn cant" onclick="setRsvp('${h.id}','cant')">Can't</button>
-                </div></div>`;
-        }
-        return `<div class="inv-card${h.you === 'cant' ? ' dim' : ''}">
-            <div class="inv-top"><div class="inv-icon">${h.emoji}</div>
-            <div style="flex:1"><div class="inv-titlerow"><span class="inv-title">${h.title}</span><span class="inv-pill ${h.you}">${pill}</span></div>
-            <div class="inv-sub">${h.host} · ${h.place} · ${h.when}</div></div></div>
-            <div class="inv-faces">${faces}</div>
-            ${h.you === 'host' ? '' : `<div class="inv-rsvp">
-                <button class="inv-btn going${sel('going')}" onclick="setRsvp('${h.id}','going')">Going</button>
-                <button class="inv-btn cant${sel('cant')}" onclick="setRsvp('${h.id}','cant')">Can't</button>
-            </div>`}</div>`;
+    function upcCard(h) {
+        const badgeClass = h.you === 'invited' ? 'respond' : h.you === 'host' ? 'hosting' : 'going';
+        const badgeLabel = h.you === 'invited' ? '• Respond' : h.you === 'host' ? '• Hosting' : '• Going';
+        const faces = h.goingFaces.map(i => `<div class="avatar">${i}</div>`).join('');
+        return `<div class="upc-card" onclick="openHomeEvent('${h.id}')">
+            <div class="upc-emoji">${h.emoji}</div>
+            <div class="upc-info">
+                <div class="upc-name">${h.title}</div>
+                <div class="upc-when">${h.when}</div>
+                <div class="upc-loc">${h.place}</div>
+            </div>
+            <div class="upc-right">
+                <div class="upc-faces">${faces}</div>
+                <div class="upc-badge ${badgeClass}">${badgeLabel}</div>
+            </div>
+        </div>`;
     }
-    function renderInvites() {
+    function renderUpcoming() {
         const wrap = document.getElementById('invitesList');
-        const invites = HANGOUTS.filter(h => h.you === 'invited');
-        const live = HANGOUTS.filter(h => h.you !== 'invited').sort((a, b) => RANK[a.you] - RANK[b.you]);
-        let html = '';
-        if (invites.length) html += '<div class="section-label" style="margin-top:4px">INVITES</div>' + invites.map(invCard).join('');
-        html += '<div class="section-label">HAPPENING NOW</div>' + (live.length ? live.map(invCard).join('') : '<div class="empty-plans">Nothing live right now.</div>');
-        wrap.innerHTML = html;
+        const sorted = [...HANGOUTS].sort((a, b) => RESPOND_RANK[a.you] - RESPOND_RANK[b.you]);
+        wrap.innerHTML = sorted.map(upcCard).join('');
+        updateUrgentBadge();
+    }
+    function updateUrgentBadge() {
+        const count = HANGOUTS.filter(h => h.you === 'invited').length;
+        const badge = document.getElementById('urgentBadge');
+        const btn = document.getElementById('upcomingSegBtn');
+        if (badge) { badge.textContent = count; badge.style.display = count > 0 ? '' : 'none'; }
+        if (btn) btn.style.color = count > 0 ? 'var(--accent)' : '';
+    }
+    /* Respond sheet: tapping a "Respond" card shows inline RSVP buttons */
+    function upcRespond(id) {
+        const h = HANGOUTS.find(x => x.id === id);
+        if (!h) return;
+        const choice = confirm(h.title + '\n\nGoing or Can\'t make it?') ? 'going' : 'cant';
+        const prev = h.you;
+        h.you = choice;
+        renderUpcoming();
+        flash(choice === 'going' ? "You're in 🎉" : "Replied — can't make it");
     }
     function setRsvp(id, choice) {
         const h = HANGOUTS.find(x => x.id === id);
         if (!h) return;
         const prev = h.you;
-        h.going = h.going.filter(i => i !== 'ME');
-        if (choice === 'going') h.going.push('ME');
         h.you = choice;
-        renderInvites();
+        renderUpcoming();
         if (choice === 'going' && prev === 'cant') flash('Pinged ' + h.host + " — you're in 🎉");
         else if (prev === 'invited') flash('Replied · ' + (choice === 'going' ? "you're in" : choice));
+    }
+
+
+    /* ---- Event detail modal ---- */
+    let evPlanId = null, evTab = 'going';
+    function openHomeEvent(id) {
+        const h = HANGOUTS.find(x => x.id === id);
+        if (!h) return;
+        evPlanId = id; evTab = 'going';
+        document.getElementById('evIcon').textContent = h.emoji;
+        document.getElementById('evTitle').textContent = h.title;
+        document.getElementById('evWhen').textContent = h.when;
+        document.getElementById('evLocText').textContent = h.place;
+        document.getElementById('evLoc').href = 'https://maps.google.com/?q=' + encodeURIComponent(h.place);
+        const myr = document.getElementById('evMyRsvp');
+        if (h.mine) {
+            myr.innerHTML = '<span class="ev-statuspill host">You\'re hosting</span>';
+        } else {
+            const me = (h.people || []).find(x => x.i === 'ME');
+            const mySt = me ? me.st : 'going';
+            myr.innerHTML =
+                '<div class="myrsvp-label">YOUR RSVP</div>' +
+                '<div class="myrsvp" id="myrsvp">' +
+                ['going','maybe','cant'].map(r =>
+                    `<button class="myrsvp-btn${r === mySt ? ' active' : ''}" data-r="${r}" onclick="setHomeRsvp('${r}')">${{going:'Going',maybe:'Maybe',cant:"Can't"}[r]}</button>`
+                ).join('') +
+                '</div>';
+        }
+        const host = document.getElementById('evHostBlock');
+        host.style.display = h.mine ? '' : 'none';
+        if (h.mine) {
+            document.getElementById('evPinText').value = h.note || '';
+            const nb = document.getElementById('evNudge');
+            nb.classList.remove('done'); nb.textContent = '⚡ Nudge Pending Invites';
+        }
+        refreshEvCounts(h);
+        setEvTab('going');
+        document.getElementById('eventModal').classList.add('open');
+        document.querySelector('#eventModal .ev-scroll').scrollTop = 0;
+    }
+    function closeEvent() {
+        document.getElementById('eventModal').classList.remove('open');
+    }
+    function setEvTab(tab) {
+        evTab = tab;
+        document.querySelectorAll('#evTabs .ev-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        renderEvList();
+    }
+    function refreshEvCounts(h) {
+        const p = h || HANGOUTS.find(x => x.id === evPlanId);
+        if (!p) return;
+        const people = p.people || [];
+        document.getElementById('evCtGoing').textContent = people.filter(x => x.st === 'going').length;
+        document.getElementById('evCtMaybe').textContent = people.filter(x => x.st === 'maybe').length;
+        document.getElementById('evCtOther').textContent = people.filter(x => x.st === 'invited' || x.st === 'cant').length;
+    }
+    function renderEvList() {
+        const h = HANGOUTS.find(x => x.id === evPlanId);
+        const wrap = document.getElementById('evList');
+        if (!h) { wrap.innerHTML = ''; return; }
+        const match = evTab === 'other' ? (x => x.st === 'invited' || x.st === 'cant') : (x => x.st === evTab);
+        const list = (h.people || []).filter(match);
+        if (!list.length) { wrap.innerHTML = '<div class="ev-empty">No one here yet.</div>'; return; }
+        wrap.innerHTML = list.map(x => {
+            const tag = x.st === 'cant' ? "Can't make it" : x.circle;
+            const you = x.i === 'ME' ? ' you' : '';
+            return `<div class="ev-row${you}">
+                <div class="avatar">${x.i}</div>
+                <div class="who"><div class="n">${x.i === 'ME' ? 'You' : x.name}</div><span class="ev-circle-pill">${tag}</span></div>
+            </div>`;
+        }).join('');
+    }
+    function setHomeRsvp(choice) {
+        const h = HANGOUTS.find(x => x.id === evPlanId);
+        if (!h) return;
+        let me = (h.people = h.people || []).find(x => x.i === 'ME');
+        if (!me) { me = { i: 'ME', name: 'You', circle: 'You', st: choice }; h.people.unshift(me); }
+        me.st = choice;
+        h.you = choice;
+        document.querySelectorAll('#myrsvp .myrsvp-btn').forEach(b => b.classList.toggle('active', b.dataset.r === choice));
+        refreshEvCounts(h);
+        setEvTab(choice === 'cant' ? 'other' : choice);
+        renderUpcoming();
+        updateUrgentBadge();
+        flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
+    }
+    function nudgeEvInvites() {
+        const nb = document.getElementById('evNudge');
+        nb.classList.add('done'); nb.textContent = '✓ Nudged pending invites';
+        flash('Nudged everyone who hasn\'t replied ⚡');
+        setTimeout(() => { nb.classList.remove('done'); nb.textContent = '⚡ Nudge Pending Invites'; }, 2200);
+    }
+    function saveEvPinboard() {
+        const h = HANGOUTS.find(x => x.id === evPlanId);
+        if (h) h.note = document.getElementById('evPinText').value.trim();
+        flash('Announcement pinned 📌');
+    }
+    function deleteHomePlan() {
+        const h = HANGOUTS.find(x => x.id === evPlanId);
+        if (!h || !confirm('Delete "' + h.title + '"? This can\'t be undone.')) return;
+        HANGOUTS = HANGOUTS.filter(x => x.id !== evPlanId);
+        closeEvent();
+        renderUpcoming();
+        updateUrgentBadge();
     }
 
     /* ---- start-a-hangout chooser (bottom sheet) ---- */
@@ -1418,10 +1659,10 @@
     function createHangout() {
         const name = (document.getElementById('chName').value || '').trim() || 'Hangout';
         const place = (document.getElementById('chPlace').value || '').trim() || 'TBD';
-        HANGOUTS.unshift({ id: 'h' + Date.now(), emoji: chEmoji, title: name, host: 'You', place, when: chWhen.toLowerCase(), going: ['ME'], you: 'host' });
+        HANGOUTS.unshift({ id: 'h' + Date.now(), emoji: chEmoji, title: name, host: 'You', place, when: chWhen, goingFaces: ['ME'], you: 'host' });
         document.getElementById('chName').value = ''; document.getElementById('chPlace').value = '';
         closeCreate();
-        setSeg('invites');
+        setSeg('upcoming');
         flash('Hangout created 🎉');
     }
 
@@ -1660,7 +1901,10 @@
 <script src="nav.js?v=10"></script>
 <script src="notif.js?v=14"></script>
 <script src="profile.js?v=14"></script>
-<script>applySort('home','rec');</script>
+<script>
+    applySort('home','rec');
+    updateUrgentBadge();
+</script>
 
 </body>
 </html>

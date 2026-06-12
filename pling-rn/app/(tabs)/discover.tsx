@@ -630,6 +630,24 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
 
   const share = async () => {
     try {
+      if (Platform.OS === 'web') {
+        // Web: capture to a data URI → Web Share API with the file when available,
+        // else download the PNG (expo-sharing is native-only).
+        const dataUri = await captureRef(cardRef, { format: 'png', quality: 0.97, result: 'data-uri' });
+        const g = globalThis as any;
+        const blob = await (await g.fetch(dataUri)).blob();
+        const file = new g.File([blob], 'pling-event.png', { type: 'image/png' });
+        if (g.navigator?.canShare?.({ files: [file] })) {
+          await g.navigator.share({ files: [file], title: 'Pling event' });
+          return;
+        }
+        const a = g.document.createElement('a');
+        a.href = g.URL.createObjectURL(blob);
+        a.download = 'pling-event.png';
+        a.click();
+        g.URL.revokeObjectURL(a.href);
+        return;
+      }
       const uri = await captureRef(cardRef, { format: 'png', quality: 0.97, result: 'tmpfile' });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share event' });
@@ -637,7 +655,7 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
         Alert.alert('Sharing not available on this device');
       }
     } catch {
-      // web or snapshot failure — fall back to text share
+      // snapshot failure — fall back to text share
       import('react-native').then(({ Share: S }) =>
         S.share({ message: `${p.authorName} on Pling: "${p.textContent}"` }).catch(() => {})
       );

@@ -46,8 +46,11 @@ export async function deleteHangout(hangoutId: string) {
 }
 
 export async function createHangout(host: string, data: Omit<Hangout, 'id' | 'hostId' | 'createdAt' | 'rsvps' | 'members'> & { members?: string[] }) {
+  // Firestore rejects ANY object containing `undefined` and aborts the whole write —
+  // strip optional fields (groupName, note) that weren't supplied.
+  const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
   const ref = await addDoc(collection(db, 'hangouts'), {
-    ...data,
+    ...clean,
     hostId: host,
     members: [host, ...(data.members ?? [])],
     rsvps: { [host]: 'going' },

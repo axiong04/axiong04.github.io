@@ -107,7 +107,7 @@ export function hangoutToPlan(h: Hangout, users: U, myUid: string): MockPlan {
   return {
     id: h.id, emoji: h.emoji, name: h.title, when: h.when, loc: h.place,
     invited: h.members.map((m) => initialsOf(users, m)),
-    going, maybe, mine: h.hostId === myUid, day: 0, note: h.note ?? '',
+    going, maybe, mine: h.hostId === myUid, day: 0, note: h.note ?? '', code: h.code,
     people: h.members.map((m) => {
       const isMe = m === myUid;
       const r = h.rsvps[m];
@@ -125,7 +125,7 @@ export function hangoutToHome(h: Hangout, users: U, myUid: string): MockHangout 
   return {
     id: h.id, emoji: h.emoji, title: h.title,
     host: (host?.name ?? 'Friend').split(' ')[0], hostI: host?.initials ?? '??',
-    place: h.place, when: h.when, dur: '', going, you,
+    place: h.place, when: h.when, dur: '', going, you, group: h.groupName,
   };
 }
 

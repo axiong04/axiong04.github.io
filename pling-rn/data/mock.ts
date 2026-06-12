@@ -57,6 +57,7 @@ export type You = Rsvp | 'invited' | 'host';
 export type MockHangout = {
   id: string; emoji: string; title: string; host: string; hostI: string;
   place: string; when: string; dur: string; going: string[]; you: You;
+  group?: string; // present when the plan came from a group proposal
 };
 
 /* Every solo-invite pling in NOTIFS has a matching invite row here (notif ↔ invites-tab
@@ -133,7 +134,7 @@ export type PlanPerson = { i: string; name: string; st: PlanStatus; circle: stri
 export type MockPlan = {
   id: string; emoji: string; name: string; when: string; loc: string;
   invited: string[]; going: number; maybe: number;
-  mine?: boolean; day: number; note?: string; people: PlanPerson[];
+  mine?: boolean; day: number; note?: string; code?: string; people: PlanPerson[];
 };
 
 export const PLANS: MockPlan[] = [

@@ -15,7 +15,6 @@ import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
 import { createHangout, setRsvp as setHangoutRsvp } from '@/lib/hooks/useHangouts';
-import { sendPling } from '@/lib/hooks/usePlings';
 import { pushMockPlan, pushMockNotif } from '@/lib/feed';
 import { useMe, useMyFriends, useMyGroups, useUsers } from '@/lib/live';
 import { groupToMock, eventToMock, friendsToInvite, type InvitePerson } from '@/lib/adapters';
@@ -149,17 +148,13 @@ export function GroupsPane() {
           const gid = curId;
           const g = liveGroups.find((x) => x.id === gid);
           const others = (g?.members ?? []).filter((m) => m !== uid);
-          const myName = me?.name ?? 'Someone';
           const code = Date.now().toString(36).slice(-4).toUpperCase();
           // Chained, single source of truth: hangout FIRST (Plans/Home copy), then the group
-          // event linked to it via hangoutId (RSVPs mirror through rsvp() above), then the
-          // member plings. If the hangout write fails, nothing downstream fires — no
-          // notifications pointing at a plan that doesn't exist.
-          createHangout(uid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, durationMins: null, code, members: others })
+          // event linked to it via hangoutId (RSVPs mirror through rsvp() above). Member invite
+          // plings fan out server-side (onHangoutCreated) — same path as Plans.
+          createHangout(uid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, durationMins: null, code, members: others, groupName: g?.name })
             .then((ref) => {
               proposeEvent(gid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' }, hangoutId: ref.id }).catch(() => {});
-              others.forEach((m) =>
-                sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: ev.emoji, text: `${myName} proposed ${ev.title} · ${g?.name ?? 'your group'}`, action: 'Join', hangoutId: ref.id }).catch(() => {}));
             })
             .catch(() => {});
         } else {

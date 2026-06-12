@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -191,9 +191,9 @@ export default function Plans() {
         )}
 
         {hosting.length > 0 && <Text style={[st.sectionLabel, { marginTop: 8 }]}>YOU'RE HOSTING</Text>}
-        {hosting.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} />)}
+        {hosting.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} onDelete={() => deletePlan(p.id)} />)}
         {upcoming.length > 0 && <Text style={st.sectionLabel}>UPCOMING</Text>}
-        {upcoming.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} />)}
+        {upcoming.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} onDelete={() => deletePlan(p.id)} onLeave={() => leavePlan(p.id)} />)}
         {plans.length === 0 && <Text style={st.empty}>No upcoming plans yet.{'\n'}Tap + Plan Activity to start one.</Text>}
 
         <View style={{ height: 180 }} />
@@ -209,12 +209,10 @@ export default function Plans() {
         onCreate={(plan, durationMins) => {
           if (USE_FIREBASE && uid) {
             const members = (plan.people ?? []).filter((p) => p.i !== 'ME').map((p) => p.i); // ids are uids in live
-            const myName = me?.name ?? 'Someone';
-            createHangout(uid, { emoji: plan.emoji, title: plan.name, place: plan.loc, when: plan.when, durationMins, code: shortCode(), members })
-              .then((ref) => members.forEach((m) => sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: plan.emoji, text: `${myName} invited you · ${plan.name}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
-              .catch(() => {});
+            // invite plings fan out server-side (onHangoutCreated) — no client loop
+            createHangout(uid, { emoji: plan.emoji, title: plan.name, place: plan.loc, when: plan.when, durationMins, code: shortCode(), members }).catch(() => {});
           } else {
-            setPlansLocal((ps) => [{ ...plan, id: 'p' + Date.now() }, ...ps]);
+            setPlansLocal((ps) => [{ ...plan, id: 'p' + Date.now(), code: shortCode() }, ...ps]);
           }
           setPaOpen(false); flash('Plan created 🎉');
         }} />
@@ -225,15 +223,28 @@ export default function Plans() {
 }
 
 /* ---------- Up card ---------- */
-function UpCard({ p, onOpen }: { p: MockPlan; onOpen: () => void }) {
+function UpCard({ p, onOpen, onDelete, onLeave }: { p: MockPlan; onOpen: () => void; onDelete?: () => void; onLeave?: () => void }) {
   const { theme } = useTheme();
   const c = countsOf(p);
   const status = userStatusOf(p);
   const badge = BADGE[status];
   const faces = p.invited.slice(0, 5);
   const more = p.invited.length - 5;
+  const handleLongPress = () => {
+    if (p.mine) {
+      Alert.alert('Delete event', `Delete "${p.name}"? This can't be undone.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: onDelete },
+      ]);
+    } else {
+      Alert.alert('Leave event', `Leave "${p.name}"? You'll be removed from the guest list.`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: onLeave },
+      ]);
+    }
+  };
   return (
-    <Pressable style={[st.upCard, { shadowColor: theme.accent }, p.mine && st.upMine]} onPress={onOpen}>
+    <Pressable style={[st.upCard, { shadowColor: theme.accent }, p.mine && st.upMine]} onPress={onOpen} onLongPress={handleLongPress} delayLongPress={400}>
       <View style={st.upTop}>
         <View style={[st.upIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 23 }}>{p.emoji}</Text></View>
         <View style={st.upHead}>
@@ -330,6 +341,18 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
           <Pressable style={st.evLoc} onPress={() => Linking.openURL('https://maps.google.com/?q=' + encodeURIComponent(p.loc))}>
             <Text>📍</Text><Text style={st.evLocTxt}>{p.loc}</Text>
           </Pressable>
+
+          {/* invite code — every member can share it; tap opens the share sheet */}
+          {!!p.code && (
+            <Pressable
+              style={[st.evCode, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)`, borderColor: `rgba(${theme.accentRgb}, 0.28)` }]}
+              onPress={() => Share.share({ message: `Join "${p.name}" on Pling — enter code ${p.code} in the Plans tab 🎉` }).catch(() => {})}
+            >
+              <Text style={[st.evCodeLbl, { color: theme.accent }]}>INVITE CODE</Text>
+              <Text style={[st.evCodeTxt, { color: theme.accent }]}>{p.code}</Text>
+              <Ionicons name="share-outline" size={15} color={theme.accent} />
+            </Pressable>
+          )}
 
           {p.mine ? (
             <View style={[st.statuspill, { backgroundColor: 'rgba(32, 201, 151,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're hosting</Text></View>
@@ -620,6 +643,9 @@ const st = StyleSheet.create({
   evWhen: { fontSize: 15, fontWeight: '700', color: colors.accent, marginTop: 7 },
   evLoc: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginTop: 4 },
   evLocTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray, textDecorationLine: 'underline' },
+  evCode: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 12, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  evCodeLbl: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
+  evCodeTxt: { fontSize: 14, fontWeight: '800', letterSpacing: 1.5 },
   statuspill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 6, paddingVertical: 5, paddingLeft: 9, paddingRight: 11, borderRadius: 9, marginTop: 13 },
   statusDot: { fontSize: 13 },
   statusTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.2 },

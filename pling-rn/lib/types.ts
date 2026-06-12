@@ -65,6 +65,7 @@ export interface Hangout {
   rsvps: Record<string, Rsvp>; // uid -> response
   code: string; // private share code
   note?: string; // host announcement / pinned note for attendees
+  groupName?: string; // set when proposed from a group — Invites feed shows "via {group}"
   createdAt: Timestamp;
 }
 

@@ -44,6 +44,28 @@ export const sendPlingPush = onDocumentCreated('plings/{id}', async (event) => {
   }
 });
 
+/* Invite fan-out — when a hangout is created, every member except the host gets a 'Join' pling
+   (which sendPlingPush above then pushes to their devices). Server-side so Plans, group proposals,
+   and anything else that creates a hangout all produce invites identically — the client no longer
+   loops sendPling (an app close mid-loop silently dropped invites). */
+export const onHangoutCreated = onDocumentCreated('hangouts/{id}', async (event) => {
+  if (event.params.id.startsWith('demo_')) return; // seeded demo data — never pling fake users
+  const h = event.data?.data();
+  if (!h?.hostId || !Array.isArray(h.members)) return;
+  const others = (h.members as string[]).filter((m) => m && m !== h.hostId && !m.startsWith('demo_'));
+  if (!others.length) return;
+
+  const host = await db.doc(`users/${h.hostId}`).get();
+  const name = (host.get('name') as string) || 'Someone';
+  const batch = db.batch();
+  others.forEach((m) => batch.create(db.collection('plings').doc(), {
+    toUid: m, fromUid: h.hostId, fromName: name, emoji: h.emoji || '🎉',
+    text: `${name} invited you · ${h.title}`, action: 'Join', hangoutId: event.params.id,
+    read: false, createdAt: FieldValue.serverTimestamp(),
+  }));
+  await batch.commit();
+});
+
 /* Per-caller rate limiter (Firestore counter, fixed window). Throws resource-exhausted past `max`
    attempts in `windowSec`. Cheap brute-force protection for guessable inputs (join codes). */
 async function rateLimit(key: string, max: number, windowSec: number) {

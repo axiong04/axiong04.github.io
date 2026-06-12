@@ -9,7 +9,7 @@
  *   expiresAt > now client-side; a Firestore TTL policy on `expiresAt` garbage-collects
  *   the docs server-side once the event begins.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection, deleteDoc, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc,
   startAt, endAt, updateDoc, arrayUnion, arrayRemove, Timestamp, limit,
@@ -114,10 +114,11 @@ export function useMyDiscoverPost(uid: string | null): DiscoverPost | null {
 export function useDiscoverFeed(anchor: Geo | null): { posts: DiscoverPost[]; loading: boolean; refresh: () => Promise<void> } {
   const [map, setMap] = useState<Map<string, DiscoverPost>>(new Map());
   const [loading, setLoading] = useState(true);
+  const hasData = useRef(false); // silent refreshes after first load — no full-page spinner
 
   const refresh = useCallback(async () => {
     if (!USE_FIREBASE || !anchor) { setMap(new Map()); setLoading(false); return; }
-    setLoading(true);
+    if (!hasData.current) setLoading(true);
     try {
       // each geohash bound is one range query; results merge into a single map
       const bounds = geohashQueryBounds([anchor.lat, anchor.lng], RADIUS_M);
@@ -127,6 +128,7 @@ export function useDiscoverFeed(anchor: Geo | null): { posts: DiscoverPost[]; lo
       const acc = new Map<string, DiscoverPost>();
       snaps.forEach((snap) => snap.docs.forEach((d) => acc.set(d.id, { ...(d.data() as DiscoverPost), postId: d.id })));
       setMap(acc);
+      hasData.current = true;
     } catch { /* keep the last feed on a failed fetch */ }
     setLoading(false);
   }, [anchor?.lat, anchor?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
