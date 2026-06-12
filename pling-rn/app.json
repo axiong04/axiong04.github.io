@@ -16,7 +16,7 @@
         "NSContactsUsageDescription": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.wduan.pling"
+      "bundleIdentifier": "com.pling.ios"
     },
     "android": {
       "adaptiveIcon": {
