@@ -413,14 +413,24 @@ export default function Home() {
     }
     flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
   };
-  const deletePlanFromHome = (planId: string) => {
-    if (USE_FIREBASE) deleteHangout(planId).catch(() => {});
-    else setHomePlans((ps) => ps.filter((p) => p.id !== planId));
+  const deletePlanFromHome = async (planId: string) => {
+    if (USE_FIREBASE) {
+      // Await + surface the real error instead of swallowing it under a "deleted" toast that
+      // lied while the live listener kept the card. Listener is the source of truth on success.
+      try { await deleteHangout(planId); }
+      catch (e: any) { flash("Couldn't delete — " + (e?.message ?? 'try again')); return; }
+    } else {
+      setHomePlans((ps) => ps.filter((p) => p.id !== planId));
+    }
     setEvId(null); flash('Event deleted');
   };
-  const leavePlanFromHome = (planId: string) => {
-    if (USE_FIREBASE && uid) leaveHangout(planId, uid).catch(() => {});
-    else setHomePlans((ps) => ps.filter((p) => p.id !== planId));
+  const leavePlanFromHome = async (planId: string) => {
+    if (USE_FIREBASE && uid) {
+      try { await leaveHangout(planId, uid); }
+      catch (e: any) { flash("Couldn't leave — " + (e?.message ?? 'try again')); return; }
+    } else {
+      setHomePlans((ps) => ps.filter((p) => p.id !== planId));
+    }
     setEvId(null); flash('Left the event');
   };
   const nudgePlan = (planId: string) => {

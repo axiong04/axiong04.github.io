@@ -140,15 +140,26 @@ export default function Plans() {
     }
     flash(choice === 'cant' ? "Marked Can't make it" : 'RSVP updated · ' + (choice === 'going' ? 'Going' : 'Maybe'));
   };
-  const deletePlan = (planId: string) => {
-    if (USE_FIREBASE) deleteHangout(planId).catch(() => {});
-    else setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
+  const deletePlan = async (planId: string) => {
+    if (USE_FIREBASE) {
+      // Await + surface the real error: a swallowed reject left the card on screen while the
+      // toast lied "deleted". The live listener is the source of truth — on success it drops
+      // the card; on failure we keep the modal open and say why.
+      try { await deleteHangout(planId); }
+      catch (e: any) { flash("Couldn't delete — " + (e?.message ?? 'try again')); return; }
+    } else {
+      setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
+    }
     setEvId(null); flash('Event deleted');
   };
   // Leave = remove yourself from a hangout you're not hosting.
-  const leavePlan = (planId: string) => {
-    if (USE_FIREBASE && uid) leaveHangout(planId, uid).catch(() => {});
-    else setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
+  const leavePlan = async (planId: string) => {
+    if (USE_FIREBASE && uid) {
+      try { await leaveHangout(planId, uid); }
+      catch (e: any) { flash("Couldn't leave — " + (e?.message ?? 'try again')); return; }
+    } else {
+      setPlansLocal((ps) => ps.filter((p) => p.id !== planId));
+    }
     setEvId(null); flash('Left the event');
   };
   // Nudge = send a Join pling to everyone who hasn't responded yet.
