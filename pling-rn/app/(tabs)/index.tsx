@@ -161,7 +161,8 @@ export default function Home() {
   const [chDur, setChDur] = useState('1 hr');
   const [pills, setPills] = useState<Set<string>>(new Set());
   const [searchOpen, setSearchOpen] = useState(false);
-  const [profile, setProfile] = useState<string | null>(null);
+  // ProfileSheet target — keyed by friend ID, not display name (live names can collide)
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [chSort, setChSort] = useState<SortMode>('rec');
   const [chSortOpen, setChSortOpen] = useState(false);
@@ -295,6 +296,7 @@ export default function Home() {
   );
   const favSet = useFavorites(USE_FIREBASE ? uid : null);
   const friendsData = USE_FIREBASE ? liveFriends.map((f, i) => friendToMock(f, i, favSet, me?.geo)) : FRIENDS;
+  const profFriend = profileId ? friendsData.find((f) => f.id === profileId) ?? null : null;
 
   const sortedFriends = useMemo(() => {
     const arr = [...friendsData];
@@ -611,7 +613,7 @@ export default function Home() {
             )}
             {quickFriends.map((f, i) => (
               <Rise key={f.id} delay={160 + i * 40}>
-                <Pressable style={[st.friend, st.cardShadow]} onPress={() => setProfile(f.name)}>
+                <Pressable style={[st.friend, st.cardShadow]} onPress={() => setProfileId(f.id)}>
                   <Dot status={f.status} />
                   <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}>
                     <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center' }}>
@@ -701,24 +703,21 @@ export default function Home() {
 
       {/* duration picker */}
       <ProfileSheet
-        name={profile}
-        onClose={() => setProfile(null)}
-        profileData={USE_FIREBASE ? (() => { const fr = friendsData.find((f) => f.name === profile); return fr ? profileFromMock(fr) : null; })() : undefined}
-        favorite={USE_FIREBASE ? favSet.has(friendsData.find((f) => f.name === profile)?.id ?? '') : undefined}
+        name={profFriend?.name ?? null}
+        onClose={() => setProfileId(null)}
+        profileData={USE_FIREBASE ? (profFriend ? profileFromMock(profFriend) : null) : undefined}
+        favorite={USE_FIREBASE ? favSet.has(profFriend?.id ?? '') : undefined}
         onToggleFavorite={USE_FIREBASE && uid ? (on) => {
-          const fid = friendsData.find((f) => f.name === profile)?.id;
-          if (fid) toggleFavorite(uid, fid, on).catch(() => {});
+          if (profFriend) toggleFavorite(uid, profFriend.id, on).catch(() => {});
         } : undefined}
         onPling={USE_FIREBASE && uid ? (activity) => {
-          const fr = friendsData.find((f) => f.name === profile);
-          if (!fr) return;
+          if (!profFriend) return;
           const myName = me?.name ?? 'Someone';
-          sendPling({ toUid: fr.id, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
-          flash(`Plinged ${(profile ?? '').split(' ')[0]} · ${activity}`);
+          sendPling({ toUid: profFriend.id, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
+          flash(`Plinged ${profFriend.name.split(' ')[0]} · ${activity}`);
         } : undefined}
         onRemove={USE_FIREBASE && uid ? () => {
-          const fid = friendsData.find((f) => f.name === profile)?.id;
-          if (fid) removeFriend(uid, fid).catch(() => {});
+          if (profFriend) removeFriend(uid, profFriend.id).catch(() => {});
         } : undefined}
       />
 

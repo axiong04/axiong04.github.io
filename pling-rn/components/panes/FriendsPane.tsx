@@ -26,7 +26,8 @@ const GEND = { x: 0.8215, y: 0.117 };
 export function FriendsPane() {
   const { theme } = useTheme();
   const [query, setQuery] = useState('');
-  const [profile, setProfile] = useState<string | null>(null);
+  // ProfileSheet target — keyed by uid (live; names can collide), name fallback in mock
+  const [profileId, setProfileId] = useState<string | null>(null);
 
   // add-by-phone state
   const [addPhone, setAddPhone] = useState('');
@@ -234,7 +235,7 @@ export function FriendsPane() {
           <TextInput style={[st.search, { shadowColor: theme.accent }]} placeholder="🔍  Search your friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
         </Rise>
 
-        {filtered.map((f, i) => <FriendRowItem key={f.name} f={f} delay={160 + i * 40} onOpen={() => setProfile(f.name)}
+        {filtered.map((f, i) => <FriendRowItem key={f.uid ?? f.name} f={f} delay={160 + i * 40} onOpen={() => setProfileId(f.uid ?? f.name)}
           shared={USE_FIREBASE ? (me?.shareLocationWith ?? []).includes(f.uid ?? '') : undefined}
           onShare={USE_FIREBASE && uid && f.uid ? (on) => toggleShareLocationWith(uid, f.uid!, on).catch(() => {}) : undefined}
         />)}
@@ -246,26 +247,29 @@ export function FriendsPane() {
       </ScrollView>
       </KeyboardAvoidingView>
 
-      <ProfileSheet
-        name={profile}
-        onClose={() => setProfile(null)}
-        profileData={USE_FIREBASE ? (() => { const f = live.find((x) => x.name === profile); return f ? profileFromFriend(f) : null; })() : undefined}
-        favorite={USE_FIREBASE ? favSet.has(rows.find((f) => f.name === profile)?.uid ?? '') : undefined}
-        onToggleFavorite={USE_FIREBASE && uid ? (on) => {
-          const fid = rows.find((f) => f.name === profile)?.uid;
-          if (fid) toggleFavorite(uid, fid, on).catch(() => {});
-        } : undefined}
-        onPling={USE_FIREBASE && uid ? (activity) => {
-          const fid = rows.find((f) => f.name === profile)?.uid;
-          if (!fid) return;
-          const myName = me?.name ?? 'Someone';
-          sendPling({ toUid: fid, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
-        } : undefined}
-        onRemove={USE_FIREBASE && uid ? () => {
-          const fid = rows.find((f) => f.name === profile)?.uid;
-          if (fid) removeFriend(uid, fid).catch(() => {});
-        } : undefined}
-      />
+      {(() => {
+        const profRow = profileId ? rows.find((f) => (f.uid ?? f.name) === profileId) ?? null : null;
+        const profLive = profRow?.uid ? live.find((x) => x.uid === profRow.uid) ?? null : null;
+        return (
+          <ProfileSheet
+            name={profRow?.name ?? null}
+            onClose={() => setProfileId(null)}
+            profileData={USE_FIREBASE ? (profLive ? profileFromFriend(profLive) : null) : undefined}
+            favorite={USE_FIREBASE ? favSet.has(profRow?.uid ?? '') : undefined}
+            onToggleFavorite={USE_FIREBASE && uid ? (on) => {
+              if (profRow?.uid) toggleFavorite(uid, profRow.uid, on).catch(() => {});
+            } : undefined}
+            onPling={USE_FIREBASE && uid ? (activity) => {
+              if (!profRow?.uid) return;
+              const myName = me?.name ?? 'Someone';
+              sendPling({ toUid: profRow.uid, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} wants to hang · ${activity}`, action: 'Reply', activity }).catch(() => {});
+            } : undefined}
+            onRemove={USE_FIREBASE && uid ? () => {
+              if (profRow?.uid) removeFriend(uid, profRow.uid).catch(() => {});
+            } : undefined}
+          />
+        );
+      })()}
     </View>
   );
 }
