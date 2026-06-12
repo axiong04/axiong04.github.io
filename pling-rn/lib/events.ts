@@ -12,7 +12,7 @@ export type EventType =
   | 'pling_sent' | 'pling_accepted'
   | 'friend_added'
   | 'hangout_created' | 'hangout_joined' | 'rsvp'
-  | 'group_created' | 'event_proposed' | 'event_rsvp';
+  | 'group_created' | 'group_joined' | 'group_left' | 'event_proposed' | 'event_rsvp';
 
 /* Optional context. dow (0-6) + hour (0-23) are stamped automatically so time-of-day / day-of-week
    habits fall straight out of aggregation. withUids = who the action involved (co-attendance graph). */
@@ -22,6 +22,7 @@ export type EventCtx = {
   place?: string;
   geo?: { lat: number; lng: number };
   hangoutId?: string;
+  groupId?: string;
   choice?: string;
   durationMins?: number | null;
 };

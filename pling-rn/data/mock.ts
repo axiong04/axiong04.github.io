@@ -77,7 +77,7 @@ export const NAMES: Record<string, string> = {
 };
 
 export type MockEvent = { id: string; emoji: string; title: string; place: string; time: string; going: string[]; maybe: string[]; cant: string[]; me: You | null; hangoutId?: string };
-export type MockGroup = { id: string; name: string; emoji: string; members: { i: string; n: string; s: Availability; st: string }[]; best: string; heat: number[][]; events: MockEvent[] };
+export type MockGroup = { id: string; name: string; emoji: string; members: { i: string; n: string; s: Availability; st: string }[]; best: string; heat: number[][]; events: MockEvent[]; code?: string };
 
 export const GROUPS: MockGroup[] = [
   {

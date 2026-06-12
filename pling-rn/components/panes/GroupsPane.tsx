@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Dimensions, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Dimensions, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +13,7 @@ import { SHEET, D } from '@/theme/easings';
 import { GROUPS as SEED, GROUP_DIR, NAMES, type MockGroup, type MockEvent } from '@/data/mock';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useGroupEvents, createGroup, proposeEvent, setEventRsvp } from '@/lib/hooks/useGroups';
+import { useGroupEvents, createGroup, proposeEvent, setEventRsvp, leaveGroup, joinGroupByCode } from '@/lib/hooks/useGroups';
 import { createHangout, setRsvp as setHangoutRsvp } from '@/lib/hooks/useHangouts';
 import { pushMockPlan, pushMockNotif } from '@/lib/feed';
 import { useMe, useMyFriends, useMyGroups, useUsers } from '@/lib/live';
@@ -42,6 +42,9 @@ export function GroupsPane() {
   const [cgOpen, setCgOpen] = useState(false);
   const [peOpen, setPeOpen] = useState(false);
   const { refreshing, onRefresh } = usePullRefresh();
+  const [joinCode, setJoinCode] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [toast, setToast] = useState('');
   let nextId = 100;
 
   // Live groups when USE_FIREBASE, else mock. Members resolved via useUsers; the open
@@ -79,12 +82,37 @@ export function GroupsPane() {
     }
   };
 
+  // Leave the open group: remove yourself (live) / drop the group locally (mock). Closes workspace.
+  const onLeaveGroup = () => {
+    if (!curId) return;
+    const gid = curId;
+    if (USE_FIREBASE && uid) leaveGroup(gid, uid).catch((e: any) => setToast("Couldn't leave — " + (e?.message ?? 'try again')));
+    else setGroupsLocal((gs) => gs.filter((g) => g.id !== gid));
+    setCurId(null);
+    setToast('Left the group');
+  };
+
+  const onJoinCode = async () => {
+    const c = joinCode.trim().toUpperCase();
+    if (!c || joining) return;
+    setJoining(true);
+    try { const r = await joinGroupByCode(c); setJoinCode(''); setToast(`Joined ${r.name || 'group'} 🎉`); }
+    catch (e: any) { setToast(e?.message ?? 'Could not join'); }
+    setJoining(false);
+  };
+
   return (
     <View style={st.screen}>
       <ScrollView
         contentContainerStyle={st.content} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} />}
       >
+        {USE_FIREBASE && (
+          <Rise delay={40} style={[st.joinBar, { shadowColor: theme.accent }]}>
+            <TextInput style={st.joinInput} placeholder="Join group by code" placeholderTextColor={colors.textGray} value={joinCode} onChangeText={setJoinCode} autoCapitalize="characters" maxLength={6} onSubmitEditing={onJoinCode} returnKeyType="go" editable={!joining} />
+            <Pressable onPress={onJoinCode} disabled={joining}><View style={[st.joinBtn, { backgroundColor: theme.accent }, joining && { opacity: 0.6 }]}><Text style={st.joinBtnTxt}>Join</Text></View></Pressable>
+          </Rise>
+        )}
         <Rise delay={50}><Text style={[st.sectionLabel, { marginTop: 8 }]}>YOUR GROUPS</Text></Rise>
         {groups.map((g, idx) => {
           const active = g.members.filter((m) => m.s === 'free').length;
@@ -127,7 +155,9 @@ export function GroupsPane() {
 
       <Pressable style={[st.fab, { bottom: Math.max(80, 58 + insets.bottom) + 14, backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => setCgOpen(true)}><Text style={st.fabTxt}>+ Create a Group</Text></Pressable>
 
-      <Workspace group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} insetsTop={insets.top} />
+      <PaneToast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
+
+      <Workspace group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} onLeave={onLeaveGroup} insetsTop={insets.top} />
 
       {/* create group */}
       <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} friends={inviteList} onCreate={(name, pickedIds) => {
@@ -136,7 +166,8 @@ export function GroupsPane() {
         } else {
           const id = 'g' + (nextId++);
           const picks = inviteList.filter((p) => pickedIds.includes(p.id));
-          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: picks.map((p) => ({ i: p.initials, n: p.name, s: 'offline' as const, st: 'no status yet' })), best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+          // include yourself — the creator is always a member (matches the live path's [uid, ...picked])
+          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: [{ i: 'ME', n: 'You', s: 'free' as const, st: "That's you" }, ...picks.map((p) => ({ i: p.initials, n: p.name, s: 'offline' as const, st: 'no status yet' }))], best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
         }
         setCgOpen(false);
       }} />
@@ -175,8 +206,23 @@ export function GroupsPane() {
   );
 }
 
+/* ---------- toast (same treatment as the Plans-tab toast) ---------- */
+function PaneToast({ msg, onDone, bottom }: { msg: string; onDone: () => void; bottom: number }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (!msg) return;
+    p.value = withTiming(1, { duration: D.toast, easing: SHEET });
+    const t = setTimeout(() => { p.value = withTiming(0, { duration: D.toast, easing: SHEET }, (f) => f && runOnJS(onDone)()); }, D.toastVisible);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msg]);
+  const s = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateX: '-50%' as any }, { translateY: 16 * (1 - p.value) }] }));
+  if (!msg) return null;
+  return <Animated.View pointerEvents="none" style={[st.toast, { bottom }, s]}><Text style={st.toastTxt}>{msg}</Text></Animated.View>;
+}
+
 /* ---------- Workspace (slide-over, translateX 340ms) ---------- */
-function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: MockGroup | null; onClose: () => void; onPropose: () => void; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void; insetsTop: number }) {
+function Workspace({ group, onClose, onPropose, onRsvp, onLeave, insetsTop }: { group: MockGroup | null; onClose: () => void; onPropose: () => void; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void; onLeave: () => void; insetsTop: number }) {
   const { theme } = useTheme();
   const [mounted, setMounted] = useState(!!group);
   const [disp, setDisp] = useState<MockGroup | null>(group);
@@ -199,6 +245,17 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
           <View><Text style={st.wsTitle}>{g.name}</Text><Text style={st.wsSub}>{g.members.length} members · {freeNow} free now</Text></View>
         </View>
         <ScrollView contentContainerStyle={st.content} showsVerticalScrollIndicator={false}>
+          {/* invite code — any member can share it; tap opens the share sheet */}
+          {!!g.code && (
+            <Pressable
+              style={[st.wsCode, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)`, borderColor: `rgba(${theme.accentRgb}, 0.28)` }]}
+              onPress={() => Share.share({ message: `Join "${g.name}" on Pling — enter code ${g.code} in the Circles tab 🎉` }).catch(() => {})}
+            >
+              <Text style={[st.wsCodeLbl, { color: theme.accent }]}>INVITE CODE</Text>
+              <Text style={[st.wsCodeTxt, { color: theme.accent }]}>{g.code}</Text>
+              <Ionicons name="share-outline" size={15} color={theme.accent} />
+            </Pressable>
+          )}
           <Text style={[st.sectionLabel, { marginTop: 8 }]}>MEMBERS</Text>
           {g.members.map((m) => (
             <View key={m.i} style={[st.gmRow, { shadowColor: theme.accent }]}>
@@ -222,6 +279,10 @@ function Workspace({ group, onClose, onPropose, onRsvp, insetsTop }: { group: Mo
           <Text style={st.sectionLabel}>EVENTS</Text>
           {g.events.length === 0 ? <Text style={st.emptyEv}>No events yet — propose one</Text>
             : g.events.map((e) => <EventCard key={e.id} e={e} onRsvp={onRsvp} />)}
+
+          <Pressable style={st.wsLeave} onPress={() => Alert.alert('Leave group', `Leave "${g.name}"? You'll stop seeing its events and best times.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Leave', style: 'destructive', onPress: onLeave }])}>
+            <Text style={st.wsLeaveTxt}>Leave group</Text>
+          </Pressable>
           <View style={{ height: 130 }} />
         </ScrollView>
         {/* floating propose button — matches the Create-a-Group / Start-a-hangout FABs */}
@@ -466,4 +527,16 @@ const st = StyleSheet.create({
   peSlotSel: { backgroundColor: 'rgba(224, 90, 132,0.16)', borderColor: colors.accent },
   peSlotTxt: { fontSize: 13, fontWeight: '700', color: colors.accent, textAlign: 'center' },
   peBestEmpty: { fontSize: 12.5, color: colors.textGray },
+
+  joinBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginTop: 8, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  joinInput: { flex: 1, fontSize: 15, color: colors.textDark, letterSpacing: 1 },
+  joinBtn: { borderRadius: 12, paddingVertical: 11, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  joinBtnTxt: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  wsCode: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 10, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  wsCodeLbl: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
+  wsCodeTxt: { fontSize: 14, fontWeight: '800', letterSpacing: 1.5 },
+  wsLeave: { marginTop: 18, backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'rgba(255,59,48,0.25)', borderRadius: 15, padding: 14, alignItems: 'center' },
+  wsLeaveTxt: { color: '#ff3b30', fontSize: 15, fontWeight: '700' },
+  toast: { position: 'absolute', left: '50%', backgroundColor: colors.textDark, paddingVertical: 11, paddingHorizontal: 18, borderRadius: 14, maxWidth: '80%', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 30, shadowOffset: { width: 0, height: 10 } },
+  toastTxt: { color: '#fff', fontSize: 13, fontWeight: '600', textAlign: 'center' },
 });

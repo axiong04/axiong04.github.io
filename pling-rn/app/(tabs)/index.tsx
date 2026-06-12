@@ -68,10 +68,30 @@ const fmtCountdown = (s: number) => {
 };
 /* ---- Upcoming tab (replaces Invites) ---- */
 type UpItem = { id: string; emoji: string; name: string; when: string; loc: string; faces: string[]; badge: 'respond' | 'hosting' | 'going' | 'maybe' | 'cant' };
+/* ids reference homePlans (PLANS + HOME_EXTRA_PLANS) so the event modal + long-press
+   delete/leave resolve directly — no name matching. */
 const UPCOMING_MOCK: UpItem[] = [
-  { id: 'u1', emoji: '🎮', name: 'Smash night', when: 'Tonight 8:00 PM', loc: 'My place', faces: ['ME', 'JM', 'DF'], badge: 'hosting' },
-  { id: 'u2', emoji: '🏀', name: 'Pickup at RPAC', when: 'Today 4:00 PM', loc: 'RPAC Gym', faces: ['JM', 'ME', 'AT'], badge: 'respond' },
-  { id: 'u3', emoji: '📚', name: 'Midterm cram session', when: 'Tomorrow 2:00 PM', loc: 'Thompson Library', faces: ['EC', 'DF'], badge: 'respond' },
+  { id: 'p0', emoji: '🎮', name: 'Smash night', when: 'Tonight 8:00 PM', loc: 'My place', faces: ['ME', 'JM', 'DF'], badge: 'hosting' },
+  { id: 'pu1', emoji: '🏀', name: 'Pickup at RPAC', when: 'Today 4:00 PM', loc: 'RPAC Gym', faces: ['JM', 'ME', 'AT'], badge: 'respond' },
+  { id: 'pu2', emoji: '📚', name: 'Midterm cram session', when: 'Tomorrow 2:00 PM', loc: 'Thompson Library', faces: ['EC', 'DF'], badge: 'respond' },
+];
+/* mock plan docs for the two Upcoming items that aren't in the Plans-tab PLANS seed */
+const HOME_EXTRA_PLANS: MockPlan[] = [
+  { id: 'pu1', emoji: '🏀', name: 'Pickup at RPAC', when: 'Today · 4:00 PM', loc: 'RPAC Gym', invited: ['JM', 'ME', 'AT', 'DF'], going: 2, maybe: 1, day: 0,
+    people: [
+      { i: 'ME', name: 'You', st: 'invited', circle: 'You' },
+      { i: 'JM', name: 'Jacob Miller', st: 'going', circle: 'Lifting Monkeys' },
+      { i: 'DF', name: 'Daniel Foster', st: 'going', circle: 'Individual Friend' },
+      { i: 'AT', name: 'Ashley Turner', st: 'maybe', circle: 'Study Crew' },
+      { i: 'MB', name: 'Michael Brooks', st: 'invited', circle: 'Lifting Monkeys' },
+    ] },
+  { id: 'pu2', emoji: '📚', name: 'Midterm cram session', when: 'Tomorrow · 2:00 PM', loc: 'Thompson Library', invited: ['EC', 'ME', 'AT', 'DF'], going: 2, maybe: 1, day: 1,
+    people: [
+      { i: 'ME', name: 'You', st: 'invited', circle: 'You' },
+      { i: 'EC', name: 'Emily Carter', st: 'going', circle: 'Study Crew' },
+      { i: 'AT', name: 'Ashley Turner', st: 'going', circle: 'Study Crew' },
+      { i: 'DF', name: 'Daniel Foster', st: 'maybe', circle: 'Study Crew' },
+    ] },
 ];
 /* "happening today" heuristic over the display string. */
 const isToday = (w: string) => /^(today|tonight|now)/i.test(w.trim());
@@ -148,7 +168,7 @@ export default function Home() {
   const [added, setAdded] = useState<Set<string>>(new Set());
 
   const [hangouts, setHangouts] = useState<MockHangout[]>(HANGOUTS.map((h) => ({ ...h })));
-  const [homePlans, setHomePlans] = useState<MockPlan[]>(() => PLANS.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
+  const [homePlans, setHomePlans] = useState<MockPlan[]>(() => [...PLANS, ...HOME_EXTRA_PLANS].map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
   const [evId, setEvId] = useState<string | null>(null);
 
   const { uid, user } = useAuth();
@@ -181,10 +201,10 @@ export default function Home() {
       const loc = await getDeviceLocation();
       if (!loc) { flash('Location permission needed'); return; }
       setUserField({ privacy: { ...priv, location: true } });
-      writeMyLocation(uid!, loc.geo, loc.place).catch(() => {});
+      writeMyLocation(uid!, loc.geo, loc.place).catch((e: any) => flash("Couldn't share location — " + (e?.message ?? 'try again')));
     } else {
       setUserField({ privacy: { ...priv, location: false } });
-      clearMyLocation(uid!).catch(() => {});
+      clearMyLocation(uid!).catch((e: any) => flash("Couldn't clear location — " + (e?.message ?? 'try again')));
     }
   }
   // Continuously track position while location sharing is on — snaps once on enable,
@@ -351,10 +371,7 @@ export default function Home() {
       const h = liveHangouts.find((h) => h.id === evId);
       return h ? hangoutToPlan(h, hUsers, uid) : null;
     }
-    const byId = homePlans.find((p) => p.id === evId);
-    if (byId) return byId;
-    const up = UPCOMING_MOCK.find((u) => u.id === evId);
-    return up ? homePlans.find((p) => p.name === up.name) ?? null : null;
+    return homePlans.find((p) => p.id === evId) ?? null;
   }, [evId, liveHangouts, hUsers, uid, homePlans]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Today reminder banner — soonest plan today that you're hosting/going to; shows once per mount.
@@ -625,7 +642,7 @@ export default function Home() {
             {upcoming.length === 0 && <Text style={st.empty}>No upcoming plans — start a hangout or join one.</Text>}
             {upcoming.map((u) => {
               const isHost = u.badge === 'hosting';
-              const planId = USE_FIREBASE ? u.id : (homePlans.find((p) => p.name === u.name)?.id ?? u.id);
+              const planId = u.id; // UPCOMING_MOCK ids reference homePlans directly; live ids are hangout ids
               const handleLong = () => {
                 if (isHost) {
                   Alert.alert('Delete event', `Delete "${u.name}"? This can't be undone.`, [

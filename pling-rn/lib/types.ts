@@ -111,6 +111,7 @@ export interface Group {
   name: string;
   emoji: string;
   members: string[]; // uids
+  code?: string; // short share code for join-by-code (absent on legacy groups)
   /** UI-only: derived live from member schedules (groupToMock). Never stored — Firestore
       rejects nested arrays — so it's absent on live Group docs. */
   heat?: number[][];

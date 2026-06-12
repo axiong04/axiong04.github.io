@@ -142,7 +142,7 @@ export function groupToMock(g: Group, users: U, events: MockEvent[] = []): MockG
     ? `✨ Best time ${DAYS[best.d]} ${COLS[best.s]} · ${best.n} free`
     : '✨ Add routines to surface best times';
   return {
-    id: g.id, name: g.name, emoji: g.emoji,
+    id: g.id, name: g.name, emoji: g.emoji, code: g.code,
     members: g.members.map((m) => {
       const u = users.get(m);
       return { i: u?.initials ?? '??', n: u?.name ?? 'Friend', s: u?.status ?? 'offline', st: u?.statusText ?? 'No status yet' };

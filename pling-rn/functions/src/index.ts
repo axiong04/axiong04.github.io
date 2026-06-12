@@ -104,6 +104,24 @@ export const joinByCode = onCall(async (req) => {
   return { id: docRef.id, title: q.docs[0].get('title') as string };
 });
 
+/* Join-a-GROUP-by-code: groups are members-only readable too, so joining mirrors joinByCode —
+   admin lookup by code, then arrayUnion the caller into members. Shares the same rate limiter. */
+export const joinGroupByCode = onCall(async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Sign in first');
+  await rateLimit(`join_${uid}`, 10, 60); // ≤10 code attempts/min per user (shared with hangout joins)
+
+  const code = String(req.data?.code || '').trim().toUpperCase();
+  if (!code) throw new HttpsError('invalid-argument', 'A code is required');
+
+  const q = await db.collection('groups').where('code', '==', code).limit(1).get();
+  if (q.empty) throw new HttpsError('not-found', 'No group with that code');
+
+  const docRef = q.docs[0].ref;
+  await docRef.update({ members: FieldValue.arrayUnion(uid) });
+  return { id: docRef.id, name: q.docs[0].get('name') as string };
+});
+
 /* Friend request by phone — runs server-side so the client never needs to read/query other users'
    docs (closes phone-number enumeration + harvesting). Looks the user up by their PRIVATE phone
    record, then creates an 'Add' pling addressed to them. Rate-limited against number-scraping. */
