@@ -23,3 +23,7 @@ expo-env.d.ts
 # @end expo-cli
 # build artifacts
 *.ipa
+
+# keep local Expo modules' native code (the broad ios/ rule above would ignore it)
+!modules/**/ios/
+!modules/**/ios/**
