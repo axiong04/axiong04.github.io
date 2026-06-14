@@ -109,6 +109,7 @@ export function hangoutToPlan(h: Hangout, users: U, myUid: string): MockPlan {
     id: h.id, emoji: h.emoji, name: h.title, when: h.when, loc: h.place,
     invited: h.members.map((m) => initialsOf(users, m)),
     going, maybe, mine: h.hostId === myUid, day: 0, note: h.note ?? '', code: h.code,
+    startMs: h.startAt?.toMillis(), durationMins: h.durationMins,
     people: h.members.map((m) => {
       const isMe = m === myUid;
       const r = h.rsvps[m];

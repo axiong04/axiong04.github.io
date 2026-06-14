@@ -59,7 +59,8 @@ export interface Hangout {
   emoji: string;
   title: string;
   place: string;
-  when: string; // 'now' | ISO-ish display string; refine later
+  when: string; // human display label ("Today · 7:30 PM"); startAt is the machine-readable time
+  startAt?: Timestamp; // real start time — drives the live countdown + auto-expiry (absent on legacy/seed)
   durationMins: number | null; // null = open-ended
   members: string[]; // uids on the guest list (private — invite only)
   rsvps: Record<string, Rsvp>; // uid -> response

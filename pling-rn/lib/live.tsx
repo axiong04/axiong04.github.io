@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  collection, doc, documentId, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, where,
+  collection, deleteDoc, doc, documentId, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, where,
 } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { logEvent } from '@/lib/events';
+import { isHangoutExpired } from '@/lib/hangoutTime';
 import type { MiniUser } from '@/lib/hooks/useUsers';
 import type { Geo } from '@/lib/location';
 import type { UserDoc, Friend, Pling, Availability, Hangout, Group } from '@/lib/types';
@@ -242,7 +243,21 @@ function HangoutsProvider({ uid, active, children }: { uid: string | null; activ
     if (!USE_FIREBASE || !uid) { setHangouts([]); return; }
     if (!active) return; // paused while backgrounded — keep the last value
     const q = query(collection(db, 'hangouts'), where('members', 'array-contains', uid), limit(30));
-    return onSnapshot(q, (snap) => setHangouts(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout))));
+    return onSnapshot(q, (snap) => {
+      const all = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout));
+      // Auto-expiry: a hangout disappears once it's been over an hour since it finished. Hide expired
+      // ones from everyone immediately; the host's client deletes the docs it owns so they're gone
+      // server-side too (rules only allow the host to delete). Legacy hangouts (no startAt) never expire.
+      const live: Hangout[] = [];
+      for (const h of all) {
+        if (isHangoutExpired(h.startAt?.toMillis(), h.durationMins)) {
+          if (h.hostId === uid) deleteDoc(doc(db, 'hangouts', h.id)).catch(() => {});
+        } else {
+          live.push(h);
+        }
+      }
+      setHangouts(live);
+    });
   }, [uid, active]);
   return <HangoutsContext.Provider value={hangouts}>{children}</HangoutsContext.Provider>;
 }

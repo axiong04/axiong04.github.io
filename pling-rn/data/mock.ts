@@ -140,6 +140,7 @@ export type MockPlan = {
   id: string; emoji: string; name: string; when: string; loc: string;
   invited: string[]; going: number; maybe: number;
   mine?: boolean; day: number; note?: string; code?: string; people: PlanPerson[];
+  startMs?: number; durationMins?: number | null; // real start time + duration → live countdown
 };
 
 export const PLANS: MockPlan[] = [

@@ -7,9 +7,11 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node scripts/fix-apple-targets-shim.js"
   },
   "dependencies": {
+    "@bacons/apple-targets": "^4.0.7",
     "@expo/metro-runtime": "~6.1.0",
     "@expo/vector-icons": "^15.0.0",
     "@gorhom/bottom-sheet": "^5.1.6",

@@ -16,6 +16,8 @@ import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, isMeP, type MockPlan, type
 import { USE_FIREBASE, makeJoinCode } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
+import { Timestamp } from '@/lib/firebase';
+import { HangoutCountdown } from '@/components/HangoutCountdown';
 import { sendPling } from '@/lib/hooks/usePlings';
 import { useMe, useMyFriends, useMyHangouts, useUsers } from '@/lib/live';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
@@ -225,7 +227,7 @@ export default function Plans() {
           if (USE_FIREBASE && uid) {
             const members = (plan.people ?? []).filter((p) => p.i !== 'ME').map((p) => p.i); // ids are uids in live
             // invite plings fan out server-side (onHangoutCreated) — no client loop
-            createHangout(uid, { emoji: plan.emoji, title: plan.name, place: plan.loc, when: plan.when, durationMins, code: shortCode(), members }).catch(() => {});
+            createHangout(uid, { emoji: plan.emoji, title: plan.name, place: plan.loc, when: plan.when, startAt: plan.startMs ? Timestamp.fromMillis(plan.startMs) : undefined, durationMins, code: shortCode(), members }).catch(() => {});
           } else {
             setPlansLocal((ps) => [{ ...plan, id: 'p' + Date.now(), code: shortCode() }, ...ps]);
           }
@@ -265,7 +267,10 @@ function UpCard({ p, onOpen, onDelete, onLeave }: { p: MockPlan; onOpen: () => v
         <View style={st.upHead}>
           <View style={st.upTextcol}>
             <Text style={st.upName}>{p.name}</Text>
-            <Text style={[st.upWhen, { color: theme.accent }]}>{p.when}</Text>
+            <View style={st.upWhenRow}>
+              <Text style={[st.upWhen, { color: theme.accent }]}>{p.when}</Text>
+              <HangoutCountdown startMs={p.startMs} durationMins={p.durationMins} style={[st.upCountdown, { color: theme.accent }]} />
+            </View>
             <Text style={st.upLoc}>{p.loc}</Text>
           </View>
           {badge.cls === 'respond'
@@ -353,6 +358,7 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
           <View style={[st.evIconLg, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 32 }}>{p.emoji}</Text></View>
           <Text style={st.evTitle}>{p.name}</Text>
           <Text style={[st.evWhen, { color: theme.accent }]}>{p.when}</Text>
+          <HangoutCountdown startMs={p.startMs} durationMins={p.durationMins} style={[st.evCountdown, { color: theme.accent }]} />
           <Pressable style={st.evLoc} onPress={() => Linking.openURL('https://maps.google.com/?q=' + encodeURIComponent(p.loc))}>
             <Text>📍</Text><Text style={st.evLocTxt}>{p.loc}</Text>
           </Pressable>
@@ -603,7 +609,7 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
         )}
       </View>
 
-      <Pressable style={[st.paCreate, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || fmtWhen(whenDate), loc: where.trim() || 'TBD', invited: ['ME', ...added], going: 1, maybe: 0, mine: true, day: 0, people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...[...added].map((i) => ({ i, name: i, st: 'invited' as const, circle: '' }))] }, effectiveDur())}>
+      <Pressable style={[st.paCreate, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || fmtWhen(whenDate), loc: where.trim() || 'TBD', invited: ['ME', ...added], going: 1, maybe: 0, mine: true, day: 0, startMs: whenDate.getTime(), durationMins: effectiveDur(), people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...[...added].map((i) => ({ i, name: i, st: 'invited' as const, circle: '' }))] }, effectiveDur())}>
         <Text style={st.paCreateTxt}>Create plan</Text>
       </Pressable>
       <View style={{ height: 10 }} />
@@ -632,6 +638,8 @@ const st = StyleSheet.create({
   upTextcol: { flex: 1, minWidth: 0 },
   upName: { fontSize: 16.5, fontWeight: '700', color: colors.textDark },
   upWhen: { fontSize: 13, fontWeight: '600', color: colors.accent, marginTop: 2 },
+  upWhenRow: { flexDirection: 'row', alignItems: 'center', columnGap: 8, flexWrap: 'wrap' },
+  upCountdown: { fontSize: 12, fontWeight: '700', opacity: 0.78, marginTop: 2 },
   upLoc: { fontSize: 12.5, color: colors.textGray, marginTop: 1 },
   badge: { flexDirection: 'row', alignItems: 'center', columnGap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, marginTop: 1 },
   badgeDot: { fontSize: 13 },
@@ -656,6 +664,7 @@ const st = StyleSheet.create({
   evIconLg: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   evTitle: { fontSize: 27, fontWeight: '800', color: colors.textDark, letterSpacing: -0.6, lineHeight: 30 },
   evWhen: { fontSize: 15, fontWeight: '700', color: colors.accent, marginTop: 7 },
+  evCountdown: { fontSize: 13, fontWeight: '700', opacity: 0.8, marginTop: 3 },
   evLoc: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginTop: 4 },
   evLocTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray, textDecorationLine: 'underline' },
   evCode: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 12, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },

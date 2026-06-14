@@ -21,3 +21,5 @@ google-services.json
 
 expo-env.d.ts
 # @end expo-cli
+# build artifacts
+*.ipa

@@ -645,14 +645,24 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
   const shareRef = useRef<View>(null); // off-screen branded share card (snapshotted to PNG)
   // Optimistic: the feed is fetched (not streamed), so the server write won't echo back —
   // local override shows the toggle instantly, cleared whenever fresh server data arrives.
+  const serverInterested = !!uid && p.interestedUsers.includes(uid);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
-  useEffect(() => { setOptimistic(null); }, [p.interestedUsers]);
-  const interested = optimistic ?? (!!uid && p.interestedUsers.includes(uid));
+  // The feed is fetched, not streamed. Keep the optimistic override until the SERVER data actually
+  // reflects it (a refetch returning our add/remove). Clearing on every `interestedUsers` re-emit
+  // instead wiped the toggle whenever the feed re-rendered before the write round-tripped — the
+  // intermittent "I'm interested didn't add me" bug.
+  useEffect(() => {
+    if (optimistic !== null && optimistic === serverInterested) setOptimistic(null);
+  }, [serverInterested, optimistic]);
+  const interested = optimistic ?? serverInterested;
   const mine = uid === p.authorId;
 
   // social proof: up to 2 friend first names in accent, "+N interested" (non-friends) in gray
   const friendsIn = p.interestedUsers.filter((u) => friendNames.has(u)).map((u) => friendNames.get(u)!);
-  const others = p.interestedUsers.length - friendsIn.length;
+  // reflect the optimistic toggle in the count too (you're not your own friend → counts as "other")
+  const optimisticDelta = optimistic === true && !serverInterested ? 1 : optimistic === false && serverInterested ? -1 : 0;
+  const totalInterested = Math.max(0, p.interestedUsers.length + optimisticDelta);
+  const others = totalInterested - friendsIn.length;
   const shown = friendsIn.slice(0, 2).join(', ');
 
   const dist = anchor ? distanceMiles(anchor, { lat: p.location.lat, lng: p.location.lng }) : null;
@@ -749,10 +759,10 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
 
       <Text style={st.pcText}>{p.textContent}</Text>
       <Text style={st.pcProof}>
-        {p.interestedUsers.length === 0 ? (
+        {totalInterested === 0 ? (
           'Be the first to show interest'
         ) : friendsIn.length === 0 ? (
-          `${p.interestedUsers.length} interested`
+          `${totalInterested} interested`
         ) : (
           <>
             <Text style={{ color: theme.accent, fontWeight: '700' }}>{shown}</Text>

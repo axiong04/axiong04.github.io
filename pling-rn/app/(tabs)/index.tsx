@@ -19,6 +19,7 @@ import { ProfileSheet } from '@/components/ProfileSheet';
 import { FRIENDS, HANGOUTS, PLANS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, isMeP, type MockHangout, type MockPlan, type MockRoutine, type PlanStatus, type You } from '@/data/mock';
 import { RoutineEditor } from '@/components/RoutineEditor';
 import { DateTimeField } from '@/components/DateTimeField';
+import { HangoutCountdown } from '@/components/HangoutCountdown';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
 import { colors } from '@/theme/tokens';
@@ -26,7 +27,7 @@ import { useTheme, THEMES, THEME_ORDER, type ThemeKey, type ResolvedTheme } from
 import { SHEET, EASE, D } from '@/theme/easings';
 import { USE_FIREBASE, durToMins, makeJoinCode } from '@/lib/config';
 import { signOut } from '@/lib/firebase';
-import { auth } from '@/lib/firebase';
+import { auth, Timestamp } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
 import { useMe, useMyFriends, useMyHangouts, useMyPlings, useUsers } from '@/lib/live';
@@ -268,20 +269,37 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, liveRoutines, me?.schedule]);
 
-  // Keep status in sync with the calendar/routines while sync is on ("Auto-sets you busy during
-  // classes & events"). Both directions: a routine block OR a live calendar event flips you Busy;
-  // when none is active your Busy auto-clears back to Free. Runs on a 60s tick AND immediately on
-  // app foreground, so the status is correct the moment you reopen the app.
+  // Auto-Busy you when a class/routine is active ("Auto-sets you busy during classes & events").
+  // Two hard rules that keep presence honest + the manual slider trustworthy:
+  //   1. Act only on block-state TRANSITIONS (a class starting), never as a continuous enforcer —
+  //      otherwise it re-fires on every me.status change and undoes a manual slide ("the slider
+  //      sometimes doesn't work"). Between boundaries your manual Available/Busy is respected.
+  //   2. Auto-Busy only. NEVER auto-free — a class ending doesn't mean you're available, and
+  //      broadcasting unchosen availability is the worst failure mode for a presence app.
+  // Runs on a 60s tick + on app foreground.
+  const prevBlockedRef = useRef<boolean | null>(null);
   useEffect(() => {
-    if (!isLive || !calSyncVal) return;
+    if (!isLive || !calSyncVal) { prevBlockedRef.current = null; return; }
     let checking = false; // slow calendar reads must not stack up across ticks
     const check = async () => {
       if (checking || (me?.status !== 'free' && me?.status !== 'busy')) return;
       checking = true;
       try {
         const blocked = isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow());
+        const first = prevBlockedRef.current === null;
+        const transitioned = prevBlockedRef.current !== blocked;
+        prevBlockedRef.current = blocked;
+        if (first) {
+          // on open / sync-enable: enforce "in a class right now → Busy", but never auto-clear a
+          // status the user set themselves.
+          if (blocked && me?.status === 'free') setStatus('busy', null).catch(() => {});
+          return;
+        }
+        if (!transitioned) return; // no class boundary crossed — leave the user's manual choice alone
+        // Auto-Busy when a class/routine STARTS. Never auto-free when it ends: ending a class doesn't
+        // mean you're available (lunch, studying, …), and broadcasting unchosen availability is the
+        // worst failure for a presence app. You stay Busy until you slide to Available yourself.
         if (blocked && me?.status === 'free') setStatus('busy', null).catch(() => {});
-        else if (!blocked && me?.status === 'busy') setStatus('free', durToMins(durLabel)).catch(() => {});
       } finally { checking = false; }
     };
     check();
@@ -552,7 +570,7 @@ export default function Home() {
     if (isLive) {
       const members = [...added]; // ids are uids in live mode
       const myName = me?.name ?? 'Someone';
-      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: fmtWhenDate(chWhenDate), durationMins: chDurMins, code: makeJoinCode(), members })
+      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: fmtWhenDate(chWhenDate), startAt: Timestamp.fromMillis(chWhenDate.getTime()), durationMins: chDurMins, code: makeJoinCode(), members })
         .then((ref) => members.forEach((m) => sendPling({ toUid: m, fromUid: uid!, fromName: myName, emoji: chEmoji, text: `${myName} invited you · ${chName || 'a hangout'}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
         .catch(() => {});
     }
@@ -1197,6 +1215,7 @@ function HomeEventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onS
           <View style={[st.evIconLg, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 32 }}>{p.emoji}</Text></View>
           <Text style={st.evTitle}>{p.name}</Text>
           <Text style={[st.evWhen, { color: theme.accent }]}>{p.when}</Text>
+          <HangoutCountdown startMs={p.startMs} durationMins={p.durationMins} style={[st.evCountdown, { color: theme.accent }]} />
           <Pressable style={st.evLoc} onPress={() => Linking.openURL('https://maps.google.com/?q=' + encodeURIComponent(p.loc))}>
             <Text>📍</Text><Text style={st.evLocTxt}>{p.loc}</Text>
           </Pressable>
@@ -1626,6 +1645,7 @@ const st = StyleSheet.create({
   evIconLg: { width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
   evTitle: { fontSize: 27, fontWeight: '800', color: colors.textDark, letterSpacing: -0.6, lineHeight: 30 },
   evWhen: { fontSize: 15, fontWeight: '700', color: colors.accent, marginTop: 7 },
+  evCountdown: { fontSize: 13, fontWeight: '700', opacity: 0.8, marginTop: 3 },
   evLoc: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginTop: 4 },
   evLocTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray, textDecorationLine: 'underline' },
   evCode: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', columnGap: 8, marginTop: 12, borderWidth: 1.5, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },

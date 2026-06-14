@@ -9,6 +9,7 @@ import { registerPush } from '@/lib/push';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { LiveProvider, useMe } from '@/lib/live';
 import { LinkUpHost } from '@/components/LinkUpModal';
+import { WidgetSync } from '@/components/WidgetSync';
 import { Splash } from '@/components/Splash';
 
 function RootNav() {
@@ -62,6 +63,7 @@ export default function RootLayout() {
           <LiveProvider>
             <RootNav />
             <LinkUpHost />
+            <WidgetSync />
           </LiveProvider>
         </ThemeProvider>
       </SafeAreaProvider>
