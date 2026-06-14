@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { FirebaseRecaptchaVerifierModal } from 'expo-firebase-recaptcha';
-import {
-  signInWithPhoneNumber, onAuthStateChanged, type ConfirmationResult, type User,
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { router } from 'expo-router';
-import { auth, db, functions, firebaseConfig } from '@/lib/firebase';
-import { httpsCallable } from 'firebase/functions';
+import {
+  auth, db, functions, signInWithPhoneNumber, onAuthStateChanged, doc, getDoc, setDoc, httpsCallable,
+  type ConfirmationResult, type User,
+} from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';
 import { colors, gradForColor, AVATAR_KEYS } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
+import { findContactsOnPling, sendInviteText, type ContactMatch, type ContactInvite } from '@/lib/contacts';
+import { addFriendByPhone } from '@/lib/hooks/useFriends';
 
 /* Auth — PHONE/SMS only (the contact graph is built from phone numbers). Reached only when
    USE_FIREBASE=true & signed out.
@@ -22,10 +21,11 @@ import { useTheme } from '@/theme/ThemeProvider';
    Flow: phone sign-in  ->  if the user has no profile yet, a "Set up profile" step
    (name + avatar color) writes users/{uid}  ->  /(tabs). Existing users skip straight in.
 
-   Phone verifier:
-   - Native (Expo Go / device): invisible reCAPTCHA via expo-firebase-recaptcha (modal).
-   - Web (react-native-web): Firebase's DOM RecaptchaVerifier bound to #recaptcha-container.
-     Web also needs the domain under console -> Auth -> Settings -> Authorized domains. */
+   Phone verification:
+   - Native (iOS/Android): @react-native-firebase verifies via APNs silent push / SafetyNet — no
+     reCAPTCHA UI, real SMS to any number (this is why we migrated off the JS SDK on device).
+   - Web (react-native-web): JS SDK with app verification disabled + a stub verifier — fine for the
+     beta and Firebase test numbers; wire a real reCAPTCHA before any public web launch. */
 
 const deriveInitials = (name: string) =>
   name.trim().split(/\s+/).map((p) => p[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'ME';
@@ -35,9 +35,8 @@ const e164 = (p: string) => { const d = p.replace(/[^\d+]/g, ''); return d.start
 
 export default function Auth() {
   const { theme } = useTheme();
-  const recaptcha = useRef<FirebaseRecaptchaVerifierModal>(null);
 
-  const [step, setStep] = useState<'auth' | 'profile'>('auth');
+  const [step, setStep] = useState<'auth' | 'profile' | 'contacts'>('auth');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
@@ -51,7 +50,14 @@ export default function Auth() {
   const [pendingPhone, setPendingPhone] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_KEYS[0]);
 
-  const getVerifier = () => recaptcha.current as any; // native only; web bypasses verifier
+  // contacts onboarding step (after profile save) — seed the friend graph from the address book
+  const [cxBusy, setCxBusy] = useState(false);
+  const [cxScanned, setCxScanned] = useState(false);
+  const [cxMatches, setCxMatches] = useState<ContactMatch[]>([]);
+  const [cxInvitable, setCxInvitable] = useState<ContactInvite[]>([]);
+  const [cxAdded, setCxAdded] = useState<Set<string>>(new Set());
+  const [cxMsg, setCxMsg] = useState('');
+
 
   // After any successful sign-in: route to tabs if the profile is complete, else onboarding.
   const afterSignIn = async (u: User, fallbackName = '') => {
@@ -97,12 +103,19 @@ export default function Auth() {
         }
         // not-deployed / transient → ignore, don't block signup
       }
-      // Web: disable app verification (skips reCAPTCHA entirely). Fine for low-usage beta.
-      // The SDK still calls verifier.verify() internally, so hand it a stub; the backend ignores
-      // the token when verification is disabled. Restore a real verifier before public launch.
-      if (Platform.OS === 'web') (auth as any).settings.appVerificationDisabledForTesting = true;
-      const webStub = { type: 'recaptcha', verify: () => Promise.resolve('disabled-for-beta'), _reset: () => {} } as any;
-      const conf = await signInWithPhoneNumber(auth, e164(phone), Platform.OS === 'web' ? webStub : getVerifier());
+      // Native (@react-native-firebase): NO verifier needed — APNs silent push / SafetyNet handle
+      // verification on-device. Web (JS SDK): still needs a verifier, so disable app verification
+      // and hand it a stub (fine for the beta + Firebase test numbers; restore a real reCAPTCHA
+      // before public web launch).
+      const signIn = signInWithPhoneNumber as unknown as (a: typeof auth, p: string, v?: unknown) => Promise<ConfirmationResult>;
+      let conf: ConfirmationResult;
+      if (Platform.OS === 'web') {
+        (auth as any).settings.appVerificationDisabledForTesting = true;
+        const webStub = { type: 'recaptcha', verify: () => Promise.resolve('disabled-for-beta'), _reset: () => {} };
+        conf = await signIn(auth, e164(phone), webStub);
+      } else {
+        conf = await signIn(auth, e164(phone));
+      }
       setConfirmation(conf);
     } catch (e: any) {
       setErr(e?.message ?? 'Could not send code');
@@ -149,12 +162,37 @@ export default function Auth() {
       // register the verified number for friend-by-phone lookup (rules require it match your auth
       // token's phone_number, so you can only claim a number you actually verified).
       if (pendingPhone) await setDoc(doc(db, 'phoneIndex', pendingPhone), { uid: pendingUid }, { merge: true }).catch(() => {});
-      router.replace('/(tabs)');
+      // profile saved → friend-finding step (the network-effect lever) before entering the app
+      setStep('contacts');
     } catch (e: any) {
       setErr(e?.code === 'permission-denied' ? 'That username is taken — try another' : (e?.message ?? 'Could not save profile'));
     }
     setBusy(false);
   };
+
+  // ---- contacts onboarding handlers ----
+  const scanContacts = async () => {
+    setCxBusy(true); setCxMsg('');
+    const r = await findContactsOnPling();
+    setCxBusy(false); setCxScanned(true);
+    if (!r.ok) {
+      setCxMsg(r.reason === 'denied' ? 'Allow contacts access to find friends here.'
+        : r.reason === 'empty' ? 'No phone numbers found in your contacts.'
+        : "Couldn't check contacts — try again.");
+      return;
+    }
+    setCxMatches(r.matches);
+    setCxInvitable(r.invitable.slice(0, 12)); // cap the invite list so the screen stays scannable
+    if (!r.matches.length) setCxMsg(`Scanned ${r.scanned} — none are on Pling yet. Invite a few below!`);
+  };
+  const addOneContact = async (m: ContactMatch) => {
+    if (!pendingUid || cxAdded.has(m.uid)) return;
+    setCxAdded((s) => new Set(s).add(m.uid)); // optimistic
+    const r = await addFriendByPhone(pendingUid, m.phone);
+    if (!r.ok) setCxAdded((s) => { const n = new Set(s); n.delete(m.uid); return n; }); // roll back
+  };
+  const addAllContacts = async () => { for (const m of cxMatches) await addOneContact(m); };
+  const finishOnboarding = () => router.replace('/(tabs)');
 
   // Mock mode never initializes Firebase, so the verifier has no app to bind to.
   // This screen is only reached when USE_FIREBASE=true; guard so it can't crash if navigated to.
@@ -210,10 +248,72 @@ export default function Auth() {
     );
   }
 
+  // ---------- Contacts onboarding step ----------
+  if (step === 'contacts') {
+    return (
+      <SafeAreaView style={st.screen}>
+        <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+          <Text style={[st.brand, { color: theme.accent }]}>Find your friends</Text>
+          <Text style={st.sub}>Pling is better with your circle. We&apos;ll check which contacts are already here — your address book never leaves your phone.</Text>
+
+          {!cxScanned ? (
+            <>
+              <Pressable style={[st.btn, { backgroundColor: theme.accent }, cxBusy && st.btnBusy]} disabled={cxBusy} onPress={scanContacts}>
+                {cxBusy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnTxt}>Sync contacts</Text>}
+              </Pressable>
+              <Pressable onPress={finishOnboarding}><Text style={[st.switch, { color: theme.accent }]}>Skip for now</Text></Pressable>
+            </>
+          ) : (
+            <>
+              {!!cxMsg && <Text style={st.note}>{cxMsg}</Text>}
+
+              {cxMatches.length > 0 && (
+                <>
+                  <View style={st.cxHead}>
+                    <Text style={st.cxHeadTxt}>On Pling · {cxMatches.length}</Text>
+                    <Pressable onPress={addAllContacts}><Text style={[st.cxAddAll, { color: theme.accent }]}>Add all</Text></Pressable>
+                  </View>
+                  {cxMatches.map((m) => {
+                    const added = cxAdded.has(m.uid);
+                    return (
+                      <View key={m.uid} style={st.cxRow}>
+                        <Text style={st.cxName} numberOfLines={1}>{m.name}</Text>
+                        <Pressable style={[st.cxBtn, { backgroundColor: added ? '#eadfe6' : theme.accent }]} disabled={added} onPress={() => addOneContact(m)}>
+                          <Text style={[st.cxBtnTxt, { color: added ? colors.textGray : '#fff' }]}>{added ? 'Added' : 'Add'}</Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </>
+              )}
+
+              {cxInvitable.length > 0 && (
+                <>
+                  <Text style={[st.cxHeadTxt, { marginTop: 16 }]}>Invite to Pling</Text>
+                  {cxInvitable.map((c) => (
+                    <View key={c.phone} style={st.cxRow}>
+                      <Text style={st.cxName} numberOfLines={1}>{c.name}</Text>
+                      <Pressable style={[st.cxBtn, st.cxInviteBtn, { borderColor: theme.accent }]} onPress={() => sendInviteText(c.phone)}>
+                        <Text style={[st.cxBtnTxt, { color: theme.accent }]}>Invite</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </>
+              )}
+
+              <Pressable style={[st.btn, { backgroundColor: theme.accent }]} onPress={finishOnboarding}>
+                <Text style={st.btnTxt}>{cxAdded.size > 0 ? `Continue with ${cxAdded.size} friend${cxAdded.size === 1 ? '' : 's'}` : 'Continue'}</Text>
+              </Pressable>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   // ---------- Sign-in step ----------
   return (
     <SafeAreaView style={st.screen}>
-      {Platform.OS !== 'web' && <FirebaseRecaptchaVerifierModal ref={recaptcha} firebaseConfig={firebaseConfig} />}
       <View style={st.body}>
         <Text style={[st.brand, { color: theme.accent }]}>Pling!</Text>
         <Text style={st.sub}>Sign in with your phone to keep up with your circle</Text>
@@ -267,4 +367,13 @@ const st = StyleSheet.create({
   swatchWrap: { padding: 3, borderRadius: 24, borderWidth: 2, borderColor: 'transparent' },
   swatchWrapOn: { borderColor: colors.accent },
   swatch: { width: 38, height: 38, borderRadius: 19 },
+  // contacts step
+  cxHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 2 },
+  cxHeadTxt: { fontSize: 13, fontWeight: '800', color: colors.textGray, letterSpacing: 0.2 },
+  cxAddAll: { fontSize: 13.5, fontWeight: '700' },
+  cxRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 13, paddingVertical: 11, paddingHorizontal: 14, columnGap: 10 },
+  cxName: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.textDark },
+  cxBtn: { borderRadius: 11, paddingVertical: 7, paddingHorizontal: 16, minWidth: 64, alignItems: 'center' },
+  cxInviteBtn: { backgroundColor: 'transparent', borderWidth: 1.5 },
+  cxBtnTxt: { fontSize: 13.5, fontWeight: '700' },
 });

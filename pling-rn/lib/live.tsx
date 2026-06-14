@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import {
   collection, doc, documentId, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, where,
-} from 'firebase/firestore';
+} from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';

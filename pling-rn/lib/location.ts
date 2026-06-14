@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 
 export type Geo = { lat: number; lng: number };

@@ -1,4 +1,4 @@
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL } from '@/lib/firebase';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { storage } from '@/lib/firebase';
 

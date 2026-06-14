@@ -177,9 +177,13 @@ export default function Plans() {
     flash("Nudged everyone who hasn't replied ⚡");
   };
   // Persist the host's pinned announcement note.
-  const saveNote = (planId: string, note: string) => {
-    if (USE_FIREBASE) updateHangoutNote(planId, note).catch(() => {});
-    else setPlansLocal((ps) => ps.map((p) => (p.id === planId ? { ...p, note } : p)));
+  const saveNote = async (planId: string, note: string) => {
+    if (USE_FIREBASE) {
+      try { await updateHangoutNote(planId, note); }
+      catch (e: any) { flash("Couldn't save note — " + (e?.message ?? 'try again')); return; }
+    } else {
+      setPlansLocal((ps) => ps.map((p) => (p.id === planId ? { ...p, note } : p)));
+    }
     flash('Announcement pinned 📌');
   };
 

@@ -1,8 +1,8 @@
 import {
   collection, doc, updateDoc, addDoc,
   deleteDoc, arrayUnion, arrayRemove, serverTimestamp,
-} from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
+} from '@/lib/firebase';
+import { httpsCallable } from '@/lib/firebase';
 import { db, functions } from '@/lib/firebase';
 import { logEvent } from '@/lib/events';
 import type { Hangout, Rsvp } from '@/lib/types';

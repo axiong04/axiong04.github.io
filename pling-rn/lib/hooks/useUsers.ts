@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where, documentId } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, documentId } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import type { UserDoc, Availability } from '@/lib/types';
 

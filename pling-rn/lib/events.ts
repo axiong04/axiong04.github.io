@@ -1,4 +1,4 @@
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';
 

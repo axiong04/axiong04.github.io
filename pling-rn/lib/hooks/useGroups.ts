@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, arrayRemove,
-} from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
+} from '@/lib/firebase';
+import { httpsCallable } from '@/lib/firebase';
 import { db, functions } from '@/lib/firebase';
 import { logEvent } from '@/lib/events';
 import { makeJoinCode } from '@/lib/config';

@@ -42,6 +42,24 @@ export function useCalendarSync() {
 
   const disconnect = useCallback(async () => { await persist([]); }, [persist]);
 
+  /* Start time of the next timed calendar event within the next 24h (or one happening now).
+     Used to cap the "free for X" timer at the next class/event so the status flips honest
+     even with the app fully closed (paired with the status auto-expiry). null = nothing soon. */
+  const nextEventStart = useCallback(async (): Promise<Date | null> => {
+    if (calIds.length === 0) return null;
+    try {
+      const now = Date.now();
+      const events = await Calendar.getEventsAsync(calIds, new Date(now), new Date(now + 24 * 60 * 60_000));
+      const starts = events
+        .filter((e) => !e.allDay && new Date(e.endDate).getTime() > now)
+        .map((e) => new Date(e.startDate).getTime())
+        .filter((t) => t > now);
+      return starts.length ? new Date(Math.min(...starts)) : null;
+    } catch {
+      return null;
+    }
+  }, [calIds]);
+
   /* Is a timed calendar event happening RIGHT NOW across the synced calendars? Drives the
      "auto-set busy during classes & events" feature (previously this hook stored calendar ids but
      never actually read events — connecting did nothing). All-day events are ignored. */
@@ -57,5 +75,5 @@ export function useCalendarSync() {
     }
   }, [calIds]);
 
-  return { calIds, connected: calIds.length > 0, count: calIds.length, connectApple, disconnect, isBusyOnCalendarNow };
+  return { calIds, connected: calIds.length > 0, count: calIds.length, connectApple, disconnect, isBusyOnCalendarNow, nextEventStart };
 }

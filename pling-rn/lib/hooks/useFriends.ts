@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   collection, onSnapshot, doc, query, documentId, where,
   setDoc, deleteDoc, arrayUnion, arrayRemove,
-} from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
+} from '@/lib/firebase';
+import { httpsCallable } from '@/lib/firebase';
 import { db, functions } from '@/lib/firebase';
 import type { Friend, UserDoc } from '@/lib/types';
 

@@ -1,4 +1,4 @@
-import { doc, setDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, serverTimestamp, Timestamp } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import { routinesToGrid } from '@/lib/schedule';
 

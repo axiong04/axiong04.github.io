@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection, deleteDoc, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc,
   startAt, endAt, updateDoc, arrayUnion, arrayRemove, Timestamp, limit,
-} from 'firebase/firestore';
+} from '@/lib/firebase';
 import { geohashForLocation, geohashQueryBounds, distanceBetween } from 'geofire-common';
 import { db } from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';

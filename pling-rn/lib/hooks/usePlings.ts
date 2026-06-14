@@ -1,7 +1,7 @@
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
-} from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
+} from '@/lib/firebase';
+import { httpsCallable } from '@/lib/firebase';
 import { db, functions } from '@/lib/firebase';
 import { logEvent } from '@/lib/events';
 import type { Pling } from '@/lib/types';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import type { MockRoutine } from '@/data/mock';
 

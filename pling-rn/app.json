@@ -16,7 +16,8 @@
         "NSContactsUsageDescription": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.pling.ios"
+      "bundleIdentifier": "com.pling.ios",
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "adaptiveIcon": {
@@ -69,10 +70,14 @@
         "expo-build-properties",
         {
           "ios": {
-            "useFrameworks": "static"
+            "useFrameworks": "static",
+            "buildReactNativeFromSource": true
           }
         }
-      ]
+      ],
+      "@react-native-firebase/app",
+      "@react-native-firebase/auth",
+      "./plugins/withRNFirebaseStaticFramework"
     ],
     "experiments": {
       "typedRoutes": true

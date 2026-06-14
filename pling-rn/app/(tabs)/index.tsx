@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -17,13 +18,14 @@ import { NotifBell } from '@/components/NotifBell';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { FRIENDS, HANGOUTS, PLANS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, isMeP, type MockHangout, type MockPlan, type MockRoutine, type PlanStatus, type You } from '@/data/mock';
 import { RoutineEditor } from '@/components/RoutineEditor';
+import { DateTimeField } from '@/components/DateTimeField';
 import { CalendarSheet } from '@/components/CalendarSheet';
 import { useCalendarSync } from '@/lib/hooks/useCalendarSync';
 import { colors } from '@/theme/tokens';
 import { useTheme, THEMES, THEME_ORDER, type ThemeKey, type ResolvedTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
 import { USE_FIREBASE, durToMins, makeJoinCode } from '@/lib/config';
-import { signOut } from 'firebase/auth';
+import { signOut } from '@/lib/firebase';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useFavorites, toggleFavorite, removeFriend } from '@/lib/hooks/useFriends';
@@ -94,7 +96,9 @@ const HOME_EXTRA_PLANS: MockPlan[] = [
     ] },
 ];
 /* "happening today" heuristic over the display string. */
-const isToday = (w: string) => /^(today|tonight|now)/i.test(w.trim());
+// A when-label counts as "today" for the reminder if it's explicitly today, or a relative offset
+// from now (the Home composer's "Now" / "+30 min" / "+1 hr" chips, or "in 20 min").
+const isToday = (w: string) => /^(today|tonight|now|\+\s*\d|in\s+\d)/i.test(w.trim());
 /* parse "8:00 PM" out of a when-label → minutes since midnight (sort key; 9999 = unknown). */
 const whenMins = (w: string): number => {
   const m = w.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
@@ -102,6 +106,26 @@ const whenMins = (w: string): number => {
   let h = parseInt(m[1], 10) % 12;
   if (/pm/i.test(m[3])) h += 12;
   return h * 60 + (m[2] ? parseInt(m[2], 10) : 0);
+};
+
+/* Format a chosen Date as a hangout "when" label ("Today · 7:30 PM" / "Fri · 9 PM"). Matches the
+   label format the Plans tab uses, so isToday()/whenMins() above parse it correctly. */
+const fmtWhenDate = (d: Date): string => {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const h = d.getHours(), m = d.getMinutes();
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 || 12;
+  const time = m > 0 ? `${h12}:${String(m).padStart(2, '0')} ${ampm}` : `${h12} ${ampm}`;
+  const dayLbl = day === today ? 'Today' : day === today + 86_400_000 ? 'Tomorrow' : names[d.getDay()];
+  return `${dayLbl} · ${time}`;
+};
+/* Duration minutes → friendly label ("45 min" / "1 hr" / "2 hr 30 min"). */
+const fmtDur = (mins: number): string => {
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h ? (m ? `${h} hr ${m} min` : `${h} hr`) : `${m} min`;
 };
 
 /* Relative time for pling responses ("now" / "12 min ago" / "3h ago"). */
@@ -157,8 +181,9 @@ export default function Home() {
   const [chEmoji, setChEmoji] = useState('☕');
   const [chName, setChName] = useState('');
   const [chPlace, setChPlace] = useState('');
-  const [chWhen, setChWhen] = useState('Now');
-  const [chDur, setChDur] = useState('1 hr');
+  // custom start time (defaults to 30 min from now, rounded to the minute) + duration in minutes
+  const [chWhenDate, setChWhenDate] = useState(() => { const d = new Date(); d.setMinutes(d.getMinutes() + 30, 0, 0); return d; });
+  const [chDurMins, setChDurMins] = useState(60);
   const [pills, setPills] = useState<Set<string>>(new Set());
   const [searchOpen, setSearchOpen] = useState(false);
   // ProfileSheet target — keyed by friend ID, not display name (live names can collide)
@@ -176,7 +201,24 @@ export default function Home() {
   const { me, setStatus, setUserField } = useMe();
   const [localAvail, setLocalAvail] = useState(false);
   const available = USE_FIREBASE ? me?.status === 'free' : localAvail;
-  const onSlide = (v: boolean) => (USE_FIREBASE ? setStatus(v ? 'free' : 'busy', durToMins(durLabel)) : setLocalAvail(v));
+  const onSlide = async (v: boolean) => {
+    if (!USE_FIREBASE) { setLocalAvail(v); return; }
+    if (!v) { setStatus('busy', null); return; }
+    // Going Available: cap the free timer at the next calendar event start (if sooner), so the
+    // status flips to Busy on its own when class/event begins — even with the app fully closed
+    // (the status auto-expiry in live.tsx fires on freeUntil). null mins = no timer chosen.
+    let mins = durToMins(durLabel);
+    if (calSyncVal && cal.connected) {
+      try {
+        const next = await cal.nextEventStart();
+        if (next) {
+          const untilMins = Math.max(0, Math.round((next.getTime() - Date.now()) / 60_000));
+          mins = mins == null ? untilMins : Math.min(mins, untilMins);
+        }
+      } catch { /* fall back to chosen duration */ }
+    }
+    setStatus('free', mins);
+  };
 
   // Settings: read from the live user doc when USE_FIREBASE, else local state. Writes mirror.
   const calSyncVal = USE_FIREBASE ? !!me?.calendarSync : calSync;
@@ -226,23 +268,26 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, liveRoutines, me?.schedule]);
 
-  // Auto-set Busy when a routine block OR a real calendar event is active now ("Auto-sets you busy
-  // during classes & events"). Calendar is checked live via expo-calendar when connected.
+  // Keep status in sync with the calendar/routines while sync is on ("Auto-sets you busy during
+  // classes & events"). Both directions: a routine block OR a live calendar event flips you Busy;
+  // when none is active your Busy auto-clears back to Free. Runs on a 60s tick AND immediately on
+  // app foreground, so the status is correct the moment you reopen the app.
   useEffect(() => {
     if (!isLive || !calSyncVal) return;
     let checking = false; // slow calendar reads must not stack up across ticks
     const check = async () => {
-      if (checking || me?.status !== 'free') return;
+      if (checking || (me?.status !== 'free' && me?.status !== 'busy')) return;
       checking = true;
       try {
-        if (isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow())) {
-          setStatus('busy', null).catch(() => {});
-        }
+        const blocked = isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow());
+        if (blocked && me?.status === 'free') setStatus('busy', null).catch(() => {});
+        else if (!blocked && me?.status === 'busy') setStatus('free', durToMins(durLabel)).catch(() => {});
       } finally { checking = false; }
     };
     check();
     const t = setInterval(check, 60_000);
-    return () => clearInterval(t);
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
+    return () => { clearInterval(t); sub.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, calSyncVal, me?.schedule, me?.status, cal.connected]);
 
@@ -385,13 +430,17 @@ export default function Home() {
   const bannerShown = useRef(false);
   useEffect(() => {
     if (bannerShown.current) return;
+    // In live mode `upcoming` falls back to UPCOMING_MOCK while uid is still resolving on cold open —
+    // don't let the reminder lock onto that mock data (it would surface the demo "Smash night" even
+    // after the real seed is cleared). Wait for the live source before firing.
+    if (USE_FIREBASE && !uid) return;
     const elig = upcoming
       .filter((u) => isToday(u.when) && (u.badge === 'hosting' || u.badge === 'going'))
       .sort((a, b) => whenMins(a.when) - whenMins(b.when));
     if (!elig.length) return;
     bannerShown.current = true;
     setBanner(elig[0]);
-  }, [upcoming]);
+  }, [upcoming, uid]);
 
   const setRsvp = (id: string, choice: You) => {
     if (USE_FIREBASE && uid) liveSetRsvp(id, uid, choice as Rsvp).catch(() => {});
@@ -446,9 +495,14 @@ export default function Home() {
     }
     flash("Nudged everyone who hasn't replied ⚡");
   };
-  const savePlanNote = (planId: string, note: string) => {
-    if (USE_FIREBASE) updateHangoutNote(planId, note).catch(() => {});
-    else setHomePlans((ps) => ps.map((p) => (p.id === planId ? { ...p, note } : p)));
+  const savePlanNote = async (planId: string, note: string) => {
+    if (USE_FIREBASE) {
+      // surface a real failure instead of silently swallowing it + flashing a false success
+      try { await updateHangoutNote(planId, note); }
+      catch (e: any) { flash("Couldn't save note — " + (e?.message ?? 'try again')); return; }
+    } else {
+      setHomePlans((ps) => ps.map((p) => (p.id === planId ? { ...p, note } : p)));
+    }
     flash('Announcement pinned 📌');
   };
   function pickDur(d: { label: string; secs: number | null }) {
@@ -498,7 +552,7 @@ export default function Home() {
     if (isLive) {
       const members = [...added]; // ids are uids in live mode
       const myName = me?.name ?? 'Someone';
-      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: chWhen, durationMins: durToMins(chDur), code: makeJoinCode(), members })
+      createHangout(uid!, { emoji: chEmoji, title: chName || 'Hangout', place: chPlace, when: fmtWhenDate(chWhenDate), durationMins: chDurMins, code: makeJoinCode(), members })
         .then((ref) => members.forEach((m) => sendPling({ toUid: m, fromUid: uid!, fromName: myName, emoji: chEmoji, text: `${myName} invited you · ${chName || 'a hangout'}`, action: 'Join', hangoutId: ref.id }).catch(() => {})))
         .catch(() => {});
     }
@@ -797,9 +851,16 @@ export default function Home() {
         <Text style={st.chLabel}>WHERE?</Text>
         <TextInput style={st.input} placeholder="Add a place" placeholderTextColor={colors.textGray} value={chPlace} onChangeText={setChPlace} />
         <Text style={st.chLabel}>WHEN?</Text>
-        <View style={st.chips}>{['Now', '+30 min', '+1 hr'].map((w) => (<Pressable key={w} style={[st.chip, chWhen === w && st.chipSel, chWhen === w && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setChWhen(w)}><Text style={[st.chipTxt, chWhen === w && { color: theme.accent }]}>{w}</Text></Pressable>))}</View>
+        <View style={st.whenRow}>
+          <DateTimeField mode="date" value={chWhenDate} minimumDate={new Date()} onChange={(d) => setChWhenDate((prev) => { const n = new Date(d); n.setHours(prev.getHours(), prev.getMinutes(), 0, 0); return n; })} />
+          <DateTimeField mode="time" value={chWhenDate} onChange={(d) => setChWhenDate((prev) => { const n = new Date(prev); n.setHours(d.getHours(), d.getMinutes(), 0, 0); return n; })} />
+        </View>
         <Text style={st.chLabel}>HOW LONG?</Text>
-        <View style={st.chips}>{['30 min', '1 hr', '2 hr'].map((d) => (<Pressable key={d} style={[st.chip, chDur === d && st.chipSel, chDur === d && { borderColor: theme.accent, backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]} onPress={() => setChDur(d)}><Text style={[st.chipTxt, chDur === d && { color: theme.accent }]}>{d}</Text></Pressable>))}</View>
+        <View style={st.durRow}>
+          <Pressable style={[st.durStep, { borderColor: theme.accent }]} onPress={() => setChDurMins((m) => Math.max(15, m - 15))} hitSlop={6}><Text style={[st.durStepTxt, { color: theme.accent }]}>−</Text></Pressable>
+          <Text style={st.durVal}>{fmtDur(chDurMins)}</Text>
+          <Pressable style={[st.durStep, { borderColor: theme.accent }]} onPress={() => setChDurMins((m) => Math.min(480, m + 15))} hitSlop={6}><Text style={[st.durStepTxt, { color: theme.accent }]}>+</Text></Pressable>
+        </View>
         <Text style={st.chLabel}>WHO'S COMING?</Text>
         {!USE_FIREBASE && (
           <View style={st.pillWrap}>
@@ -1218,31 +1279,85 @@ function HomeEventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onS
   );
 }
 
-/* Today reminder — slides down from the top, auto-dismisses after 4s, taps through to Plans. */
+/* On-open reminder for your soonest plan today. A real card with an accent edge for contrast against
+   the lavender bg: tap the body to open it in Plans, tap × or swipe it (up / left / right) to dismiss.
+   Auto-dismisses after ~6s IF untouched — the first touch/drag cancels the timer so it stays while
+   you read or act on it. */
+const TODAY_AUTO_MS = 6000;
 function TodayBanner({ item, topInset, onPress, onDone }: { item: UpItem; topInset: number; onPress: () => void; onDone: () => void }) {
   const { theme } = useTheme();
-  const p = useSharedValue(0);
+  const enter = useSharedValue(0);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelAuto = () => { if (autoTimer.current) { clearTimeout(autoTimer.current); autoTimer.current = null; } };
+
+  const autoDismiss = () => {
+    ty.value = withTiming(-140, { duration: 280, easing: EASE });
+    enter.value = withTiming(0, { duration: 280, easing: EASE }, (f) => f && runOnJS(onDone)());
+  };
   useEffect(() => {
-    p.value = withTiming(1, { duration: 380, easing: SHEET });
-    const t = setTimeout(() => { p.value = withTiming(0, { duration: 320, easing: EASE }, (f) => f && runOnJS(onDone)()); }, 4000);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const s = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: -72 * (1 - p.value) }] }));
-  const friendsGoing = item.faces.filter((f) => f !== 'ME').length;
+    enter.value = withTiming(1, { duration: 380, easing: SHEET });
+    autoTimer.current = setTimeout(autoDismiss, TODAY_AUTO_MS);
+    return cancelAuto;
+  }, []); // eslint-disable-line
+
+  const flingX = (dir: number) => {
+    'worklet';
+    tx.value = withTiming(dir * 480, { duration: 240, easing: EASE });
+    enter.value = withTiming(0, { duration: 240, easing: EASE }, (f) => f && runOnJS(onDone)());
+  };
+  const flingUp = () => {
+    'worklet';
+    ty.value = withTiming(-160, { duration: 220, easing: EASE });
+    enter.value = withTiming(0, { duration: 220, easing: EASE }, (f) => f && runOnJS(onDone)());
+  };
+
+  const pan = Gesture.Pan()
+    .onBegin(() => { runOnJS(cancelAuto)(); }) // any touch keeps the card up — no auto-fade mid-read
+    .onUpdate((e) => { tx.value = e.translationX; ty.value = Math.min(e.translationY, 16); })
+    .onEnd((e) => {
+      if (e.translationY < -45 || e.velocityY < -750) flingUp();
+      else if (Math.abs(e.translationX) > 90 || Math.abs(e.velocityX) > 800) flingX(e.translationX >= 0 ? 1 : -1);
+      else { tx.value = withSpring(0); ty.value = withSpring(0); }
+    });
+
+  const s = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateX: tx.value }, { translateY: -72 * (1 - enter.value) + ty.value }],
+  }));
+
+  const faces = item.faces.filter((f) => f !== 'ME'); // who else is going (you're implicit)
   return (
-    <Animated.View style={[st.todayBanner, { top: topInset + 8, shadowColor: theme.accent }, s]}>
-      <Pressable style={st.todayBannerRow} onPress={onPress}>
-        <Text style={{ fontSize: 20 }}>{item.emoji}</Text>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={st.todayBannerTxt} numberOfLines={1}>
-            <Text style={{ fontWeight: '800' }}>{item.name}</Text> · {item.when}
-          </Text>
-          <Text style={[st.todayBannerSub, { color: theme.accent }]}>{friendsGoing} friend{friendsGoing === 1 ? '' : 's'} going</Text>
+    <GestureDetector gesture={pan}>
+      <Animated.View style={[st.todayBanner, { top: topInset + 8, shadowColor: theme.accent, borderLeftColor: theme.accent }, s]}>
+        <View style={st.tbHead}>
+          <View style={[st.tbIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 19 }}>{item.emoji}</Text></View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={st.tbTitle} numberOfLines={1}>{item.name}</Text>
+            <Text style={st.tbMeta} numberOfLines={1}>🕒 {item.when}{item.loc ? `  ·  📍 ${item.loc}` : ''}</Text>
+          </View>
+          <Pressable onPress={onDone} hitSlop={10} style={st.tbClose}><Ionicons name="close" size={15} color={colors.textGray} /></Pressable>
         </View>
-        <Text style={[st.todayBannerChev, { color: theme.accent }]}>›</Text>
-      </Pressable>
-    </Animated.View>
+        <Pressable style={st.tbFoot} onPress={onPress}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
+            {faces.length > 0 && (
+              <View style={{ flexDirection: 'row', marginRight: 8 }}>
+                {faces.slice(0, 5).map((i, idx) => (
+                  <LinearGradient key={i + idx} colors={['#ff8a5c', '#9a5cf0']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[st.invFace, idx > 0 && { marginLeft: -8 }]}>
+                    <Text style={st.invFaceTxt}>{i}</Text>
+                  </LinearGradient>
+                ))}
+              </View>
+            )}
+            <Text style={[st.tbGoing, { color: theme.accent }]} numberOfLines={1}>
+              {faces.length > 0 ? `${faces.length} going` : 'Tap for details'}
+            </Text>
+          </View>
+          <Text style={[st.tbView, { color: theme.accent }]}>View ›</Text>
+        </Pressable>
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -1375,11 +1490,15 @@ const st = StyleSheet.create({
   upcBadge: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, marginTop: 1 },
   upcBadgeTxt: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.1 },
   // today reminder banner — white card sliding down from the top
-  todayBanner: { position: 'absolute', left: 16, right: 16, backgroundColor: '#fff', borderRadius: 18, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 10, zIndex: 50 },
-  todayBannerRow: { flexDirection: 'row', alignItems: 'center', columnGap: 11, paddingVertical: 12, paddingHorizontal: 15 },
-  todayBannerTxt: { fontSize: 13.5, color: colors.textDark, fontWeight: '600' },
-  todayBannerSub: { fontSize: 12, fontWeight: '700', marginTop: 1 },
-  todayBannerChev: { fontSize: 20, fontWeight: '300' },
+  todayBanner: { position: 'absolute', left: 16, right: 16, backgroundColor: '#fff', borderRadius: 18, borderLeftWidth: 5, paddingVertical: 12, paddingLeft: 12, paddingRight: 14, shadowOpacity: 0.22, shadowRadius: 26, shadowOffset: { width: 0, height: 12 }, elevation: 12, zIndex: 50 },
+  tbHead: { flexDirection: 'row', alignItems: 'center', columnGap: 11 },
+  tbIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  tbTitle: { fontSize: 15, fontWeight: '800', color: colors.textDark, letterSpacing: -0.2 },
+  tbMeta: { fontSize: 12.5, color: colors.textGray, marginTop: 2 },
+  tbClose: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#f4eef2', alignItems: 'center', justifyContent: 'center' },
+  tbFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 11, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#efe7ee' },
+  tbGoing: { fontSize: 12.5, fontWeight: '700' },
+  tbView: { fontSize: 13, fontWeight: '800', marginLeft: 8 },
   invCard: { backgroundColor: '#fff', borderRadius: 18, padding: 14, marginBottom: 12 },
   invIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'rgba(224, 90, 132,0.1)', alignItems: 'center', justifyContent: 'center' },
   invTitle: { fontSize: 15.5, fontWeight: '700', color: colors.textDark },
@@ -1418,6 +1537,11 @@ const st = StyleSheet.create({
   chEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   input: { backgroundColor: '#fff', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 15, fontSize: 15, color: colors.textDark, marginTop: 9 },
   chips: { flexDirection: 'row', columnGap: 8 },
+  whenRow: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
+  durRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 18 },
+  durStep: { width: 42, height: 42, borderRadius: 21, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  durStepTxt: { fontSize: 24, fontWeight: '700', lineHeight: 26 },
+  durVal: { fontSize: 16, fontWeight: '700', color: colors.textDark, minWidth: 120, textAlign: 'center' },
   chip: { flex: 1, alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: 'transparent', borderRadius: 12, paddingVertical: 10 },
   chipSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
   chipTxt: { fontSize: 13, fontWeight: '600', color: colors.textDark },

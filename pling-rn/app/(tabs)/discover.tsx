@@ -7,6 +7,7 @@ import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NotifBell } from '@/components/NotifBell';
@@ -14,6 +15,7 @@ import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Rise } from '@/components/Rise';
 import { EmptyState } from '@/components/ui';
+import { EventShareCard } from '@/components/EventShareCard';
 import { colors, gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { USE_FIREBASE } from '@/lib/config';
@@ -240,7 +242,6 @@ export default function Discover() {
                 })}
               </ScrollView>
             </Rise>
-            {USE_FIREBASE && live.loading && <ActivityIndicator color={theme.accent} style={{ marginTop: 20 }} />}
           </>
         }
         renderItem={({ item, index }) => (
@@ -249,11 +250,14 @@ export default function Discover() {
           </Rise>
         )}
         ListEmptyComponent={
-          (!USE_FIREBASE || !live.loading) ? (
+          USE_FIREBASE && live.loading ? (
+            // loading: fill the card slots with shimmering skeletons instead of flashing empty
+            <View>{[0, 1, 2].map((i) => <SkeletonCard key={i} />)}</View>
+          ) : (
             <EmptyState emoji="🧭" title="Nothing here yet" sub={filter === 'For You'
               ? 'No events within 12 miles right now. Tap + to post one and get something going!'
               : `No ${filter} events nearby right now. Tap + to post the first one!`} />
-          ) : null
+          )
         }
         ListFooterComponent={<View style={{ height: 130 }} />}
       />
@@ -603,6 +607,30 @@ function CreateSheet({ visible, onClose, uid, anchor, myPost, identities, postin
   );
 }
 
+/* ---------- loading skeleton ---------- */
+/* Shimmering placeholder shaped like a PostCard, shown in the card slots while the live feed
+   loads so the feed never flashes empty before the real cards render. */
+function SkeletonCard() {
+  const o = useSharedValue(0.5);
+  useEffect(() => { o.value = withRepeat(withTiming(1, { duration: 700 }), -1, true); }, []); // eslint-disable-line
+  const s = useAnimatedStyle(() => ({ opacity: o.value }));
+  return (
+    <View style={st.card}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 12, marginBottom: 12 }}>
+        <Animated.View style={[sk.block, { width: 40, height: 40, borderRadius: 20 }, s]} />
+        <View style={{ flex: 1 }}>
+          <Animated.View style={[sk.block, { width: '55%', height: 13 }, s]} />
+          <Animated.View style={[sk.block, { width: '38%', height: 11, marginTop: 7 }, s]} />
+        </View>
+      </View>
+      <Animated.View style={[sk.block, { width: '100%', aspectRatio: 16 / 9, borderRadius: 14 }, s]} />
+      <Animated.View style={[sk.block, { width: '80%', height: 13, marginTop: 12 }, s]} />
+      <Animated.View style={[sk.block, { width: '40%', height: 11, marginTop: 9 }, s]} />
+    </View>
+  );
+}
+const sk = StyleSheet.create({ block: { backgroundColor: '#ece6ea', borderRadius: 7 } });
+
 /* ---------- feed cards ---------- */
 
 function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
@@ -614,6 +642,7 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
 }) {
   const { theme } = useTheme();
   const cardRef = useRef<View>(null);
+  const shareRef = useRef<View>(null); // off-screen branded share card (snapshotted to PNG)
   // Optimistic: the feed is fetched (not streamed), so the server write won't echo back —
   // local override shows the toggle instantly, cleared whenever fresh server data arrives.
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
@@ -631,10 +660,19 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
   const share = async () => {
     try {
       if (Platform.OS === 'web') {
-        // Web: capture to a data URI → Web Share API with the file when available,
-        // else download the PNG (expo-sharing is native-only).
-        const dataUri = await captureRef(cardRef, { format: 'png', quality: 0.97, result: 'data-uri' });
+        // Web: snapshot the off-screen card with html2canvas directly (NOT view-shot's web path,
+        // which passes no options) so we can enable useCORS — cross-origin banner images would
+        // otherwise taint the canvas and make toDataURL throw. Then Web Share API with the file
+        // when available, else download the PNG (expo-sharing is native-only).
         const g = globalThis as any;
+        const node: any = (shareRef.current as any);
+        if (!node) throw new Error('share card not mounted');
+        const html2canvas = (await import('html2canvas')).default;
+        // wait for the card's images to decode before snapshotting (offscreen images still load)
+        await Promise.all(Array.from(node.querySelectorAll('img') as any[]).map((im: any) =>
+          im.complete ? Promise.resolve() : new Promise((res) => { im.onload = im.onerror = res; })));
+        const canvas = await html2canvas(node, { useCORS: true, backgroundColor: null, scale: 2, logging: false });
+        const dataUri = canvas.toDataURL('image/png');
         const blob = await (await g.fetch(dataUri)).blob();
         const file = new g.File([blob], 'pling-event.png', { type: 'image/png' });
         if (g.navigator?.canShare?.({ files: [file] })) {
@@ -648,7 +686,7 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
         g.URL.revokeObjectURL(a.href);
         return;
       }
-      const uri = await captureRef(cardRef, { format: 'png', quality: 0.97, result: 'tmpfile' });
+      const uri = await captureRef(shareRef, { format: 'png', quality: 0.97, result: 'tmpfile' });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share event' });
       } else {
@@ -667,8 +705,19 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
     setInterested(p.postId, uid, !interested).catch(() => setOptimistic(null)); // roll back on failure
   };
 
+  const whenLabel = formatEventDate(p.expiresAt.toDate());
+  const distLabel = dist == null ? '' : dist < 0.15 ? 'right here' : `${dist.toFixed(1)} mi`;
+
   return (
     <View ref={cardRef} style={[st.card, { shadowColor: theme.accent }]}>
+      {/* Off-screen branded share card — rendered but parked far off-canvas so view-shot can
+          snapshot it to a PNG without it ever being visible in the feed. */}
+      <View style={st.shareOffscreen} pointerEvents="none" collapsable={false}>
+        <View ref={shareRef} collapsable={false}>
+          <EventShareCard post={p} whenLabel={whenLabel} distLabel={distLabel} interestedCount={p.interestedUsers.length} />
+        </View>
+      </View>
+
       {/* category badge — top right of the card */}
       <View style={[st.cardCat, { backgroundColor: `rgba(${theme.accentRgb}, 0.08)` }]}>
         <Text style={[st.cardCatTxt, { color: theme.accent }]}>{p.category ?? 'Other'}</Text>
@@ -727,6 +776,7 @@ function PostCard({ p, uid, anchor, friendNames, onOpenProfile }: {
 
 const st = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.appBg },
+  shareOffscreen: { position: 'absolute', left: -9999, top: 0, opacity: 0 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 26, paddingBottom: 10 },
   pageTitle: { fontSize: 36, fontWeight: '800', color: colors.textDark, letterSpacing: -0.5 },
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },

@@ -5,7 +5,7 @@
    back; unmatched numbers never leave the device beyond the one lookup request. */
 import { Linking, Platform } from 'react-native';
 import * as Contacts from 'expo-contacts';
-import { httpsCallable } from 'firebase/functions';
+import { httpsCallable } from '@/lib/firebase';
 import { functions } from './firebase';
 import { APP_NAME } from './config';
 

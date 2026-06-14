@@ -73,8 +73,21 @@ service cloud.firestore {
     // Groups: members only. You can only create a group you're a member of (no adding people to a
     // group you're not in).
     match /groups/{id} {
-      allow read, update: if signedIn() && request.auth.uid in resource.data.members;
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn() && request.auth.uid in request.resource.data.members;
+      // The ONLY client write to a group doc is leaving (members: arrayRemove(self)). Joining is a
+      // Cloud Function (admin). So a member may update ONLY to remove THEMSELVES — they cannot rename
+      // the group, change its code, kick other members, or add anyone. (demo_* seeder is exempt.)
+      allow update: if signedIn() && request.auth.uid in resource.data.members
+        && (id.matches('demo_.*') || onlyLeftGroup());
+      // true iff the only change is the caller removing themselves from members (no field edits,
+      // no other members removed, nobody added).
+      function onlyLeftGroup() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && !(request.auth.uid in request.resource.data.members)
+          && resource.data.members.toSet().difference(request.resource.data.members.toSet()).hasOnly([request.auth.uid])
+          && request.resource.data.members.toSet().difference(resource.data.members.toSet()).size() == 0;
+      }
       // Events: any member may read + propose. Updates may ONLY touch your own rsvps entry —
       // no rewriting someone else's event title/time/place or other members' votes.
       // Delete is seeder-only (demo_* groups); real events have no client delete path.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, type User } from '@/lib/firebase';
 import { auth } from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';
 
