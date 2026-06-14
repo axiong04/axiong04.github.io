@@ -34,13 +34,17 @@ export function StatusSlider({ available, onChange, progress }: { available: boo
     if (!dragging.value) { x.value = available ? mx : 0; setProg(available ? 1 : 0); }
   }
 
-  // external changes (auto-off, tap) animate the knob to the settled position
+  // Sync the knob to `available` (initial load, auto-off, tap). Derive the max travel from trackW
+  // (deterministic state) rather than the maxX shared value — `available` can flip to true (a fast
+  // me-doc load) before onLayout has written maxX.value, which previously slid the knob to 0/busy
+  // even though the status is Available ("slider in busy position on open"). Gate on trackW so we
+  // never animate before the width is known.
   useEffect(() => {
     av.value = withTiming(available ? 1 : 0, { duration: D.knobStroke, easing: EASE });
-    if (!dragging.value) {
-      x.value = withTiming(available ? maxX.value : 0, { duration: D.knobSettle, easing: KNOB_EASE });
-      animProg(available ? 1 : 0);
-    }
+    if (trackW <= 0 || dragging.value) return;
+    const mx = Math.max(0, trackW - KNOB - PAD * 2);
+    x.value = withTiming(available ? mx : 0, { duration: D.knobSettle, easing: KNOB_EASE });
+    animProg(available ? 1 : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [available, trackW]);
 
