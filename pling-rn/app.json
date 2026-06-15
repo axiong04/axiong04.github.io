@@ -14,6 +14,7 @@
         "NSCalendarsUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
         "NSCalendarsFullAccessUsageDescription": "Pling reads your calendar to automatically set your status to busy during classes and events.",
         "NSContactsUsageDescription": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared.",
+        "NSSupportsLiveActivities": true,
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.pling.ios",

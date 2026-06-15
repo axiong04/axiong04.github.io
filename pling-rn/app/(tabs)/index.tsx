@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeInDown, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { StatusSlider } from '@/components/StatusSlider';
 import { HeroBubbles } from '@/components/HeroBubbles';
@@ -15,6 +15,7 @@ import { Toggle } from '@/components/Toggle';
 import { Rise, FadeUp } from '@/components/Rise';
 import { Avatar, Dot, EmptyState } from '@/components/ui';
 import { NotifBell } from '@/components/NotifBell';
+import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { FRIENDS, HANGOUTS, PLANS, SEARCH_FRIENDS, INVITE_PILLS, ROUTINES, isMeP, type MockHangout, type MockPlan, type MockRoutine, type PlanStatus, type You } from '@/data/mock';
 import { RoutineEditor } from '@/components/RoutineEditor';
@@ -39,7 +40,8 @@ import { getDeviceLocation, writeMyLocation, clearMyLocation } from '@/lib/locat
 import { unregisterPush } from '@/lib/push';
 import { useLocationWatch } from '@/lib/hooks/useLocation';
 import { uploadAvatar } from '@/lib/photo';
-import { routinesToGrid, isBusyNow } from '@/lib/schedule';
+import { routinesToGrid, isBusyNow, SLOT_LABELS } from '@/lib/schedule';
+import { onOpenSettings } from '@/lib/settingsHub';
 import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import { seedDemo, unseedDemo } from '@/lib/seed';
 import type { Rsvp } from '@/lib/types';
@@ -168,6 +170,23 @@ export default function Home() {
   const [rtInitial, setRtInitial] = useState<MockRoutine | null>(null);
   const [calSheetOpen, setCalSheetOpen] = useState(false);
   const [setView, setSetView] = useState<'main' | 'account' | 'appearance' | 'schedule' | 'notif' | 'privacy'>('main');
+  // the "You" profile sheet (Circles tab) deep-links its schedule/notifications/settings rows here
+  const navParams = useLocalSearchParams<{ settings?: string }>();
+  useEffect(() => {
+    const s = navParams.settings;
+    if (!s) return;
+    setSetView(s === 'schedule' ? 'schedule' : s === 'notif' ? 'notif' : 'main');
+    setSetOpen(true);
+    router.setParams({ settings: '' }); // clear so it doesn't reopen on re-render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navParams.settings]);
+  // open the settings sheet from anywhere (profile sheet gear / Edit schedule) via the event hub —
+  // no cross-tab navigation, so it can't interrupt the profile sheet's Modal exit. Home is always
+  // mounted (initial route) + the settings Modal is window-level, so this works from any tab.
+  useEffect(() => onOpenSettings((v) => {
+    setSetView(v === 'schedule' ? 'schedule' : v === 'notif' ? 'notif' : 'main');
+    setSetOpen(true);
+  }), []);
   const [name, setName] = useState('You');
   const [editingName, setEditingName] = useState(false);
   const [devBusy, setDevBusy] = useState(false);
@@ -269,6 +288,11 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, liveRoutines, me?.schedule]);
 
+  // Auto-busy needs to flip status in BOTH modes so a synced calendar actually does something in the
+  // demo/mock build too (live writes the me-doc; mock flips the local slider state).
+  const isFreeNow = USE_FIREBASE ? me?.status === 'free' : localAvail;
+  const autoSetBusy = () => { if (USE_FIREBASE) setStatus('busy', null).catch(() => {}); else setLocalAvail(false); };
+
   // Auto-Busy you when a class/routine is active ("Auto-sets you busy during classes & events").
   // Two hard rules that keep presence honest + the manual slider trustworthy:
   //   1. Act only on block-state TRANSITIONS (a class starting), never as a continuous enforcer —
@@ -279,27 +303,30 @@ export default function Home() {
   // Runs on a 60s tick + on app foreground.
   const prevBlockedRef = useRef<boolean | null>(null);
   useEffect(() => {
-    if (!isLive || !calSyncVal) { prevBlockedRef.current = null; return; }
+    // Runs in BOTH modes now (was live-only, so a connected calendar did nothing in the demo build).
+    if (!calSyncVal) { prevBlockedRef.current = null; return; }
     let checking = false; // slow calendar reads must not stack up across ticks
     const check = async () => {
-      if (checking || (me?.status !== 'free' && me?.status !== 'busy')) return;
+      if (checking) return;
       checking = true;
       try {
-        const blocked = isBusyNow(me?.schedule) || (cal.connected && await cal.isBusyOnCalendarNow());
+        // real device calendar drives auto-busy in both modes; the routine-derived schedule only in
+        // live (in mock me.schedule is static demo data — don't flip a tester's status off fake blocks)
+        const blocked = (cal.connected && await cal.isBusyOnCalendarNow()) || (USE_FIREBASE && isBusyNow(me?.schedule));
         const first = prevBlockedRef.current === null;
         const transitioned = prevBlockedRef.current !== blocked;
         prevBlockedRef.current = blocked;
         if (first) {
           // on open / sync-enable: enforce "in a class right now → Busy", but never auto-clear a
           // status the user set themselves.
-          if (blocked && me?.status === 'free') setStatus('busy', null).catch(() => {});
+          if (blocked && isFreeNow) autoSetBusy();
           return;
         }
         if (!transitioned) return; // no class boundary crossed — leave the user's manual choice alone
         // Auto-Busy when a class/routine STARTS. Never auto-free when it ends: ending a class doesn't
         // mean you're available (lunch, studying, …), and broadcasting unchosen availability is the
         // worst failure for a presence app. You stay Busy until you slide to Available yourself.
-        if (blocked && me?.status === 'free') setStatus('busy', null).catch(() => {});
+        if (blocked && isFreeNow) autoSetBusy();
       } finally { checking = false; }
     };
     check();
@@ -307,7 +334,7 @@ export default function Home() {
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
     return () => { clearInterval(t); sub.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive, calSyncVal, me?.schedule, me?.status, cal.connected]);
+  }, [calSyncVal, me?.schedule, me?.status, cal.connected, localAvail]);
 
   // ---- live countdown (setInterval 1000, auto-off at 0) ----
   // NOTE: picking a new duration while available intentionally RESTARTS the countdown from
@@ -390,6 +417,12 @@ export default function Home() {
       .sort((a, b) => (chSort === 'dist' ? a.dist - b.dist : chSort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec))
       .filter((f) => f.name.toLowerCase().includes(q));
   }, [query, chSort, inviteList]);
+  // "Suggested" invitees surfaced on top of the WHO'S COMING picker — free friends first, then the
+  // recommended order; nearest as a tiebreak. Quick chips the user can one-tap to add.
+  const recommended = useMemo(
+    () => [...inviteList].sort((a, b) => (b.free ? 1 : 0) - (a.free ? 1 : 0) || a.rec - b.rec || a.dist - b.dist).slice(0, 5),
+    [inviteList],
+  );
 
   // Live hangouts → Home invites/now feed (uid-resolved); mock state otherwise.
   const liveHangoutsRaw = useMyHangouts(); // shared root listener — Plans reads the same stream
@@ -544,6 +577,9 @@ export default function Home() {
   function openFormAfterChooser() { setChooserOpen(false); setTimeout(() => setFormOpen(true), D.sheetChooser + 60); }
   function pickCat(emoji: string, label: string) { setChEmoji(emoji); setChName(label); openFormAfterChooser(); }
   function openCustom() { setChEmoji('☕'); setChName(''); openFormAfterChooser(); }
+  // The "⚡ Suggested" RPAC Gym tile → prefill the activity + open the invite form (recommended
+  // friends sit on top of WHO'S COMING), instead of blasting a pling to the whole circle.
+  function pickSuggestion() { setChEmoji('🏀'); setChName('Pickup at RPAC'); setChPlace('RPAC Gym'); openFormAfterChooser(); }
   // routine editor opens over Settings: close Settings first, open editor once it's gone.
   function openNewRoutine() { setSetOpen(false); setTimeout(() => { setRtMode('add'); setRtInitial(null); setRtOpen(true); }, D.sheetBase + 60); }
   function openEditRoutine(r: MockRoutine) { setSetOpen(false); setTimeout(() => { setRtMode('edit'); setRtInitial(r); setRtOpen(true); }, D.sheetBase + 60); }
@@ -602,10 +638,9 @@ export default function Home() {
       <View style={st.header}>
         <AppName />
         <View style={{ flexDirection: 'row', columnGap: 10 }}>
-          <Pressable style={[st.gear, { shadowColor: theme.accent }]} onPress={() => { setSetView('main'); setSetOpen(true); }}>
-            <Ionicons name="settings-outline" size={22} color={theme.accent} />
-          </Pressable>
+          {/* settings gear moved into the profile sheet (HeaderAvatar → SelfProfileSheet) */}
           <NotifBell topInset={insets.top} />
+          <HeaderAvatar />
         </View>
       </View>
 
@@ -832,14 +867,7 @@ export default function Home() {
             <Text style={[st.suggT1, { color: theme.accent }]}>⚡ SUGGESTED</Text>
             <Text style={st.suggT2}>RPAC Gym</Text>
           </View>
-          <Pressable style={[st.suggSend, { backgroundColor: theme.accent }]} onPress={() => {
-            setChooserOpen(false);
-            if (isLive) {
-              const myName = me?.name ?? 'Someone';
-              liveFriends.forEach((f) => sendPling({ toUid: f.uid, fromUid: uid!, fromName: myName, emoji: '⚡', text: `${myName} is heading to RPAC Gym — join?`, action: 'Reply' }).catch(() => {}));
-            }
-            flash('Plinged RPAC Gym to your circle ⚡');
-          }}>
+          <Pressable style={[st.suggSend, { backgroundColor: theme.accent }]} onPress={pickSuggestion}>
             <Ionicons name="arrow-forward" size={20} color="#fff" />
           </Pressable>
         </View>
@@ -880,6 +908,23 @@ export default function Home() {
           <Pressable style={[st.durStep, { borderColor: theme.accent }]} onPress={() => setChDurMins((m) => Math.min(480, m + 15))} hitSlop={6}><Text style={[st.durStepTxt, { color: theme.accent }]}>+</Text></Pressable>
         </View>
         <Text style={st.chLabel}>WHO'S COMING?</Text>
+        {/* auto-recommended invitees on top — free friends first, one tap to add */}
+        {recommended.length > 0 && (
+          <>
+            <Text style={[st.suggInviteLbl, { color: theme.accent }]}>⚡ SUGGESTED</Text>
+            <View style={st.pillWrap}>
+              {recommended.map((f) => {
+                const on = added.has(f.id);
+                return (
+                  <Pressable key={f.id} style={[st.pill, on && st.pillOn, on && { backgroundColor: theme.accent, borderColor: theme.accent }]}
+                    onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
+                    <Text style={[st.pillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{f.name.split(' ')[0]}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
         {!USE_FIREBASE && (
           <View style={st.pillWrap}>
             {INVITE_PILLS.map((p) => {
@@ -1065,16 +1110,16 @@ export default function Home() {
               <View style={[st.schedCard, st.cardShadow]}>
                 <View style={st.schedRow}>
                   <View style={st.schedDayCol} />
-                  {['MORN', 'AFT', 'EVE', 'NIGHT'].map((c) => <Text key={c} style={st.schedHead}>{c}</Text>)}
+                  {SLOT_LABELS.map((c) => <Text key={c} style={st.schedHead}>{c}</Text>)}
                 </View>
                 {routinesToGrid(routinesData).map((row, r) => (
                   <View key={r} style={st.schedRow}>
                     <Text style={[st.schedDayCol, st.schedDay]}>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r]}</Text>
-                    {row.split('').map((ch, c) => <View key={c} style={[st.schedCell, { backgroundColor: ch === 'b' ? '#f1e7ec' : colors.free }]} />)}
+                    {row.split('').map((ch, c) => <View key={c} style={[st.schedCell, { backgroundColor: ch === 'b' ? '#c4bcc8' : ch === 'm' ? '#FFD24D' : colors.free }]} />)}
                   </View>
                 ))}
                 <View style={st.schedLegend}>
-                  {([[colors.free, 'Free'], ['#f1e7ec', 'Busy']] as const).map(([bg, l]) => (
+                  {([[colors.free, 'Free'], ['#FFD24D', 'Partly'], ['#c4bcc8', 'Full']] as const).map(([bg, l]) => (
                     <View key={l} style={st.schedLeg}><View style={[st.schedSw, { backgroundColor: bg }]} /><Text style={st.schedLegTxt}>{l}</Text></View>
                   ))}
                 </View>
@@ -1551,6 +1596,7 @@ const st = StyleSheet.create({
   catCustom: { width: '100%', marginTop: 10, backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#f3d9e4' },
 
   chLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 16, marginBottom: 8, marginLeft: 2 },
+  suggInviteLbl: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, marginBottom: 7, marginLeft: 2 },
   chActs: { flexDirection: 'row', columnGap: 8 },
   chEmoji: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   chEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },

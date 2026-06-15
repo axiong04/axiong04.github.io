@@ -6,7 +6,7 @@ module.exports = (config) => ({
   entitlements: {
     'com.apple.security.application-groups': ['group.com.pling.ios'],
   },
-  frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents'],
+  frameworks: ['SwiftUI', 'WidgetKit', 'AppIntents', 'ActivityKit'],
   // Interactive widgets (Button(intent:)) require iOS 17.
   deploymentTarget: '17.0',
 });

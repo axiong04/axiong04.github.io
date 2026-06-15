@@ -60,11 +60,12 @@ service cloud.firestore {
       allow update: if signedIn() && (
         request.auth.uid == resource.data.hostId
         || (request.auth.uid in resource.data.members
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps', 'members'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps', 'members', 'arrivals'])
             && unchanged('hostId') && unchanged('code') && unchanged('title')
-            // non-hosts may only touch THEIR OWN rsvp entry and add/remove THEMSELVES —
-            // no overwriting other members' votes or evicting people
+            // non-hosts may only touch THEIR OWN rsvp / arrival entry and add/remove THEMSELVES —
+            // no overwriting other members' votes, ETAs, or evicting people
             && mapDiffOnlySelf('rsvps')
+            && mapDiffOnlySelf('arrivals')
             && membersDiffOnlySelf())
       );
       allow delete: if signedIn() && request.auth.uid == resource.data.hostId;

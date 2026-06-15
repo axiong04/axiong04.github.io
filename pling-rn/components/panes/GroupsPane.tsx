@@ -18,6 +18,7 @@ import { createHangout, setRsvp as setHangoutRsvp } from '@/lib/hooks/useHangout
 import { pushMockPlan, pushMockNotif } from '@/lib/feed';
 import { useMe, useMyFriends, useMyGroups, useUsers } from '@/lib/live';
 import { groupToMock, eventToMock, friendsToInvite, type InvitePerson } from '@/lib/adapters';
+import { SLOT_LABELS, SLOT_LABELS_LONG, SLOT_COUNT } from '@/lib/schedule';
 import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import type { Rsvp } from '@/lib/types';
 
@@ -27,8 +28,8 @@ const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const COLS = ['MORN', 'AFT', 'EVE', 'NIGHT'];
-const COLS_LONG = ['morning', 'afternoon', 'evening', 'night'];
+const COLS = SLOT_LABELS;
+const COLS_LONG = SLOT_LABELS_LONG;
 const PE_EMOJIS = ['🏀', '☕', '🍜', '📚', '🎮', '🎬'];
 const firstName = (i: string) => (NAMES[i] ? NAMES[i].split(' ')[0] : i);
 
@@ -167,7 +168,7 @@ export function GroupsPane() {
           const id = 'g' + (nextId++);
           const picks = inviteList.filter((p) => pickedIds.includes(p.id));
           // include yourself — the creator is always a member (matches the live path's [uid, ...picked])
-          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: [{ i: 'ME', n: 'You', s: 'free' as const, st: "That's you" }, ...picks.map((p) => ({ i: p.initials, n: p.name, s: 'offline' as const, st: 'no status yet' }))], best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => [0, 0, 0, 0]), events: [] }]);
+          setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: [{ i: 'ME', n: 'You', s: 'free' as const, st: "That's you" }, ...picks.map((p) => ({ i: p.initials, n: p.name, s: 'offline' as const, st: 'no status yet' }))], best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => Array.from({ length: SLOT_COUNT }, () => 0)), events: [] }]);
         }
         setCgOpen(false);
       }} />
@@ -402,7 +403,7 @@ function ProposeSheet({ visible, group, onClose, onCreate }: { visible: boolean;
   // Best available blocks ranked by how many members are free (no "everyone free" guarantee —
   // schedules are often incomplete). Top 6 by headcount.
   const ranked: { label: string; n: number }[] = [];
-  if (group) for (let r = 0; r < 7; r++) for (let c = 0; c < 4; c++) if ((group.heat?.[r]?.[c] ?? 0) > 0) ranked.push({ label: `${DAYS[r]} ${COLS_LONG[c]}`, n: group.heat![r][c] });
+  if (group) for (let r = 0; r < 7; r++) for (let c = 0; c < SLOT_COUNT; c++) if ((group.heat?.[r]?.[c] ?? 0) > 0) ranked.push({ label: `${DAYS[r]} ${COLS_LONG[c]}`, n: group.heat![r][c] });
   ranked.sort((a, b) => b.n - a.n);
   const best = ranked.slice(0, 6).map((s) => s.label);
   return (

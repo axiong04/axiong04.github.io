@@ -5,6 +5,7 @@ import {
 } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
 import { USE_FIREBASE } from '@/lib/config';
+import { MOCK_ME } from '@/data/mock';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { logEvent } from '@/lib/events';
 import { isHangoutExpired } from '@/lib/hangoutTime';
@@ -75,7 +76,11 @@ function MeProvider({ uid, active, children }: { uid: string | null; active: boo
   }, [uid, active]);
 
   const me = useMemo<Me | null>(
-    () => (meDoc ? { ...meDoc, geo: myLoc.geo, location: myLoc.location ?? meDoc.location } : null),
+    () => {
+      // Mock mode (no backend, no `me` doc) → a populated demo self so the profile/schedule render.
+      if (!USE_FIREBASE) return MOCK_ME as Me;
+      return meDoc ? { ...meDoc, geo: myLoc.geo, location: myLoc.location ?? meDoc.location } : null;
+    },
     [meDoc, myLoc],
   );
 
@@ -238,27 +243,40 @@ const HangoutsContext = createContext<Hangout[]>([]);
 export const useMyHangouts = () => useContext(HangoutsContext);
 
 function HangoutsProvider({ uid, active, children }: { uid: string | null; active: boolean; children: React.ReactNode }) {
-  const [hangouts, setHangouts] = useState<Hangout[]>([]);
+  const [raw, setRaw] = useState<Hangout[]>([]); // unfiltered snapshot
+  const [tick, setTick] = useState(0);           // forces expiry re-eval over time
   useEffect(() => {
-    if (!USE_FIREBASE || !uid) { setHangouts([]); return; }
+    if (!USE_FIREBASE || !uid) { setRaw([]); return; }
     if (!active) return; // paused while backgrounded — keep the last value
     const q = query(collection(db, 'hangouts'), where('members', 'array-contains', uid), limit(30));
-    return onSnapshot(q, (snap) => {
-      const all = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout));
-      // Auto-expiry: a hangout disappears once it's been over an hour since it finished. Hide expired
-      // ones from everyone immediately; the host's client deletes the docs it owns so they're gone
-      // server-side too (rules only allow the host to delete). Legacy hangouts (no startAt) never expire.
-      const live: Hangout[] = [];
-      for (const h of all) {
-        if (isHangoutExpired(h.startAt?.toMillis(), h.durationMins)) {
-          if (h.hostId === uid) deleteDoc(doc(db, 'hangouts', h.id)).catch(() => {});
-        } else {
-          live.push(h);
-        }
-      }
-      setHangouts(live);
-    });
+    return onSnapshot(q, (snap) => setRaw(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Hangout))));
   }, [uid, active]);
+
+  // Expiry is TIME-based, not event-based: without this tick an expired hangout would linger on
+  // screen until the next doc change pushed a new snapshot. Re-check every minute.
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Host's client deletes the docs it owns once expired so they're gone server-side too (rules only
+  // allow the host to delete). Runs on every snapshot AND every tick.
+  useEffect(() => {
+    if (!USE_FIREBASE || !uid) return;
+    const now = Date.now();
+    for (const h of raw) {
+      if (h.hostId === uid && isHangoutExpired(h.startAt?.toMillis(), h.durationMins, now)) {
+        deleteDoc(doc(db, 'hangouts', h.id)).catch(() => {});
+      }
+    }
+  }, [raw, tick, uid]);
+
+  // Visible list = not-yet-expired. Legacy hangouts (no startAt) never expire. Recomputed on tick so
+  // a hangout vanishes for everyone the minute its 2h grace passes — no snapshot required.
+  const hangouts = useMemo(
+    () => raw.filter((h) => !isHangoutExpired(h.startAt?.toMillis(), h.durationMins)),
+    [raw, tick],
+  );
   return <HangoutsContext.Provider value={hangouts}>{children}</HangoutsContext.Provider>;
 }
 

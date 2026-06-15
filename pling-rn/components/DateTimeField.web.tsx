@@ -39,7 +39,7 @@ export function DateTimeField({ mode, value, onChange, minimumDate, maximumDate 
         backgroundColor: '#faf5f8',
         border: 'none',
         outline: 'none',
-        borderRadius: 14,
+        borderRadius: 0,
         padding: '13px 15px',
         fontSize: 15,
         fontFamily: 'inherit',

@@ -2,11 +2,11 @@ import { doc, setDoc, deleteDoc, serverTimestamp, Timestamp } from '@/lib/fireba
 import { db } from '@/lib/firebase';
 import { routinesToGrid } from '@/lib/schedule';
 
-/* deterministic varied weekly schedule per demo friend (7×4 f|b) */
+/* deterministic varied weekly schedule per demo friend (7×6 f|b) */
 const demoSchedule = (i: number): string[] => {
-  const grid = Array.from({ length: 7 }, () => ['f', 'f', 'f', 'f']);
-  for (const d of [i % 7, (i + 2) % 7, (i + 4) % 7]) grid[d][i % 4] = 'b'; // a recurring class/work block
-  grid[(i + 1) % 7][2] = 'b'; // an evening commitment
+  const grid = Array.from({ length: 7 }, () => Array.from({ length: 6 }, () => 'f'));
+  for (const d of [i % 7, (i + 2) % 7, (i + 4) % 7]) grid[d][i % 6] = 'b'; // a recurring class/work block
+  grid[(i + 1) % 7][4] = 'b'; // an evening commitment (slot 4 = Evening)
   return grid.map((r) => r.join(''));
 };
 

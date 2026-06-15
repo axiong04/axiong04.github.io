@@ -69,9 +69,9 @@ func minutesLeft(_ f: WidgetFriend, now: Date) -> Int {
   return max(0, Int((e - now.timeIntervalSince1970) / 60))
 }
 
-/// "15m" / "45m" / "1h" / "2h".
+/// "15m" / "45m" / "1h". 0 (or no timer) = free indefinitely → just "free".
 func timeLabel(_ minutes: Int) -> String {
-  if minutes >= 9999 { return "free" }
+  if minutes <= 0 || minutes >= 9999 { return "free" }
   if minutes >= 60 { return "\(minutes / 60)h" }
   return "\(minutes)m"
 }

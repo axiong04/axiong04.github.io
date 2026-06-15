@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NotifBell } from '@/components/NotifBell';
+import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { FriendsPane } from '@/components/panes/FriendsPane';
 import { GroupsPane } from '@/components/panes/GroupsPane';
 import { colors } from '@/theme/tokens';
@@ -18,7 +19,7 @@ export default function Circles() {
     <SafeAreaView style={st.screen} edges={['top']}>
       <View style={st.header}>
         <Text style={st.pageTitle}>Circles</Text>
-        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
+        <View style={st.headerRight}><NotifBell topInset={insets.top} /><HeaderAvatar /></View>
       </View>
 
       <View style={st.segWrap}>

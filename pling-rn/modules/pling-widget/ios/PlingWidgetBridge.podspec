@@ -17,5 +17,9 @@ Pod::Spec.new do |s|
     'SWIFT_COMPILATION_MODE' => 'wholemodule'
   }
 
+  # ActivityKit (Live Activities) is iOS 16.1+; weak-link so the app still launches on older iOS —
+  # every ActivityKit call in PlingWidgetModule is #available(iOS 16.2)-guarded.
+  s.weak_frameworks = 'ActivityKit'
+
   s.source_files = '**/*.{h,m,mm,swift,hpp,cpp}'
 end

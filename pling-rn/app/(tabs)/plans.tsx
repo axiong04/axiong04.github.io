@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, FadeInDown } from 'react-native-reanimated';
 import { NotifBell } from '@/components/NotifBell';
+import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Rise } from '@/components/Rise';
@@ -12,7 +13,7 @@ import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import { colors, gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
-import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, isMeP, type MockPlan, type PlanStatus } from '@/data/mock';
+import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, FRIENDS, GROUPS, isMeP, type MockPlan, type PlanStatus } from '@/data/mock';
 import { USE_FIREBASE, makeJoinCode } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
@@ -22,7 +23,7 @@ import { sendPling } from '@/lib/hooks/usePlings';
 import { useMe, useMyFriends, useMyHangouts, useUsers } from '@/lib/live';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
 import { onMockPlans } from '@/lib/feed';
-import { heatFromSchedules } from '@/lib/schedule';
+import { heatFromSchedules, SLOT_COUNT, SLOT_LABELS, SLOT_LABELS_LONG } from '@/lib/schedule';
 import type { Rsvp } from '@/lib/types';
 
 const shortCode = () => Date.now().toString(36).slice(-4).toUpperCase();
@@ -32,6 +33,28 @@ const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GS = { x: 0, y: 0 };
 const GE = { x: 1, y: 1 };
 const PA_EMOJIS = ['🍽️', '🎬', '🏀', '📚', '🎉'];
+const DAYS_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const SLOT_START_H = [6, 9, 12, 15, 18, 21]; // start hour of each 6-slot block (Early…Night)
+/* Next concrete Date for a (weekday Mon=0, slot) cell — used when you tap the crew-availability grid. */
+function nextDateForCell(day: number, slot: number): Date {
+  const now = new Date();
+  const curDay = (now.getDay() + 6) % 7;
+  const d = new Date(now);
+  d.setDate(now.getDate() + ((day - curDay + 7) % 7));
+  d.setHours(SLOT_START_H[slot], 0, 0, 0);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 7); // slot already passed → next week
+  return d;
+}
+
+/* mock-only: resolve quick-add "Who's coming" chips → real people + their schedules, so adding a
+   person chip OR a group chip actually feeds the crew-availability calendar (not just `added`). */
+const WEEK_BY_INITIALS: Record<string, string[]> = Object.fromEntries(FRIENDS.map((f) => [f.initials, f.week]));
+const groupMembers = (name: string): string[] => GROUPS.find((g) => g.name === name)?.members.map((m) => m.i) ?? [];
+const PILL_MEMBERS: Record<string, string[]> = {
+  'Tyler H.': ['TH'], 'Sarah B.': ['SB'], 'Ethan W.': ['EW'],
+  'Lifting Monkeys': groupMembers('Lifting Monkeys'),
+  'Study Crew': ['EC', 'AT', 'DF'],
+};
 /* Duration choices for a new plan (minutes; null = open-ended). 'Custom' swaps in a minutes input. */
 const PLAN_DURS: { label: string; mins: number | null }[] = [
   { label: '30 min', mins: 30 }, { label: '1 hr', mins: 60 }, { label: '1.5 hr', mins: 90 },
@@ -193,7 +216,7 @@ export default function Plans() {
     <SafeAreaView style={st.screen} edges={['top']}>
       <View style={st.header}>
         <Text style={st.pageTitle}>Plans</Text>
-        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
+        <View style={st.headerRight}><NotifBell topInset={insets.top} /><HeaderAvatar /></View>
       </View>
 
       <ScrollView
@@ -443,6 +466,42 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
 }
 
 /* ---------- Create-plan sheet ---------- */
+/* Combined crew-availability calendar in the create-plan sheet. Each cell brightens with the number
+   of people free in that 6-slot block; a fully-free slot gets a ★. Tap a cell to set the plan time. */
+function AvailHeatmap({ heat, total, onPick }: { heat: number[][]; total: number; onPick: (day: number, slot: number) => void }) {
+  return (
+    <View>
+      <View style={st.ahRow}>
+        <View style={st.ahDayCol} />
+        {SLOT_LABELS.map((c) => <Text key={c} style={st.ahHead}>{c}</Text>)}
+      </View>
+      {heat.map((row, r) => (
+        <View key={r} style={st.ahRow}>
+          <Text style={[st.ahDayCol, st.ahDay]}>{DAYS_SHORT[r]}</Text>
+          {row.map((v, c) => {
+            // same 3-state palette as the schedule grids: everyone free → green (★), some → yellow, none → gray
+            const all = total > 0 && v >= total;
+            const bg = all ? colors.free : v === 0 ? '#c4bcc8' : '#FFD24D';
+            return (
+              <Pressable key={c} style={[st.ahCell, { backgroundColor: bg }]} onPress={() => onPick(r, c)}>
+                {all && <Text style={st.ahStar}>★</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+      <View style={st.ahLegend}>
+        {([[colors.free, 'All free', true], ['#FFD24D', 'Some', false], ['#c4bcc8', 'None', false]] as const).map(([bg, l, star]) => (
+          <View key={l} style={st.ahLeg}>
+            <View style={[st.ahSw, { backgroundColor: bg }]}>{star && <Text style={st.ahSwStar}>★</Text>}</View>
+            <Text style={st.ahLegTxt}>{l}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedule, initial }: { visible: boolean; onClose: () => void; onCreate: (p: MockPlan, durationMins: number | null) => void; flash: (m: string) => void; friends: InvitePerson[]; mySchedule?: string[]; initial?: { emoji: string; name: string; place?: string } | null }) {
   const { theme } = useTheme();
   const [emoji, setEmoji] = useState('🍽️');
@@ -480,21 +539,32 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
 
   const rows = useMemo(() => [...friends].sort((a, b) => sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), [q, sort, friends]);
 
-  // Auto-choose best time = the slot where you + the selected invitees are most-free,
-  // aggregated from real weekly schedules (heatFromSchedules). Missing schedule = treated free.
+  // Combined availability of you + EVERYONE invited — from the friend search (`added`) AND the
+  // quick-add people/group chips (`pills`). Deduped by person so a friend in a group isn't double
+  // counted. Recomputed as the selection changes → drives the calendar grid + auto-choose.
+  const crew = useMemo(() => {
+    const people = new Map<string, string[] | undefined>(); // person key → weekly schedule
+    for (const f of friends) if (added.has(f.id)) people.set(f.initials ?? f.id, f.schedule ?? WEEK_BY_INITIALS[f.initials]);
+    for (const label of pills) for (const ini of PILL_MEMBERS[label] ?? []) if (!people.has(ini)) people.set(ini, WEEK_BY_INITIALS[ini]);
+    return { heat: heatFromSchedules([mySchedule, ...people.values()]), total: people.size + 1 };
+  }, [friends, added, pills, mySchedule]);
+
+  // everyone invited (search-added + quick-add people/group chips), deduped → the created plan's roster
+  const invitees = useMemo(() => {
+    const set = new Set<string>(added);
+    for (const label of pills) for (const ini of PILL_MEMBERS[label] ?? []) set.add(ini);
+    return [...set];
+  }, [added, pills]);
+
+  // Auto-choose best time = the fullest slot in the crew heat.
   const autoTime = () => {
     setChecking(true);
     setTimeout(() => {
-      const picked = friends.filter((f) => added.has(f.id));
-      const schedules = [mySchedule, ...picked.map((f) => f.schedule)];
-      const heat = heatFromSchedules(schedules);
       let best = { d: 0, s: 0, n: -1 };
-      for (let d = 0; d < 7; d++) for (let s = 0; s < 4; s++) if (heat[d][s] > best.n) best = { d, s, n: heat[d][s] };
-      const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-      const SLOTS = ['morning', 'afternoon', 'evening', 'night'];
-      const label = `${DAYS[best.d]} ${SLOTS[best.s]}`;
-      setWhen(label); setChecking(false);
-      flash(picked.length ? `Best window for your crew · ${label} ✨` : `You're free ${label} ✨`);
+      for (let d = 0; d < 7; d++) for (let s = 0; s < SLOT_COUNT; s++) if (crew.heat[d][s] > best.n) best = { d, s, n: crew.heat[d][s] };
+      pickWhen(nextDateForCell(best.d, best.s));
+      setChecking(false);
+      flash(crew.total > 1 ? `Best window for your crew · ${DAYS_SHORT[best.d]} ${SLOT_LABELS_LONG[best.s]} ✨` : `You're free ${DAYS_SHORT[best.d]} ${SLOT_LABELS_LONG[best.s]} ✨`);
     }, 650);
   };
 
@@ -576,6 +646,12 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
       </View>
 
       <View style={st.paGroup}>
+        <Text style={st.paLabel}>WHEN'S EVERYONE FREE?</Text>
+        <Text style={st.crewHint}>{crew.total === 1 ? 'Your week — add people below to combine schedules' : `${crew.total} people · tap a slot to set it`}</Text>
+        <AvailHeatmap heat={crew.heat} total={crew.total} onPick={(d, s) => pickWhen(nextDateForCell(d, s))} />
+      </View>
+
+      <View style={st.paGroup}>
         <Text style={st.paLabel}>WHEN?</Text>
         {/* custom date + time pickers — selection becomes the plan's "when" label */}
         <View style={st.paWhenRow}>
@@ -609,7 +685,7 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
         )}
       </View>
 
-      <Pressable style={[st.paCreate, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || fmtWhen(whenDate), loc: where.trim() || 'TBD', invited: ['ME', ...added], going: 1, maybe: 0, mine: true, day: 0, startMs: whenDate.getTime(), durationMins: effectiveDur(), people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...[...added].map((i) => ({ i, name: i, st: 'invited' as const, circle: '' }))] }, effectiveDur())}>
+      <Pressable style={[st.paCreate, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onCreate({ id: '', emoji, name: name.trim() || 'New plan', when: when.trim() || fmtWhen(whenDate), loc: where.trim() || 'TBD', invited: ['ME', ...invitees], going: 1, maybe: 0, mine: true, day: 0, startMs: whenDate.getTime(), durationMins: effectiveDur(), people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...invitees.map((i) => ({ i, name: i, st: 'invited' as const, circle: '' }))] }, effectiveDur())}>
         <Text style={st.paCreateTxt}>Create plan</Text>
       </Pressable>
       <View style={{ height: 10 }} />
@@ -709,6 +785,19 @@ const st = StyleSheet.create({
   paCustom: { borderStyle: 'dashed', borderColor: colors.offline },
   paWhenRow: { flexDirection: 'row', columnGap: 10 },
   paWhenLbl: { fontSize: 13, fontWeight: '700', marginTop: 9, marginLeft: 4 },
+  // crew-availability calendar
+  crewHint: { fontSize: 12, color: colors.textGray, marginTop: -3, marginBottom: 11, marginHorizontal: 2 },
+  ahRow: { flexDirection: 'row', alignItems: 'center', columnGap: 5, marginBottom: 5 },
+  ahDayCol: { width: 30 },
+  ahHead: { flex: 1, fontSize: 8.5, fontWeight: '700', color: colors.textGray, textAlign: 'center', letterSpacing: 0.2 },
+  ahDay: { fontSize: 11, fontWeight: '700', color: colors.textDark },
+  ahCell: { flex: 1, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  ahStar: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  ahLegend: { flexDirection: 'row', justifyContent: 'center', columnGap: 14, marginTop: 10 },
+  ahLeg: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
+  ahSw: { width: 14, height: 14, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  ahSwStar: { color: '#fff', fontSize: 8, fontWeight: '800' },
+  ahLegTxt: { fontSize: 11.5, fontWeight: '600', color: colors.textGray },
   paDuo: { flexDirection: 'row', columnGap: 10 },
   paField: { flex: 1, minWidth: 0 },
   paInput: { backgroundColor: '#fff', borderRadius: 13, paddingVertical: 13, paddingHorizontal: 15, fontSize: 15, color: colors.textDark, shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },

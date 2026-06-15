@@ -7,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
+import { SLOT_LABELS, normalizeWeek } from '@/lib/schedule';
 import { PROFILES, type Profile } from '@/data/mock';
 
 // avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
@@ -14,8 +15,8 @@ const GRAD = ['#ff8a5c', '#9a5cf0'] as const;
 const GSTART = { x: 0.1785, y: 0.883 };
 const GEND = { x: 0.8215, y: 0.117 };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const COLS = ['MORN', 'AFT', 'EVE', 'NIGHT'];
-const CELL: Record<string, string> = { f: colors.free, m: 'rgba(255,204,51,0.5)', b: '#f1e7ec' };
+const COLS = SLOT_LABELS;
+const CELL: Record<string, string> = { f: colors.free, m: '#FFD24D', b: '#c4bcc8' };
 const STAR_PATH = 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z';
 const BACK = Easing.bezier(0.34, 1.4, 0.5, 1); // overshoot settle
 const FAV_DEFAULT = ['Emily Carter', 'Ashley Turner'];
@@ -178,14 +179,14 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
               <View style={st.wkDayCol} />
               {COLS.map((c) => <Text key={c} style={st.wkHead}>{c}</Text>)}
             </View>
-            {data.week.map((row, r) => (
+            {normalizeWeek(data.week).map((row, r) => (
               <View key={r} style={st.wkRow}>
                 <Text style={[st.wkDayCol, st.wkDay]}>{DAYS[r]}</Text>
                 {row.split('').map((ch, c) => <View key={c} style={[st.wkCell, { backgroundColor: CELL[ch] ?? '#f1e7ec' }]} />)}
               </View>
             ))}
             <View style={st.legend}>
-              {[['#f1e7ec', 'Busy'], ['rgba(255,204,51,0.5)', 'Maybe'], [colors.free, 'Free']].map(([bg, l]) => (
+              {([[colors.free, 'Free'], ['#FFD24D', 'Partly'], ['#c4bcc8', 'Full']] as const).map(([bg, l]) => (
                 <View key={l} style={st.leg}><View style={[st.sw, { backgroundColor: bg }]} /><Text style={st.legTxt}>{l}</Text></View>
               ))}
             </View>

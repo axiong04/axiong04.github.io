@@ -1,15 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
+import { DateTimeField } from '@/components/DateTimeField';
 import { Avatar } from '@/components/ui';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { type MockRoutine } from '@/data/mock';
 import { type InvitePerson } from '@/lib/adapters';
-import { timeToSlots, normalizeTime } from '@/lib/schedule';
+import { timeToSlots } from '@/lib/schedule';
 
 const EMOJIS = ['🏋️', '📚', '🏃', '☕', '🍜', '🎮', '✨'];
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/* "HH:MM" (24h) ⇄ Date — the native time picker works in Date, routines persist "HH:MM". Using a
+   picker (not a text field) means the time is always valid: no more parse errors / silent bad saves. */
+function hhmmToDate(hhmm?: string): Date {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((hhmm ?? '').trim());
+  const d = new Date();
+  d.setSeconds(0, 0);
+  d.setHours(m ? +m[1] : 7, m ? +m[2] : 0);
+  return d;
+}
+function dateToHHMM(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 
 /* format "HH:MM" (24h) → "7:00 AM"; blank → '' */
 function to12h(t: string): string {
@@ -45,50 +59,49 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
   const { theme } = useTheme();
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🏋️');
-  const [start, setStart] = useState('07:00');
-  const [end, setEnd] = useState('08:00');
+  const [start, setStart] = useState<Date>(() => hhmmToDate('07:00'));
+  const [end, setEnd] = useState<Date>(() => hhmmToDate('08:00'));
   const [days, setDays] = useState<Set<number>>(new Set([0, 2, 4]));
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
-  const [err, setErr] = useState('');
 
   // sync fields from the routine being edited (or reset for add) on open
   useEffect(() => {
     if (!visible) return;
-    setErr('');
     if (mode === 'edit' && initial) {
       setName(initial.name);
       setEmoji(initial.emoji);
       setDays(new Set(initial.days));
       setPicked(new Set(initial.friends));
-      setStart(initial.start ?? '07:00'); setEnd(initial.end ?? '08:00');
+      setStart(hhmmToDate(initial.start ?? '07:00')); setEnd(hhmmToDate(initial.end ?? '08:00'));
     } else {
-      setName(''); setEmoji('🏋️'); setStart('07:00'); setEnd('08:00');
+      setName(''); setEmoji('🏋️'); setStart(hhmmToDate('07:00')); setEnd(hhmmToDate('08:00'));
       setDays(new Set([0, 2, 4])); setPicked(new Set());
     }
     setQuery('');
   }, [visible, mode, initial]);
 
-  const list = friends.filter((f) => f.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const q = query.trim().toLowerCase();
+  const matched = friends.filter((f) => f.name.toLowerCase().includes(q));
+  // No search: show only your top friends (already-picked first), capped at 5 — search reaches the rest.
+  const list = q
+    ? matched
+    : [...matched].sort((a, b) => (picked.has(b.id) ? 1 : 0) - (picked.has(a.id) ? 1 : 0)).slice(0, Math.max(5, picked.size));
+  const hiddenCount = q ? 0 : matched.length - list.length;
 
   const save = () => {
-    // validate + normalize times so "01"/"12"/"1pm"/"9:30am" all become "HH:MM" (24h) — and a bad
-    // time is rejected with a clear message instead of silently saving a routine that occupies no slots.
-    const ns = normalizeTime(start);
-    if (!ns) { setErr('Enter a valid start time — e.g. 7:00, 13:30, or 1pm'); return; }
-    const hasEnd = end.trim().length > 0;
-    const ne = hasEnd ? normalizeTime(end) : '';
-    if (hasEnd && !ne) { setErr("End time isn't valid — e.g. 8:00 or 2pm (or leave it blank)"); return; }
-    setErr('');
+    // times come from the native picker → always valid "HH:MM" (no parsing / no bad saves)
+    const ns = dateToHHMM(start);
+    const ne = dateToHHMM(end);
     const r: MockRoutine = {
       id: initial?.id ?? 'r' + Date.now(),
       emoji, name: name.trim() || 'New routine',
-      when: whenLabel(ns, ne || ''),
+      when: whenLabel(ns, ne),
       days: [...days].sort((a, b) => a - b),
       friends: [...picked],
       on: initial?.on ?? true,
-      start: ns, end: ne || '',
-      slots: timeToSlots(ns, ne || ''), // which availability slots this block occupies
+      start: ns, end: ne,
+      slots: timeToSlots(ns, ne), // which availability slots this block occupies
     };
     onSave(r);
     onClose();
@@ -109,11 +122,10 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
 
       <Text style={st.label}>WHEN?</Text>
       <View style={st.times}>
-        <TextInput style={[st.input, { flex: 1, marginTop: 0 }, !!err && st.inputErr]} placeholder="7:00 / 1pm" placeholderTextColor={colors.textGray} value={start} onChangeText={(v) => { setStart(v); if (err) setErr(''); }} maxLength={7} keyboardType="numbers-and-punctuation" />
+        <View style={st.timeCol}><Text style={st.timeLbl}>Start</Text><DateTimeField mode="time" value={start} onChange={setStart} /></View>
         <Text style={st.sep}>→</Text>
-        <TextInput style={[st.input, { flex: 1, marginTop: 0 }]} placeholder="8:00 (optional)" placeholderTextColor={colors.textGray} value={end} onChangeText={(v) => { setEnd(v); if (err) setErr(''); }} maxLength={7} keyboardType="numbers-and-punctuation" />
+        <View style={st.timeCol}><Text style={st.timeLbl}>End</Text><DateTimeField mode="time" value={end} onChange={setEnd} /></View>
       </View>
-      {!!err && <Text style={st.err}>{err}</Text>}
 
       <Text style={st.label}>REPEATS ON</Text>
       <View style={st.days}>
@@ -128,7 +140,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
       </View>
 
       <Text style={st.label}>WITH FRIENDS</Text>
-      <TextInput style={st.input} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
+      <TextInput style={st.input} placeholder="🔍  Search all friends" placeholderTextColor={colors.textGray} value={query} onChangeText={setQuery} />
       {list.map((f) => {
         const on = picked.has(f.id);
         return (
@@ -145,6 +157,7 @@ export function RoutineEditor({ visible, mode, initial, onClose, onSave, onDelet
         );
       })}
       {list.length === 0 && <Text style={st.empty}>No friends match</Text>}
+      {hiddenCount > 0 && <Text style={st.hint}>🔍 Search to add {hiddenCount} more friend{hiddenCount > 1 ? 's' : ''}</Text>}
 
       <Pressable style={[st.save, { backgroundColor: theme.accent }]} onPress={save}><Text style={st.saveTxt}>{mode === 'edit' ? 'Save routine' : 'Add routine'}</Text></Pressable>
       {mode === 'edit' && initial && (
@@ -163,10 +176,10 @@ const st = StyleSheet.create({
   emojiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 9 },
   emoji: { width: 46, height: 46, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   emojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },
-  times: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
-  inputErr: { borderWidth: 1.5, borderColor: colors.mutedRed },
-  err: { color: colors.mutedRed, fontSize: 12.5, fontWeight: '600', marginTop: 7, marginLeft: 2 },
-  sep: { fontSize: 16, color: colors.textGray, fontWeight: '700' },
+  times: { flexDirection: 'row', alignItems: 'flex-end', columnGap: 12 },
+  timeCol: { rowGap: 6 },
+  timeLbl: { fontSize: 11.5, fontWeight: '600', color: colors.textGray, marginLeft: 2 },
+  sep: { fontSize: 16, color: colors.textGray, fontWeight: '700', marginBottom: 8 },
   days: { flexDirection: 'row', columnGap: 7 },
   day: { flex: 1, height: 40, borderRadius: 12, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: colors.accent },
@@ -178,6 +191,7 @@ const st = StyleSheet.create({
   addBtnOn: { backgroundColor: '#f1e7ec' },
   addBtnTxt: { color: '#fff', fontSize: 13, fontWeight: '700' },
   empty: { textAlign: 'center', color: colors.textGray, fontSize: 13, paddingVertical: 8 },
+  hint: { textAlign: 'center', color: colors.textGray, fontSize: 12.5, fontWeight: '600', paddingVertical: 6 },
   save: { marginTop: 20, backgroundColor: colors.accent, borderRadius: 16, padding: 16, alignItems: 'center' },
   saveTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
   delete: { marginTop: 10, padding: 14, alignItems: 'center' },

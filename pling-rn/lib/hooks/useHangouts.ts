@@ -5,6 +5,7 @@ import {
 import { httpsCallable } from '@/lib/firebase';
 import { db, functions } from '@/lib/firebase';
 import { logEvent } from '@/lib/events';
+import { geocodePlace } from '@/lib/location';
 import type { Hangout, Rsvp } from '@/lib/types';
 
 /* Join a private hangout by its share code. Read is members-only, so this goes through a
@@ -22,6 +23,13 @@ export async function joinHangoutByCode(code: string): Promise<{ id: string; tit
 export async function setRsvp(hangoutId: string, uid: string, choice: Rsvp) {
   await updateDoc(doc(db, 'hangouts', hangoutId), { [`rsvps.${uid}`]: choice });
   logEvent(uid, 'rsvp', { hangoutId, choice });
+}
+
+/** A member writes their own straight-line ETA / arrival to a hangout (drives the Live Activity). */
+export async function setArrival(hangoutId: string, uid: string, eta: number, arrived: boolean) {
+  await updateDoc(doc(db, 'hangouts', hangoutId), {
+    [`arrivals.${uid}`]: { eta, arrived, at: serverTimestamp() },
+  });
 }
 
 /** Host pins/updates the announcement note on a hangout. */
@@ -48,7 +56,12 @@ export async function deleteHangout(hangoutId: string) {
 export async function createHangout(host: string, data: Omit<Hangout, 'id' | 'hostId' | 'createdAt' | 'rsvps' | 'members'> & { members?: string[] }) {
   // Firestore rejects ANY object containing `undefined` and aborts the whole write —
   // strip optional fields (groupName, note) that weren't supplied.
-  const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+  const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) as Record<string, any>;
+  // Geocode the venue so members can compute ETA / arrival (best-effort; fine if it fails → no ETA).
+  if (clean.geo === undefined && typeof clean.place === 'string' && clean.place.trim()) {
+    const geo = await geocodePlace(clean.place);
+    if (geo) clean.geo = geo;
+  }
   const ref = await addDoc(collection(db, 'hangouts'), {
     ...clean,
     hostId: host,

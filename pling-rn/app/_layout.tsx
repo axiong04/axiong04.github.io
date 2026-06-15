@@ -10,6 +10,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider';
 import { LiveProvider, useMe } from '@/lib/live';
 import { LinkUpHost } from '@/components/LinkUpModal';
 import { WidgetSync } from '@/components/WidgetSync';
+import { LiveActivitySync } from '@/components/LiveActivitySync';
 import { Splash } from '@/components/Splash';
 
 function RootNav() {
@@ -64,6 +65,7 @@ export default function RootLayout() {
             <RootNav />
             <LinkUpHost />
             <WidgetSync />
+            <LiveActivitySync />
           </LiveProvider>
         </ThemeProvider>
       </SafeAreaProvider>

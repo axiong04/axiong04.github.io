@@ -29,20 +29,24 @@ private struct StatusHeader: View {
 private struct TogglePill: View {
   let available: Bool
   var stretch: Bool = false
+  var dot: CGFloat = 10
+  var font: CGFloat = 12
+  var hPad: CGFloat = 14
+  var vPad: CGFloat = 8
 
   var body: some View {
     Button(intent: ToggleStatusIntent()) {
-      HStack(spacing: 6) {
+      HStack(spacing: 7) {
         Circle()
           .fill(Theme.toggleDot(available: available))
-          .frame(width: 10, height: 10)
+          .frame(width: dot, height: dot)
         Text(Theme.toggleLabel(available: available))
-          .font(.system(size: 12, weight: .bold))
+          .font(.system(size: font, weight: .bold))
           .foregroundColor(Theme.toggleLabelColor(available: available))
       }
       .frame(maxWidth: stretch ? .infinity : nil)
-      .padding(.horizontal, 14)
-      .padding(.vertical, 8)
+      .padding(.horizontal, hPad)
+      .padding(.vertical, vPad)
       .background(Capsule().fill(Color.white))
     }
     .buttonStyle(.plain)
@@ -96,12 +100,13 @@ private struct OverflowCard: View {
 private struct AvatarStack: View {
   let friends: [WidgetFriend]
   let strokeColor: Color
+  var size: CGFloat = 28
 
   var body: some View {
-    HStack(spacing: -8) {
+    HStack(spacing: -size * 0.28) {
       ForEach(friends.prefix(3)) { f in
         AvatarCircle(initials: f.initials, colorA: f.colorA, colorB: f.colorB,
-                     size: 28, strokeColor: strokeColor, strokeWidth: 2)
+                     size: size, strokeColor: strokeColor, strokeWidth: 2.5)
       }
     }
   }
@@ -118,7 +123,8 @@ struct MediumWidgetView: View {
     let friendsPart = "\(n) friend\(n == 1 ? "" : "s") free"
     if presence.isAvailable {
       let mins = minutesLeftForMe()
-      return mins != nil ? "\(mins!) min left · \(friendsPart)" : friendsPart
+      // 0 / no timer = free indefinitely → don't show "0 min left"
+      return (mins != nil && mins! > 0) ? "\(mins!) min left · \(friendsPart)" : friendsPart
     }
     return "\(n) friend\(n == 1 ? "" : "s") free right now"
   }
@@ -141,8 +147,8 @@ struct MediumWidgetView: View {
             .font(.system(size: 11))
             .foregroundColor(Theme.subtitle)
         }
-        Spacer(minLength: 8)
-        TogglePill(available: presence.isAvailable)
+        Spacer(minLength: 10)
+        TogglePill(available: presence.isAvailable, dot: 11, font: 14, hPad: 18, vPad: 10)
       }
 
       Spacer(minLength: 0)
@@ -161,7 +167,9 @@ struct MediumWidgetView: View {
       }
       .frame(height: 74)
     }
-    .padding(16)
+    // wider side margins (vertical kept tighter so the friend-card row never clips)
+    .padding(.horizontal, 22)
+    .padding(.vertical, 15)
     .containerBackground(for: .widget) { Theme.background(available: presence.isAvailable) }
   }
 }
@@ -177,17 +185,18 @@ struct SmallWidgetView: View {
     let strokeColor: Color = presence.isAvailable ? Color(hex: "#E0457E") : Color(hex: "#4536A8")
 
     VStack(alignment: .leading, spacing: 0) {
-      StatusHeader(available: presence.isAvailable, wordSize: 20, eyebrowSize: 9)
-      Spacer().frame(height: 10)
-      TogglePill(available: presence.isAvailable, stretch: true)
+      StatusHeader(available: presence.isAvailable, wordSize: 22, eyebrowSize: 9)
       Spacer(minLength: 8)
       HStack(alignment: .center) {
-        AvatarStack(friends: sorted, strokeColor: strokeColor)
+        AvatarStack(friends: sorted, strokeColor: strokeColor, size: 36)
         Spacer()
         Text("\(presence.friends.count) free")
-          .font(.system(size: 13, weight: .heavy))
+          .font(.system(size: 14, weight: .heavy))
           .foregroundColor(.white)
       }
+      Spacer(minLength: 8)
+      // status toggle anchored to the bottom, bigger + full-width
+      TogglePill(available: presence.isAvailable, stretch: true, dot: 12, font: 14, hPad: 16, vPad: 11)
     }
     .padding(16)
     .containerBackground(for: .widget) { Theme.background(available: presence.isAvailable) }

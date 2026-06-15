@@ -18,13 +18,21 @@ type Props = {
   /* Optional absolutely-positioned node in the panel (e.g. a corner button) — the
      consumer supplies its own absolute style. Doesn't scroll with the body. */
   overlay?: ReactNode;
+  /* When closing, fade the panel out IN PLACE (quick opacity fade, no downward slide) — used when
+     handing off to another sheet that slides up, so the only visible motion is the new sheet rising. */
+  fadeOut?: boolean;
+  /* Fires once the exit animation completes (panel fully gone) — lets a caller chain the next sheet
+     with no timing race (guaranteed this Modal has unmounted). */
+  onClosed?: () => void;
 };
+
+const FADE_MS = 200; // quick fade-out duration when fadeOut is set
 
 /* Bottom sheet that reproduces the prototype EXACTLY:
    panel translateY(110%→0) over its own duration + bezier(0.32,0.72,0,1);
    scrim opacity 0→1 over a SEPARATE (shorter) duration. Rendered in a Modal so it
    covers the bottom tab bar, with animationType="none" (we drive the motion). */
-export function AnimatedSheet({ visible, onClose, children, variant = 'base', scroll = true, footer, overlay }: Props) {
+export function AnimatedSheet({ visible, onClose, children, variant = 'base', scroll = true, footer, overlay, fadeOut, onClosed }: Props) {
   const cfg = variant === 'chooser'
     ? { bg: '#fff', topRadius: 28, sheetDur: D.sheetChooser, scrim: 'rgba(36, 27, 38,0.4)', scrimDur: D.backdropChooser, padBottom: 22, padTop: 4, maxH: '90%' as const }
     : { bg: colors.appBg, topRadius: 32, sheetDur: D.sheetBase, scrim: 'rgba(36, 27, 38,0.42)', scrimDur: D.scrimBase, padBottom: 30, padTop: 8, maxH: '90%' as const };
@@ -34,17 +42,20 @@ export function AnimatedSheet({ visible, onClose, children, variant = 'base', sc
   const sp = useSharedValue(0);      // scrim progress 0→1
   const h = useSharedValue(900);     // measured panel height (110% offset)
   const dragY = useSharedValue(0);   // finger drag offset (down only)
+  const exitFade = useSharedValue(0); // 1 = this close is a fade-out (no downward slide)
 
   useEffect(() => {
     if (visible) {
       setMounted(true);
       dragY.value = 0;
+      exitFade.value = 0;
       sp.value = withTiming(1, { duration: cfg.scrimDur, easing: EASE });
       p.value = withTiming(1, { duration: cfg.sheetDur, easing: SHEET });
     } else if (mounted) {
-      sp.value = withTiming(0, { duration: cfg.scrimDur, easing: EASE });
-      p.value = withTiming(0, { duration: cfg.sheetDur, easing: SHEET }, (fin) => {
-        if (fin) runOnJS(setMounted)(false);
+      exitFade.value = fadeOut ? 1 : 0;
+      sp.value = withTiming(0, { duration: fadeOut ? FADE_MS : cfg.scrimDur, easing: EASE });
+      p.value = withTiming(0, { duration: fadeOut ? FADE_MS : cfg.sheetDur, easing: fadeOut ? EASE : SHEET }, (fin) => {
+        if (fin) { runOnJS(setMounted)(false); if (onClosed) runOnJS(onClosed)(); }
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,9 +77,12 @@ export function AnimatedSheet({ visible, onClose, children, variant = 'base', sc
     });
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: sp.value }));
-  const panelStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - p.value) * h.value * 1.1 + dragY.value }],
-  }));
+  const panelStyle = useAnimatedStyle(() =>
+    exitFade.value === 1
+      // fade-out: stay put, just fade (the next sheet provides the upward motion)
+      ? { transform: [{ translateY: dragY.value }], opacity: p.value }
+      : { transform: [{ translateY: (1 - p.value) * h.value * 1.1 + dragY.value }], opacity: 1 },
+  );
 
   const onLayout = (e: LayoutChangeEvent) => { h.value = e.nativeEvent.layout.height; };
 

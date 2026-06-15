@@ -11,6 +11,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } fr
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NotifBell } from '@/components/NotifBell';
+import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Rise } from '@/components/Rise';
@@ -211,7 +212,7 @@ export default function Discover() {
     <SafeAreaView style={st.screen} edges={['top']}>
       <View style={st.header}>
         <Text style={st.pageTitle}>Discover</Text>
-        <View style={st.headerRight}><NotifBell topInset={insets.top} /></View>
+        <View style={st.headerRight}><NotifBell topInset={insets.top} /><HeaderAvatar /></View>
       </View>
 
       <FlatList

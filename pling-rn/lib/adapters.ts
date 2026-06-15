@@ -7,7 +7,7 @@ import type { Friend, Hangout, Group, GroupEvent, Rsvp } from '@/lib/types';
 import type { MockFriend, FriendRow, MockPlan, PlanStatus, MockGroup, MockEvent, MockHangout, You, Profile } from '@/data/mock';
 import type { MiniUser } from '@/lib/hooks/useUsers';
 import { distanceMiles, type Geo } from '@/lib/location';
-import { heatFromSchedules, FREE_GRID } from '@/lib/schedule';
+import { heatFromSchedules, FREE_GRID, SLOT_COUNT, SLOT_LABELS_LONG } from '@/lib/schedule';
 
 function freeMinsOf(f: Friend): number {
   if (f.status !== 'free' || !f.freeUntil) return 9999;
@@ -137,11 +137,10 @@ export function groupToMock(g: Group, users: U, events: MockEvent[] = []): MockG
   const heat = heatFromSchedules(g.members.map((m) => users.get(m)?.schedule));
   // surface the single fullest slot as the "best time" hint
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const COLS = ['morning', 'afternoon', 'evening', 'night'];
   let best = { d: -1, s: -1, n: -1 };
-  for (let d = 0; d < 7; d++) for (let s = 0; s < 4; s++) if (heat[d][s] > best.n) best = { d, s, n: heat[d][s] };
+  for (let d = 0; d < 7; d++) for (let s = 0; s < SLOT_COUNT; s++) if (heat[d][s] > best.n) best = { d, s, n: heat[d][s] };
   const bestLabel = best.n > 0
-    ? `✨ Best time ${DAYS[best.d]} ${COLS[best.s]} · ${best.n} free`
+    ? `✨ Best time ${DAYS[best.d]} ${SLOT_LABELS_LONG[best.s]} · ${best.n} free`
     : '✨ Add routines to surface best times';
   return {
     id: g.id, name: g.name, emoji: g.emoji, code: g.code,

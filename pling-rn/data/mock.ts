@@ -1,6 +1,19 @@
 /* Static demo data for the UI build. Mirrors the prototype.
    Swap for Firestore hooks in the functionality phase. */
-import type { Availability, Rsvp } from '@/lib/types';
+import type { Availability, Rsvp, UserDoc } from '@/lib/types';
+
+/* Your own profile in mock mode (USE_FIREBASE=false). With no backend there's no `me` doc, so the
+   profile sheet / "You" card would render empty (e.g. an all-free schedule). This gives the demo a
+   populated self: a varied 7×6 schedule (f free / m partly / b full), interests, bio, banner. */
+export const MOCK_ME: UserDoc = {
+  uid: 'me', name: 'You', username: 'you', phone: '+16145550100', initials: 'ME',
+  avatarColor: 'sunset', status: 'free', freeUntil: null, location: null, shareLocationWith: [],
+  bio: 'Gooning major · always down for gooning or boba',
+  interests: ['Coffee', 'Gym', 'Gaming', 'Study'],
+  banner: 'sunset',
+  // Early·Morn·Noon·Aft·Eve·Night  (b class/work blocks, m partial, f free)
+  schedule: ['fbbmff', 'ffbbmf', 'fbmffb', 'ffbbfm', 'fbfmff', 'ffffmb', 'mffbff'],
+};
 
 export type MockFriend = {
   id: string; name: string; initials: string; status: Availability;
@@ -12,22 +25,22 @@ export type MockFriend = {
   freeMins: number; // remaining free minutes; 9999 if not free (sort key)
   rec: number;      // recommended rank (asc)
   fav?: boolean;    // starred favorite — pinned to top + star badge
-  week: string[]; // 7 rows x 4 chars: f/m/b
+  week: string[]; // 7 rows x 6 chars: f free / m partly / b full
 };
 
 export const FRIENDS: MockFriend[] = [
   { id: 'hy', name: 'Emily Carter', initials: 'EC', status: 'free', loc: 'Thompson Library', timer: 'free 30m', locShared: true,
-    dist: 0.3, freeMins: 30, rec: 1, fav: true, week: ['bbff', 'bmff', 'fbbm', 'bbff', 'fffm', 'mffb', 'bffb'] },
+    dist: 0.3, freeMins: 30, rec: 1, fav: true, week: ['bbbbff', 'bbmmff', 'ffbbbm', 'bbbbff', 'fffffm', 'mmfffb', 'bbfffb'] },
   { id: 'nl', name: 'Jacob Miller', initials: 'JM', status: 'free', loc: 'RPAC Gym', timer: 'free 1h', locShared: false,
-    dist: 0.8, freeMins: 60, rec: 2, week: ['ffbb', 'fmbf', 'bbff', 'ffmb', 'fbff', 'ffff', 'bbmf'] },
+    dist: 0.8, freeMins: 60, rec: 2, week: ['ffffbb', 'ffmmbf', 'bbbbff', 'ffffmb', 'ffbbff', 'ffffff', 'bbbbmf'] },
   { id: 'ag', name: 'Michael Brooks', initials: 'MB', status: 'busy', loc: 'Class until 3:30', timer: 'away', locShared: false,
-    dist: 1.2, freeMins: 9999, rec: 4, week: ['bbmf', 'bbff', 'mbbf', 'bfff', 'bbmf', 'ffbb', 'bfmb'] },
+    dist: 1.2, freeMins: 9999, rec: 4, week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbffff', 'bbbbmf', 'ffffbb', 'bbffmb'] },
   { id: 'sc', name: 'Ashley Turner', initials: 'AT', status: 'free', loc: 'Caffe Apropos', timer: 'free 15m', locShared: true,
-    dist: 0.4, freeMins: 15, rec: 3, fav: true, week: ['fbbf', 'fmbf', 'bffb', 'fbmf', 'ffbb', 'mffb', 'bffm'] },
+    dist: 0.4, freeMins: 15, rec: 3, fav: true, week: ['ffbbbf', 'ffmmbf', 'bbfffb', 'ffbbmf', 'ffffbb', 'mmfffb', 'bbfffm'] },
   { id: 'je', name: 'Daniel Foster', initials: 'DF', status: 'busy', loc: 'Studying · Hagerty', timer: 'away', locShared: false,
-    dist: 0.6, freeMins: 9999, rec: 5, week: ['bbff', 'bmbf', 'fbbm', 'bbff', 'ffmb', 'mffb', 'bffb'] },
+    dist: 0.6, freeMins: 9999, rec: 5, week: ['bbbbff', 'bbmmbf', 'ffbbbm', 'bbbbff', 'ffffmb', 'mmfffb', 'bbfffb'] },
   { id: 'tw', name: 'Sarah Bennett', initials: 'SB', status: 'offline', loc: 'Offline', timer: '', locShared: false,
-    dist: 2.1, freeMins: 9999, rec: 6, week: ['bbbb', 'bbbm', 'bbbb', 'bbmb', 'bbbb', 'bmbb', 'bbbb'] },
+    dist: 2.1, freeMins: 9999, rec: 6, week: ['bbbbbb', 'bbbbbm', 'bbbbbb', 'bbbbmb', 'bbbbbb', 'bbmmbb', 'bbbbbb'] },
 ];
 
 /* extra friends that only appear in the all-friends search lists */
@@ -89,7 +102,7 @@ export const GROUPS: MockGroup[] = [
       { i: 'AT', n: 'Ashley Turner', s: 'free', st: 'free for 15 min' },
     ],
     best: '✨ Best: weekday evenings & Sat afternoon',
-    heat: [[0, 0, 2, 1], [0, 1, 3, 0], [0, 0, 1, 2], [0, 0, 3, 3], [0, 0, 3, 1], [1, 2, 3, 0], [0, 0, 3, 0]],
+    heat: [[0, 0, 1, 2, 3, 1], [0, 1, 1, 1, 3, 0], [0, 0, 1, 1, 2, 2], [0, 0, 0, 2, 3, 1], [0, 0, 1, 1, 3, 1], [1, 2, 2, 3, 2, 0], [0, 0, 1, 1, 2, 0]],
     events: [{ id: 'e1', emoji: '🏀', title: 'Pickup at RPAC', place: 'RPAC Gym', time: 'Today · 4:00 PM', going: ['JM'], maybe: ['AT'], cant: [], me: null }],
   },
   {
@@ -101,7 +114,7 @@ export const GROUPS: MockGroup[] = [
       { i: 'MB', n: 'Michael Brooks', s: 'busy', st: 'in class' },
     ],
     best: '✨ Best: Tue & Thu afternoons',
-    heat: [[0, 1, 0, 0], [1, 4, 1, 0], [0, 1, 0, 0], [1, 4, 2, 0], [0, 2, 1, 0], [0, 0, 1, 0], [0, 3, 2, 0]],
+    heat: [[0, 0, 1, 1, 0, 0], [1, 1, 2, 4, 1, 0], [0, 0, 1, 1, 0, 0], [1, 1, 2, 4, 2, 0], [0, 0, 2, 1, 1, 0], [0, 0, 0, 1, 1, 0], [0, 1, 2, 2, 2, 0]],
     events: [{ id: 'e2', emoji: '📚', title: 'Midterm cram session', place: 'Thompson Library', time: 'Thu · 2:00 PM', going: ['EC', 'AT'], maybe: ['DF'], cant: [], me: null }],
   },
   {
@@ -111,7 +124,7 @@ export const GROUPS: MockGroup[] = [
       { i: 'MB', n: 'Michael Brooks', s: 'busy', st: 'in class' },
     ],
     best: '✨ Best: weeknights',
-    heat: [[0, 0, 2, 2], [0, 0, 1, 2], [0, 0, 2, 1], [0, 0, 2, 2], [0, 0, 1, 1], [1, 1, 2, 2], [1, 1, 2, 1]],
+    heat: [[0, 0, 0, 1, 2, 2], [0, 0, 0, 1, 2, 2], [0, 0, 1, 0, 2, 1], [0, 0, 0, 1, 2, 2], [0, 0, 0, 1, 1, 1], [1, 1, 1, 2, 2, 2], [1, 1, 1, 1, 2, 1]],
     events: [{ id: 'e3', emoji: '🍜', title: 'Grocery + dinner', place: 'Kroger', time: 'Sun · 6:00 PM', going: ['SB'], maybe: [], cant: ['MB'], me: null }],
   },
 ];
@@ -214,18 +227,18 @@ export const FRIEND_ROWS: FriendRow[] = [
 
 export type Profile = { status: Availability; statusText: string; loc: string; week: string[]; photoUri?: string; username?: string; phone?: string };
 export const PROFILES: Record<string, Profile> = {
-  'Emily Carter': { status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library', week: ['bbff', 'bmff', 'fbbm', 'bbff', 'fffm', 'mffb', 'bffb'] },
-  'Jacob Miller': { status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym', week: ['ffbb', 'fmbf', 'bbff', 'ffmb', 'fbff', 'ffff', 'bbmf'] },
-  'Michael Brooks': { status: 'busy', statusText: 'In class until 3:30', loc: 'Hitchcock Hall', week: ['bbmf', 'bbff', 'mbbf', 'bfff', 'bbmf', 'ffbb', 'bfmb'] },
-  'Ashley Turner': { status: 'free', statusText: 'Free for 15 min', loc: 'Caffe Apropos', week: ['fbbf', 'fmbf', 'bffb', 'fbmf', 'ffbb', 'mffb', 'bffm'] },
-  'Daniel Foster': { status: 'busy', statusText: 'Studying · do not disturb', loc: 'Hagerty Hall', week: ['bbff', 'bmbf', 'fbbm', 'bbff', 'ffmb', 'mffb', 'bffb'] },
-  'Sarah Bennett': { status: 'offline', statusText: 'Offline', loc: 'Last seen 2h ago', week: ['bbbb', 'bbbm', 'bbbb', 'bbmb', 'bbbb', 'bmbb', 'bbbb'] },
-  'Kayla Yeung': { status: 'free', statusText: 'Free for 45 min', loc: 'Caffe Apropos', week: ['fbff', 'ffbm', 'bffb', 'ffmf', 'fbff', 'mffb', 'bffm'] },
-  'Grace Nguyen': { status: 'busy', statusText: 'In lab until 5', loc: 'Caldwell Lab', week: ['bbmf', 'bfbf', 'mbbf', 'bbff', 'fbmb', 'ffbb', 'bbmf'] },
-  'Jisoo Park': { status: 'free', statusText: 'Free · no timer', loc: 'Oxley Hall', week: ['ffbf', 'fmff', 'bffb', 'fbff', 'ffbb', 'fffb', 'mffb'] },
-  'Camila Reyes': { status: 'free', statusText: 'Free for 20 min', loc: 'Sullivant Hall', week: ['fbbf', 'ffbm', 'bffm', 'fbbf', 'ffbb', 'mffb', 'bffb'] },
-  'Diego Morales': { status: 'busy', statusText: 'At work until 6', loc: 'Hudson St', week: ['bbmf', 'bbff', 'mbbf', 'bbmf', 'bbff', 'fbbb', 'bfmb'] },
-  'Kevin Zhang': { status: 'offline', statusText: 'Offline', loc: 'Last seen 1h ago', week: ['bbbb', 'bbmb', 'bbbb', 'bbbm', 'bbbb', 'bmbb', 'bbbb'] },
+  'Emily Carter': { status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library', week: ['bbbbff', 'bbmmff', 'ffbbbm', 'bbbbff', 'fffffm', 'mmfffb', 'bbfffb'] },
+  'Jacob Miller': { status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym', week: ['ffffbb', 'ffmmbf', 'bbbbff', 'ffffmb', 'ffbbff', 'ffffff', 'bbbbmf'] },
+  'Michael Brooks': { status: 'busy', statusText: 'In class until 3:30', loc: 'Hitchcock Hall', week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbffff', 'bbbbmf', 'ffffbb', 'bbffmb'] },
+  'Ashley Turner': { status: 'free', statusText: 'Free for 15 min', loc: 'Caffe Apropos', week: ['ffbbbf', 'ffmmbf', 'bbfffb', 'ffbbmf', 'ffffbb', 'mmfffb', 'bbfffm'] },
+  'Daniel Foster': { status: 'busy', statusText: 'Studying · do not disturb', loc: 'Hagerty Hall', week: ['bbbbff', 'bbmmbf', 'ffbbbm', 'bbbbff', 'ffffmb', 'mmfffb', 'bbfffb'] },
+  'Sarah Bennett': { status: 'offline', statusText: 'Offline', loc: 'Last seen 2h ago', week: ['bbbbbb', 'bbbbbm', 'bbbbbb', 'bbbbmb', 'bbbbbb', 'bbmmbb', 'bbbbbb'] },
+  'Kayla Yeung': { status: 'free', statusText: 'Free for 45 min', loc: 'Caffe Apropos', week: ['ffbbff', 'ffffbm', 'bbfffb', 'ffffmf', 'ffbbff', 'mmfffb', 'bbfffm'] },
+  'Grace Nguyen': { status: 'busy', statusText: 'In lab until 5', loc: 'Caldwell Lab', week: ['bbbbmf', 'bbffbf', 'mmbbbf', 'bbbbff', 'ffbbmb', 'ffffbb', 'bbbbmf'] },
+  'Jisoo Park': { status: 'free', statusText: 'Free · no timer', loc: 'Oxley Hall', week: ['ffffbf', 'ffmmff', 'bbfffb', 'ffbbff', 'ffffbb', 'fffffb', 'mmfffb'] },
+  'Camila Reyes': { status: 'free', statusText: 'Free for 20 min', loc: 'Sullivant Hall', week: ['ffbbbf', 'ffffbm', 'bbfffm', 'ffbbbf', 'ffffbb', 'mmfffb', 'bbfffb'] },
+  'Diego Morales': { status: 'busy', statusText: 'At work until 6', loc: 'Hudson St', week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbbbmf', 'bbbbff', 'ffbbbb', 'bbffmb'] },
+  'Kevin Zhang': { status: 'offline', statusText: 'Offline', loc: 'Last seen 1h ago', week: ['bbbbbb', 'bbbbmb', 'bbbbbb', 'bbbbbm', 'bbbbbb', 'bbmmbb', 'bbbbbb'] },
 };
 
 /* notifications (shared bell) */

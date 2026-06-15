@@ -27,6 +27,12 @@ export interface UserDoc {
   calendarSync?: boolean;
   /** weekly availability grid: 7 rows (Mon→Sun) × 4 chars (Morn/Aft/Eve/Night), f|b. Derived from routines. */
   schedule?: string[];
+  /** short self-description shown on your profile */
+  bio?: string;
+  /** curated interest tags (lib/interests CURATED) — power Discover "For You" + activity suggestions */
+  interests?: string[];
+  /** profile banner gradient key (lib/interests BANNER_GRADIENTS) */
+  banner?: string;
   /** dev-only: demo data is currently seeded for this account */
   devData?: boolean;
   /** Expo push tokens for this user's devices */
@@ -67,6 +73,11 @@ export interface Hangout {
   code: string; // private share code
   note?: string; // host announcement / pinned note for attendees
   groupName?: string; // set when proposed from a group — Invites feed shows "via {group}"
+  /** venue coordinates (geocoded from `place` at create time) — drives per-member ETA + arrival */
+  geo?: { lat: number; lng: number };
+  /** per-member arrival state; each member writes ONLY their own key (straight-line ETA from their
+      device location to `geo`). Powers the Live Activity's "here" vs "on the way · N min". */
+  arrivals?: Record<string, { eta: number; arrived: boolean; at: Timestamp }>;
   createdAt: Timestamp;
 }
 

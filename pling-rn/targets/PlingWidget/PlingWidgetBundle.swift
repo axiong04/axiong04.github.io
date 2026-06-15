@@ -5,6 +5,8 @@ import SwiftUI
 struct PlingWidgetBundle: WidgetBundle {
   var body: some Widget {
     PlingStatusWidget()
+    // Hangout Live Activity (Lock Screen + Dynamic Island). ActivityKit needs iOS 16.2+.
+    if #available(iOS 16.2, *) { PlingHangoutActivity() }
   }
 }
 

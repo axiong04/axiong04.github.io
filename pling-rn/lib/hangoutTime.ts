@@ -3,13 +3,13 @@
    expire and show no countdown (the static `when` label still renders). */
 
 const DEFAULT_DUR_MINS = 120; // assume 2h for open-ended (durationMins === null) hangouts
-const GRACE_MS = 60 * 60_000; // auto-delete one hour AFTER the hangout finishes
+const GRACE_MS = 2 * 60 * 60_000; // auto-delete TWO hours AFTER the hangout finishes
 
 export function hangoutEndMs(startMs: number, durationMins: number | null): number {
   return startMs + (durationMins ?? DEFAULT_DUR_MINS) * 60_000;
 }
 
-/** True once the hangout has been finished for over an hour → safe to delete. Legacy (no start) never expires. */
+/** True once the hangout has been finished for over two hours → safe to delete. Legacy (no start) never expires. */
 export function isHangoutExpired(startMs: number | null | undefined, durationMins: number | null, now = Date.now()): boolean {
   if (startMs == null) return false;
   return now >= hangoutEndMs(startMs, durationMins) + GRACE_MS;
