@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image'; // cached avatar (memory + disk)
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
 import { SelfProfileSheet } from '@/components/SelfProfileSheet';
+import { openSettings } from '@/lib/settingsHub';
 import { uploadAvatar } from '@/lib/photo';
 import { gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -23,7 +24,6 @@ const GEND = { x: 0.8215, y: 0.117 };
    pet lands, OR it into `needsAttention` below. */
 export function HeaderAvatar() {
   const { theme } = useTheme();
-  const router = useRouter();
   const { uid } = useAuth();
   const { me, setUserField } = useMe();
   const plings = useMyPlings();
@@ -49,12 +49,10 @@ export function HeaderAvatar() {
     } catch { /* best-effort */ }
   };
 
-  // Open the Home settings sheet. The sheet is an RN Modal hosted INSIDE the Home screen, so it only
-  // presents correctly when Home's tab is the active view controller — opening it from another tab
-  // (the avatar is in every header) presented from a detached VC → blank screen. So we navigate to
-  // Home, which both focuses it AND opens the right sub-view via its `settings` param effect.
-  // We do this from onClosed (after THIS sheet's fade-out fully unmounts it) so the navigation can't
-  // interrupt the Modal exit — the earlier freeze bug.
+  // Open the Home settings sheet (an RN Modal hosted inside the Home screen). The pager keeps Home
+  // mounted at all times and the Modal is window-level, so a plain settingsHub event reaches it from
+  // any tab — no cross-tab navigation needed. We fire it from onClosed (after THIS sheet's fade-out
+  // fully unmounts it) so it can't interrupt the Modal exit — the earlier freeze bug.
   const onNav = (view: 'schedule' | 'notif' | 'main') => {
     pendingView.current = view;
     setOpen(false);
@@ -62,14 +60,14 @@ export function HeaderAvatar() {
   const onClosed = () => {
     const v = pendingView.current;
     pendingView.current = null;
-    if (v) router.navigate({ pathname: '/(tabs)', params: { settings: v } });
+    if (v) openSettings(v);
   };
 
   return (
     <>
       <Pressable style={[st.btn, { shadowColor: theme.accent }]} onPress={() => setOpen(true)} hitSlop={6}>
         {me?.photoURL
-          ? <Image source={{ uri: me.photoURL }} style={st.avatar} />
+          ? <Image source={me.photoURL} style={st.avatar} contentFit="cover" cachePolicy="memory-disk" transition={120} />
           : <LinearGradient colors={gradForColor(me?.avatarColor)} start={GSTART} end={GEND} style={st.avatar}><Text style={st.initials}>{me?.initials ?? 'ME'}</Text></LinearGradient>}
         {needsAttention && <View style={st.badge} />}
       </Pressable>

@@ -34,6 +34,9 @@ service cloud.firestore {
       // Recurring routines — private to you.
       match /routines/{id} { allow read, write: if isUser(uid); }
 
+      // Completed-hangout history — private to you. Each attendee archives their own copy.
+      match /hangoutHistory/{id} { allow read, write: if isUser(uid); }
+
       // PRIVATE: phone number + Expo push tokens. Only you read/write; Cloud Functions use the
       // admin SDK (bypasses rules) to read tokens for push + look up by phone for friend requests.
       match /private/{doc} { allow read, write: if isUser(uid); }
@@ -67,6 +70,14 @@ service cloud.firestore {
             && mapDiffOnlySelf('rsvps')
             && mapDiffOnlySelf('arrivals')
             && membersDiffOnlySelf())
+        // Start / end: ANY member may flip the lifecycle (press Start day-of, or end). They may also
+        // set their own going RSVP in the same write (the starter is counted). state is constrained to
+        // live/ended; the immutable core (host/code/title/members) stays locked.
+        || (request.auth.uid in resource.data.members
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'startedBy', 'startedAt', 'endedAt', 'rsvps'])
+            && request.resource.data.state in ['live', 'ended']
+            && unchanged('hostId') && unchanged('code') && unchanged('title') && unchanged('members')
+            && mapDiffOnlySelf('rsvps'))
       );
       allow delete: if signedIn() && request.auth.uid == resource.data.hostId;
     }

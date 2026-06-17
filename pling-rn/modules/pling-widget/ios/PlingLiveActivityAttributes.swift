@@ -10,29 +10,40 @@ import ActivityKit
 
 public struct PlingHangoutMember: Codable, Hashable {
   public var initial: String
+  public var name: String?         // first name — used in the 1-on-1 status line ("Emily · 6 min away")
   public var colorA: String        // avatar gradient start (hex)
   public var colorB: String        // avatar gradient end (hex)
-  public var etaMinutes: Int?      // minutes away (on the way → ring + "N min"); nil = arrived
+  public var etaMinutes: Int?      // minutes away (on the way → "N min"); nil = arrived
 
-  public init(initial: String, colorA: String, colorB: String, etaMinutes: Int?) {
-    self.initial = initial; self.colorA = colorA; self.colorB = colorB; self.etaMinutes = etaMinutes
+  public init(initial: String, name: String? = nil, colorA: String, colorB: String, etaMinutes: Int?) {
+    self.initial = initial; self.name = name; self.colorA = colorA; self.colorB = colorB; self.etaMinutes = etaMinutes
   }
 }
 
 public struct PlingLiveActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {
-    public var hereCount: Int            // arrived ("N here")
-    public var onTheWayCount: Int        // en route ("N on the way")
-    public var members: [PlingHangoutMember] // the on-the-way people (with ETA), first ~3 shown w/ rings
-    public var overflow: Int             // on-the-way people beyond those shown → "+N"
+    public var hereCount: Int            // arrived (green)
+    public var onTheWayCount: Int        // tapped "On my way" (amber)
+    public var totalCount: Int           // ring baseline = here + on-the-way + no-reply remainder
+    public var members: [PlingHangoutMember] // the OTHER members' avatars (1-on-1 → the one person)
+    public var overflow: Int             // members beyond those shown → "+N"
+    public var etaDeadlineEpoch: Double? // aggregate "everyone here by" deadline (longest amber ETA)
+    public var myState: String           // "idle" | "onway" | "here" — drives the buttons + your-status row
 
-    public init(hereCount: Int, onTheWayCount: Int, members: [PlingHangoutMember], overflow: Int) {
-      self.hereCount = hereCount; self.onTheWayCount = onTheWayCount; self.members = members; self.overflow = overflow
+    public init(hereCount: Int, onTheWayCount: Int, totalCount: Int = 0, members: [PlingHangoutMember], overflow: Int, etaDeadlineEpoch: Double? = nil, myState: String = "idle") {
+      self.hereCount = hereCount; self.onTheWayCount = onTheWayCount; self.totalCount = totalCount
+      self.members = members; self.overflow = overflow; self.etaDeadlineEpoch = etaDeadlineEpoch; self.myState = myState
     }
+
+    /// Aggregate ETA deadline as a Date — SwiftUI counts down loosely from this locally, no recompute.
+    public var etaDeadline: Date? { etaDeadlineEpoch.map { Date(timeIntervalSince1970: $0) } }
   }
 
   public var title: String       // "Hangout at Adriatico's"
-  public var hangoutId: String   // the hangout the I'm-here / Can't-make-it buttons act on
+  public var hangoutId: String   // the hangout the buttons act on
+  public var place: String       // venue short name — 1-on-1 subline "heading to {place}"
 
-  public init(title: String, hangoutId: String) { self.title = title; self.hangoutId = hangoutId }
+  public init(title: String, hangoutId: String, place: String = "") {
+    self.title = title; self.hangoutId = hangoutId; self.place = place
+  }
 }

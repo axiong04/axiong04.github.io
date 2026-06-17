@@ -11,7 +11,7 @@ import { EASE } from '@/theme/easings';
    scale pop. Whole run finishes under 700ms (bang starts at 5·80=400ms, ~290ms long).
    At rest the letters read as a gradient by sampling theme.grad[0]→grad[1] across the word. */
 
-const FS = 36;
+const FS = 40;
 const STAGGER = 80;
 const WORD = APP_NAME.split('');           // ['P','l','i','n','g']
 const LAST = WORD.length;                   // index of the "!"
@@ -97,5 +97,5 @@ function useTriggered(n: number, fn: () => void) {
 
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', height: 48 },
-  ltr: { fontSize: FS, fontWeight: '800', letterSpacing: -0.5, lineHeight: FS + 4 },
+  ltr: { fontSize: FS, fontWeight: '800', letterSpacing: -0.5, lineHeight: FS },
 });

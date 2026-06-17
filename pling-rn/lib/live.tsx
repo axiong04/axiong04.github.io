@@ -4,7 +4,8 @@ import {
   collection, deleteDoc, doc, documentId, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, where,
 } from '@/lib/firebase';
 import { db } from '@/lib/firebase';
-import { USE_FIREBASE } from '@/lib/config';
+import { USE_FIREBASE, USE_RTDB_PRESENCE } from '@/lib/config';
+import { setPresenceStatus, goOnline, goOffline, watchPresence, type Presence } from '@/lib/presence';
 import { MOCK_ME } from '@/data/mock';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { logEvent } from '@/lib/events';
@@ -54,6 +55,7 @@ export const useMe = () => useContext(MeContext);
 function MeProvider({ uid, active, children }: { uid: string | null; active: boolean; children: React.ReactNode }) {
   const [meDoc, setMeDoc] = useState<UserDoc | null>(null);
   const [myLoc, setMyLoc] = useState<{ geo?: Geo; location?: string | null }>({});
+  const [myPresence, setMyPresence] = useState<Presence | null>(null); // RTDB own status (flag on)
   const [meReady, setMeReady] = useState(false);
 
   // user doc — non-sensitive presence/profile
@@ -75,20 +77,52 @@ function MeProvider({ uid, active, children }: { uid: string | null; active: boo
     });
   }, [uid, active]);
 
+  // own RTDB presence (flag on) → my live status/freeUntil source once Firestore stops carrying it
+  useEffect(() => {
+    if (!USE_FIREBASE || !USE_RTDB_PRESENCE || !uid || !active) { setMyPresence(null); return; }
+    return watchPresence([uid], (m) => setMyPresence(m.get(uid) ?? null));
+  }, [uid, active]);
+
   const me = useMemo<Me | null>(
     () => {
       // Mock mode (no backend, no `me` doc) → a populated demo self so the profile/schedule render.
       if (!USE_FIREBASE) return MOCK_ME as Me;
-      return meDoc ? { ...meDoc, geo: myLoc.geo, location: myLoc.location ?? meDoc.location } : null;
+      if (!meDoc) return null;
+      let m: Me = { ...meDoc, geo: myLoc.geo, location: myLoc.location ?? meDoc.location };
+      // Flag on: my status/freeUntil come from RTDB (Firestore no longer written). Fall back to the
+      // doc's last value until the RTDB node has a status (e.g. right after enabling the flag).
+      if (USE_RTDB_PRESENCE && myPresence?.status) {
+        m = { ...m, status: myPresence.status, freeUntil: myPresence.freeUntil != null ? Timestamp.fromMillis(myPresence.freeUntil) : null };
+      }
+      return m;
     },
-    [meDoc, myLoc],
+    [meDoc, myLoc, myPresence],
   );
 
   const setStatus = useCallback(async (status: Availability, freeForMins: number | null) => {
     if (!uid) return;
-    const freeUntil = status === 'free' && freeForMins ? Timestamp.fromMillis(Date.now() + freeForMins * 60_000) : null;
-    await setDoc(doc(db, 'users', uid), { status, freeUntil, updatedAt: serverTimestamp() }, { merge: true });
+    const freeUntilMs = status === 'free' && freeForMins ? Date.now() + freeForMins * 60_000 : null;
+    // Flag ON → status lives ONLY in RTDB. Critically, we STOP writing it to the Firestore user doc:
+    // that's what removes the per-read cost (a friend's status change no longer mutates their Firestore
+    // doc, so every friend's user-doc listener stops firing on it). Flag OFF → original Firestore path.
+    if (USE_RTDB_PRESENCE) {
+      await setPresenceStatus(uid, status, freeUntilMs);
+    } else {
+      const freeUntil = freeUntilMs != null ? Timestamp.fromMillis(freeUntilMs) : null;
+      await setDoc(doc(db, 'users', uid), { status, freeUntil, updatedAt: serverTimestamp() }, { merge: true });
+    }
     logEvent(uid, status === 'free' ? 'status_free' : 'status_busy', { durationMins: freeForMins });
+  }, [uid]);
+
+  // Online presence (RTDB onDisconnect) — mark online while foregrounded, offline on background / kill.
+  useEffect(() => {
+    if (!USE_FIREBASE || !USE_RTDB_PRESENCE || !uid) return;
+    goOnline(uid).catch(() => {});
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') goOnline(uid).catch(() => {});
+      else if (s === 'background') goOffline(uid).catch(() => {});
+    });
+    return () => { sub.remove(); goOffline(uid).catch(() => {}); };
   }, [uid]);
 
   const setUserField = useCallback(async (patch: Partial<UserDoc>) => {
@@ -140,9 +174,10 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
   const favKey = (me?.favorites ?? []).join(',');
   const [friendUids, setFriendUids] = useState<string[]>([]);
   const [edgePhones, setEdgePhones] = useState<Map<string, string>>(new Map()); // uid → E.164 (from edge docs)
-  const [friendsBase, setFriendsBase] = useState<Friend[]>([]);            // presence, no GPS
+  const [friendsBase, setFriendsBase] = useState<Friend[]>([]);            // profile + (legacy) Firestore presence
   const [sharers, setSharers] = useState<string[]>([]);                    // friends sharing location with me
   const [geoMap, setGeoMap] = useState<Map<string, { geo?: Geo; location?: string | null }>>(new Map());
+  const [presenceMap, setPresenceMap] = useState<Map<string, Presence>>(new Map()); // RTDB presence (flag on)
 
   // stage 1: which uids are my friends (the edges change rarely). Edge docs also carry the
   // friend's phone (denormalized by acceptFriend) for Message/Call/FaceTime.
@@ -184,6 +219,7 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
       return {
         uid: id, name: u.name, username: u.username, initials: u.initials, avatarColor: u.avatarColor, photoURL: u.photoURL,
         status: u.status, location: null, geo: undefined, schedule: u.schedule, freeUntil: u.freeUntil,
+        bio: u.bio, interests: u.interests, banner: u.banner,
       };
     };
     const emit = () => {
@@ -222,14 +258,36 @@ function FriendsProvider({ uid, active, children }: { uid: string | null; active
     return () => unsubs.forEach((f) => f());
   }, [uid, sharers.join(','), active]);
 
+  // stage 4 (flag): RTDB presence — status / freeUntil / online. Overrides the Firestore user-doc
+  // presence below. One RTDB socket multiplexes these; watchPresence caps the count.
+  useEffect(() => {
+    if (!USE_FIREBASE || !USE_RTDB_PRESENCE || !uid || !active || friendUids.length === 0) { setPresenceMap(new Map()); return; }
+    return watchPresence(friendUids, setPresenceMap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, friendUids.join(','), active]);
+
   const friends = useMemo(
     () => friendsBase.map((f) => {
       const l = geoMap.get(f.uid);
       const phone = edgePhones.get(f.uid);
-      const base = phone ? { ...f, phone } : f;
+      let base = phone ? { ...f, phone } : f;
+      // RTDB presence wins when the flag is on (else keep the Firestore user-doc status from toFriend).
+      if (USE_RTDB_PRESENCE) {
+        const p = presenceMap.get(f.uid);
+        // Not online (app killed / dropped) ⇒ offline, regardless of last-written status. That's the
+        // whole point of onDisconnect — otherwise a closed app would linger as "free".
+        const online = !!p?.online;
+        base = {
+          ...base,
+          // online but no status yet ⇒ busy (present, not declared free); not online ⇒ offline.
+          status: online ? (p!.status ?? 'busy') : 'offline',
+          freeUntil: online && p!.freeUntil != null ? Timestamp.fromMillis(p!.freeUntil) : null,
+          online,
+        };
+      }
       return l ? { ...base, geo: l.geo ?? undefined, location: l.location ?? null } : base;
     }),
-    [friendsBase, geoMap, edgePhones],
+    [friendsBase, geoMap, edgePhones, presenceMap],
   );
 
   return <FriendsContext.Provider value={friends}>{children}</FriendsContext.Provider>;

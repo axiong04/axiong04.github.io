@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image'; // cached avatar (memory + disk)
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
@@ -85,7 +86,7 @@ export function SelfProfileSheet({ visible, onClose, me, onSave, onChangePhoto, 
         </View>
         <View style={st.avatarWrap}>
           {me?.photoURL
-            ? <Image source={{ uri: me.photoURL }} style={st.avatar} />
+            ? <Image source={me.photoURL} style={st.avatar} contentFit="cover" cachePolicy="memory-disk" transition={120} />
             : <LinearGradient colors={gradForColor(me?.avatarColor)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.avatar}><Text style={st.avatarTxt}>{me?.initials ?? '?'}</Text></LinearGradient>}
           <Pressable style={[st.camBadge, { backgroundColor: theme.accent }]} onPress={onChangePhoto} hitSlop={6}>
             <Ionicons name="camera" size={13} color="#fff" />

@@ -2,9 +2,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
+
+/* The 4 tabs in pager order. `name` keys the icon glyph; `label` is the caption. */
+const ROUTES = [
+  { name: 'index', label: 'Home' },
+  { name: 'circles', label: 'Circles' },
+  { name: 'plans', label: 'Plans' },
+  { name: 'discover', label: 'Discover' },
+] as const;
 
 /* Custom frosted bottom nav — exact port of .nav (00-foundation §7).
    92px panel + safe-area inset, rgba(255,255,255,0.92) over a blur(20px) backdrop,
@@ -43,7 +50,7 @@ function NavIcon({ name, color, sw }: { name: string; color: string; sw: number 
   );
 }
 
-export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export function TabBar({ index, onSelect }: { index: number; onSelect: (i: number) => void }) {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   return (
@@ -52,19 +59,13 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
       <View style={[StyleSheet.absoluteFill, st.tint]} />
       <View style={[StyleSheet.absoluteFill, st.hairline]} pointerEvents="none" />
       <View style={st.row}>
-        {state.routes.map((route, i) => {
-          const { options } = descriptors[route.key];
-          const label = (options.title ?? route.name) as string;
-          const active = state.index === i;
+        {ROUTES.map((route, i) => {
+          const active = index === i;
           const color = active ? theme.accent : INACTIVE;
-          const onPress = () => {
-            const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!active && !event.defaultPrevented) navigation.navigate(route.name);
-          };
           return (
-            <Pressable key={route.key} style={st.item} onPress={onPress} accessibilityRole="button" accessibilityState={active ? { selected: true } : {}}>
+            <Pressable key={route.name} style={st.item} onPress={() => { if (!active) onSelect(i); }} accessibilityRole="button" accessibilityState={active ? { selected: true } : {}}>
               <NavIcon name={route.name} color={color} sw={active ? 2.2 : 2} />
-              <Text style={[st.label, { color }]}>{label}</Text>
+              <Text style={[st.label, { color }]}>{route.label}</Text>
               <View style={[st.dot, active && { backgroundColor: theme.accent }]} />
             </Pressable>
           );

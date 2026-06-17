@@ -99,6 +99,7 @@ export function useFriends(uid: string | null) {
             geo: undefined,
             schedule: u.schedule,
             freeUntil: u.freeUntil,
+            bio: u.bio, interests: u.interests, banner: u.banner,
           });
         });
         // stable order (by uid) so the index-based "Recommended" tiebreak doesn't reshuffle across snapshots

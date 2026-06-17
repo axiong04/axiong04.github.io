@@ -1,6 +1,7 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { Expo, ExpoPushMessage } from 'expo-server-sdk';
@@ -10,28 +11,96 @@ initializeApp();
 const db = getFirestore();
 const expo = new Expo();
 
-/* Push: when a pling is created, notify the recipient's devices via Expo Push. Tokens now live in
-   the private subdoc users/{uid}/private/push (not the open user doc) — admin SDK reads them here. */
+const DEFAULT_TZ = 'America/New_York'; // recipients have no tz yet; assume campus-local for now
+const PUSH_CAP_PER_HOUR = 8;           // hard ceiling per recipient (anti-barrage)
+const COALESCE_MS = 90_000;            // a 2nd push of the SAME action within this window is suppressed
+
+/* Hour (0–23) → schedule slot index (mirrors lib/schedule.hourToSlot; functions can't import app code). */
+function hourToSlot(h: number): number {
+  if (h < 6) return 5; if (h < 9) return 0; if (h < 12) return 1;
+  if (h < 15) return 2; if (h < 18) return 3; if (h < 21) return 4; return 5;
+}
+const WD: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+/* Recipient's local hour + weekday (Mon=0) in their tz — drives quiet-hours / class suppression. */
+function localParts(tz: string): { hour: number; dayMon0: number } {
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', hour12: false }).format(now)) % 24;
+  const wd = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(now);
+  return { hour: Number.isFinite(hour) ? hour : 12, dayMon0: WD[wd] ?? 0 };
+}
+/* Frequency cap + same-type coalesce in one transaction. Returns false when this push should be
+   dropped (cap hit, or a same-action push fired within COALESCE_MS). Counter lives in the private
+   subdoc so it can't be read by other users. */
+async function pushGate(uid: string, action: string): Promise<boolean> {
+  const ref = db.doc(`users/${uid}/private/pushrate`);
+  const now = Date.now();
+  return db.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as { windowStart?: number; count?: number; lastByAction?: Record<string, number> } | undefined;
+    const fresh = !d || !d.windowStart || now - d.windowStart > 3_600_000;
+    const count = fresh ? 0 : (d?.count || 0);
+    if (count >= PUSH_CAP_PER_HOUR) return false;
+    const last = (fresh ? {} : d?.lastByAction || {})[action] || 0;
+    if (now - last < COALESCE_MS) return false;
+    tx.set(ref, {
+      windowStart: fresh ? now : d?.windowStart,
+      count: count + 1,
+      lastByAction: { ...(fresh ? {} : d?.lastByAction || {}), [action]: now },
+    }, { merge: true });
+    return true;
+  });
+}
+
+/* Push: when a pling is created, notify the recipient's devices via Expo Push. Tokens live in the
+   private subdoc users/{uid}/private/push (not the open user doc) — admin SDK reads them here.
+   Layered gates: content prefs → freshness → quiet-hours/class timing → frequency cap/coalesce. The
+   pling ALWAYS lands in-app; these gates only decide whether to buzz the device. */
 export const sendPlingPush = onDocumentCreated('plings/{id}', async (event) => {
   const p = event.data?.data();
   if (!p?.toUid) return;
 
+  // freshness — never push an availability pling already past its window
+  const exp = p.expiresAt as { toMillis?: () => number } | undefined;
+  if (exp?.toMillis && exp.toMillis() < Date.now()) return;
+
   const userSnap = await db.doc(`users/${p.toUid}`).get();
-  const prefs = userSnap.get('notificationPrefs') as { plings?: boolean; nudges?: boolean } | undefined;
+  const prefs = userSnap.get('notificationPrefs') as { plings?: boolean; nudges?: boolean; sounds?: boolean; quiet?: boolean } | undefined;
   if (prefs && prefs.plings === false) return;                 // recipient muted plings
   if (prefs && prefs.nudges === false && p.action === 'Join') return; // nudge/invite pings muted
 
+  // timing gate (anti-mute) — suppress during quiet hours + known class blocks. The pling still shows
+  // in-app; we just don't buzz at a bad time, so people don't rage-mute the whole app.
+  const tz = (userSnap.get('timezone') as string) || DEFAULT_TZ;
+  const { hour, dayMon0 } = localParts(tz);
+  const quiet = !!prefs?.quiet && (hour >= 22 || hour < 8);
+  const schedule = userSnap.get('schedule') as string[] | undefined;
+  const inClass = Array.isArray(schedule) && (schedule[dayMon0] || '')[hourToSlot(hour)] === 'b';
+  if (quiet || inClass) return;
+
+  // frequency cap + coalesce a burst of same-type pushes to one recipient
+  if (!(await pushGate(p.toUid, String(p.action ?? 'pling')))) return;
+
   const pushSnap = await db.doc(`users/${p.toUid}/private/push`).get();
   const tokens: string[] = (pushSnap.get('tokens') as string[]) || [];
-
   const valid = tokens.filter((t) => Expo.isExpoPushToken(t));
   if (!valid.length) return;
 
+  // copy: lead the title with the person/fact (+ emoji), detail goes in the body. Drop the redundant
+  // "Pling" (the OS already shows the app name). Separator is ' · ' everywhere.
+  const raw = (p.text as string) || 'New pling';
+  const [head, ...rest] = raw.split(' · ');
+  const emoji = (p.emoji as string) || '';
+  const title = `${head}${emoji ? ` ${emoji}` : ''}`.trim();
+  const body = rest.join(' · ') || undefined;
+
+  // Soft custom "pling" sound, gated on the Sounds pref. iOS uses the bundled filename; Android routes
+  // to the channel that carries the sound ('pling-v2') vs a silent one ('pling-muted').
+  const soundsOn = prefs?.sounds !== false;
   const messages: ExpoPushMessage[] = valid.map((to) => ({
     to,
-    sound: 'default',
-    title: `${p.emoji || '👋'} Pling`,
-    body: p.text || 'You have a new pling',
+    sound: soundsOn ? 'pling.wav' : undefined,
+    channelId: soundsOn ? 'pling-v2' : 'pling-muted',
+    title,
+    body,
     data: { plingId: event.params.id, action: p.action ?? null, hangoutId: p.hangoutId ?? null },
   }));
 
@@ -57,12 +126,53 @@ export const onHangoutCreated = onDocumentCreated('hangouts/{id}', async (event)
 
   const host = await db.doc(`users/${h.hostId}`).get();
   const name = (host.get('name') as string) || 'Someone';
+  // Spontaneous "start hangout now" → an Accept/Decline REQUEST (accept flips it live → LA on both).
+  // A planned hangout → a quiet Yes/Maybe/No JOIN invite (headcount; start happens day-of).
+  const spontaneous = h.kind === 'spontaneous';
+  const action = spontaneous ? 'Request' : 'Join';
+  const text = spontaneous
+    ? `${name} wants to hang${h.title ? ` · ${h.title}` : ''}`
+    : `${name} invited you · ${h.title}`;
   const batch = db.batch();
   others.forEach((m) => batch.create(db.collection('plings').doc(), {
     toUid: m, fromUid: h.hostId, fromName: name, emoji: h.emoji || '🎉',
-    text: `${name} invited you · ${h.title}`, action: 'Join', hangoutId: event.params.id,
+    text, action, hangoutId: event.params.id,
     read: false, createdAt: FieldValue.serverTimestamp(),
   }));
+  await batch.commit();
+});
+
+/* Day-of nudge — each morning, any PLAN starting today that's still 'open' gets a 'Start' pling sent
+   to everyone who RSVP'd 'going' (so the start button reaches them even with the app closed). Guarded
+   by `remindedAt` so it fires once per plan. Maybe/late deciders aren't pinged — they join from the
+   event view once it's live (#2). Requires a hangouts(state ASC, startAt ASC) composite index. */
+export const dayOfReminders = onSchedule({ schedule: 'every day 09:00', timeZone: DEFAULT_TZ }, async () => {
+  // Fires 9am local. Window = now → ~midnight local (15h), so we catch plans happening LATER today
+  // without TZ-boundary math (and never ping for ones that already passed this morning).
+  const now = new Date();
+  const horizon = new Date(now.getTime() + 15 * 3_600_000);
+  const q = await db.collection('hangouts')
+    .where('state', '==', 'open')
+    .where('startAt', '>=', now)
+    .where('startAt', '<=', horizon)
+    .get();
+
+  const batch = db.batch();
+  for (const snap of q.docs) {
+    const h = snap.data();
+    if (h.remindedAt || snap.id.startsWith('demo_')) continue;
+    const going = (Array.isArray(h.members) ? (h.members as string[]) : [])
+      .filter((m) => m && !m.startsWith('demo_') && h.rsvps?.[m] === 'going');
+    const n = going.length;
+    going.forEach((m) => batch.create(db.collection('plings').doc(), {
+      toUid: m, fromUid: h.hostId, fromName: 'Pling', emoji: h.emoji || '⚡',
+      // social proof + clear CTA. ' · ' splits into push title ("… is today") / body ("N going · tap…").
+      text: `${h.title} is today · ${n} going · tap when you're heading out`,
+      action: 'Start', hangoutId: snap.id,
+      read: false, createdAt: FieldValue.serverTimestamp(),
+    }));
+    batch.update(snap.ref, { remindedAt: FieldValue.serverTimestamp() }); // once per plan, even if 0 going
+  }
   await batch.commit();
 });
 

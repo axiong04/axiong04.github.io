@@ -40,6 +40,7 @@ export function friendToMock(f: Friend, i: number, favSet?: Set<string>, myGeo?:
     rec: recScore(f.status, i), // "Recommended" = free first, then busy, then offline
     fav: favSet ? favSet.has(f.uid) : false,
     week: f.schedule ?? FREE_GRID(),
+    banner: f.banner, interests: f.interests, bio: f.bio,
   };
 }
 
@@ -80,14 +81,14 @@ const statusLabel = (status: Friend['status'], free: string) =>
 /** Build the ProfileSheet's data from a Home circle row (live friends aren't in mock PROFILES). */
 export function profileFromMock(f: MockFriend): Profile {
   const free = f.timer ? f.timer.replace(/^free /i, 'Free ') : 'Free now';
-  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.loc, week: f.week, photoUri: f.avatarUri, phone: f.phone };
+  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.loc, week: f.week, photoUri: f.avatarUri, phone: f.phone, banner: f.banner, interests: f.interests, bio: f.bio };
 }
 
 /** Build the ProfileSheet's data from a raw Firestore Friend (Friends tab). */
 export function profileFromFriend(f: Friend): Profile {
   const mins = f.freeUntil ? Math.max(0, Math.round((f.freeUntil.toMillis() - Date.now()) / 60_000)) : null;
   const free = mins != null ? `Free ${mins >= 60 ? Math.round(mins / 60) + 'h' : mins + 'm'}` : 'Free now';
-  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.location ?? 'Location off', week: f.schedule ?? FREE_GRID(), photoUri: f.photoURL, username: f.username, phone: f.phone };
+  return { status: f.status, statusText: statusLabel(f.status, free), loc: f.location ?? 'Location off', week: f.schedule ?? FREE_GRID(), photoUri: f.photoURL, username: f.username, phone: f.phone, banner: f.banner, interests: f.interests, bio: f.bio };
 }
 
 /** Resolve a list of friend initials → their uids using the live friend list. Skips
@@ -110,11 +111,16 @@ export function hangoutToPlan(h: Hangout, users: U, myUid: string): MockPlan {
     invited: h.members.map((m) => initialsOf(users, m)),
     going, maybe, mine: h.hostId === myUid, day: 0, note: h.note ?? '', code: h.code,
     startMs: h.startAt?.toMillis(), durationMins: h.durationMins,
+    state: h.state ?? 'open', startedBy: h.startedBy,
+    iArrived: h.arrivals?.[myUid]?.arrived ?? false,
     people: h.members.map((m) => {
       const isMe = m === myUid;
       const r = h.rsvps[m];
-      const st: PlanStatus = (r as PlanStatus) ?? (isMe ? 'going' : 'invited');
-      return { i: isMe ? 'ME' : initialsOf(users, m), name: isMe ? 'You' : (users.get(m)?.name ?? 'Friend'), st, circle: '', me: isMe };
+      // No RSVP yet = undecided ("invited"), for me too. Being invited/added must NOT auto-count as
+      // going — plans are passive headcount; you only count once you explicitly answer.
+      const st: PlanStatus = (r as PlanStatus) ?? 'invited';
+      const u = users.get(m);
+      return { i: isMe ? 'ME' : initialsOf(users, m), name: isMe ? 'You' : (u?.name ?? 'Friend'), st, circle: '', me: isMe, avatarUri: isMe ? undefined : u?.photoURL, avatarColor: u?.avatarColor };
     }),
   };
 }
@@ -124,10 +130,13 @@ export function hangoutToHome(h: Hangout, users: U, myUid: string): MockHangout 
   const host = users.get(h.hostId);
   const you: You = h.hostId === myUid ? 'host' : ((h.rsvps[myUid] as You) ?? 'invited');
   const going = h.members.filter((m) => m !== myUid && h.rsvps[m] === 'going').map((m) => initialsOf(users, m));
+  // crew faces (host first, then going members) with photo + color for the overlapping stack
+  const faceUids = [...new Set([h.hostId, ...h.members.filter((m) => h.rsvps[m] === 'going')])];
+  const faces = faceUids.map((m) => ({ i: initialsOf(users, m), uri: users.get(m)?.photoURL, color: users.get(m)?.avatarColor }));
   return {
     id: h.id, emoji: h.emoji, title: h.title,
     host: (host?.name ?? 'Friend').split(' ')[0], hostI: host?.initials ?? '??',
-    place: h.place, when: h.when, dur: '', going, you, group: h.groupName,
+    place: h.place, when: h.when, dur: '', going, you, group: h.groupName, faces,
   };
 }
 
@@ -146,7 +155,7 @@ export function groupToMock(g: Group, users: U, events: MockEvent[] = []): MockG
     id: g.id, name: g.name, emoji: g.emoji, code: g.code,
     members: g.members.map((m) => {
       const u = users.get(m);
-      return { i: u?.initials ?? '??', n: u?.name ?? 'Friend', s: u?.status ?? 'offline', st: u?.statusText ?? 'No status yet' };
+      return { i: u?.initials ?? '??', n: u?.name ?? 'Friend', s: u?.status ?? 'offline', st: u?.statusText ?? 'No status yet', uri: u?.photoURL, color: u?.avatarColor };
     }),
     best: bestLabel,
     heat,

@@ -17,6 +17,11 @@ export const D = {
   knobStroke: 300,
   rise: 500,
   riseMenu: 180,
+  // Page-open entrance — shared across the 4 tabs so Home/Circles/Plans/Discover rise in identically.
+  // Lead block (hero / segment / filters) at pgLead, then list items stagger from pgItem by pgGap.
+  pgLead: 60,
+  pgItem: 120,
+  pgGap: 45,
   fadeUp: 280,
   sheetChooser: 360,
   backdropChooser: 300,

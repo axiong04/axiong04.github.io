@@ -9,7 +9,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import { gradForColor } from '@/theme/tokens';
 
 type Native = {
-  startHangoutActivity(json: string): string | null;
+  startHangoutActivity(json: string): Promise<string | null>; // AsyncFunction (awaits the dedup end)
   updateHangoutActivity(json: string): void;
   endHangoutActivity(hangoutId: string): void;
   getPendingHangoutAction(): string | null;
@@ -17,49 +17,66 @@ type Native = {
 };
 const native = requireOptionalNativeModule<Native>('PlingWidget');
 
-export type LiveMember = { initial: string; colorA: string; colorB: string; etaMinutes: number | null };
+export type MyState = 'idle' | 'onway' | 'here';
+export type LiveMember = { initial: string; name?: string; colorA: string; colorB: string; etaMinutes: number | null };
 export type LivePayload = {
   title: string;
   hangoutId: string;
-  hereCount: number;
-  onTheWayCount: number;
-  members: LiveMember[]; // the on-the-way people (first few shown with rings)
-  overflow: number;      // on-the-way people beyond those shown
+  place?: string;        // venue short name — 1-on-1 subline ("heading to Berry Café")
+  hereCount: number;     // arrived (green)
+  onTheWayCount: number; // tapped "On my way" (amber)
+  totalCount: number;    // ring baseline = here + on-the-way + no-reply remainder
+  members: LiveMember[]; // the OTHER members' avatars (capped, then "+N")
+  overflow: number;
+  myState: MyState;      // my own status — drives the buttons + the 1-on-1 your-status row
+  staleEpoch?: number;   // secs since 1970 the card's data goes stale (hangout end); omit = never
+  etaDeadlineEpoch?: number; // secs since 1970 — aggregate "everyone here by" deadline (longest ETA)
 };
-export type PendingHangoutAction = { id: string; action: 'here' | 'cant'; atEpoch: number };
+export type PendingHangoutAction = { id: string; action: 'here' | 'cant' | 'onway'; atEpoch: number };
 
-const MAX_RINGS = 3; // avatars shown before "+N"
+const MAX_AVATARS = 3; // avatars shown before "+N" (spec: cap ~3 visible)
 
-type Person = { initials: string; avatarColor?: string; etaMinutes?: number | null };
+type Person = { initials: string; name?: string; avatarColor?: string; etaMinutes?: number | null };
 
-/** Build the activity payload from a hangout's here / on-the-way people. Only on-the-way people who
-    have a real ETA get a ring (a null ETA would render as a full "arrived" ring); everyone else is
-    still counted in onTheWayCount and the "+N" overflow. */
+/** Build the activity payload. `crew` = the OTHER members (avatars, capped at MAX_AVATARS → "+N");
+    hereCount/onTheWayCount/totalCount drive the status counts + the ring arcs (green = here, amber =
+    on-the-way, gray = the no-reply remainder). `myState` drives the buttons + the 1-on-1 your-status row. */
 export function buildHangoutPayload(args: {
   hangoutId: string;
   title: string;
-  here: Person[];
-  onTheWay: Person[];
+  place?: string;
+  crew: Person[];
+  hereCount: number;
+  onTheWayCount: number;
+  totalCount: number;
+  myState: MyState;
+  endsAtMs?: number;      // hangout end → card stale date (closed-app card doesn't freeze fresh forever)
+  etaDeadlineMs?: number; // aggregate "everyone here by" deadline (ms) → SwiftUI loose countdown
 }): LivePayload {
-  const withEta = args.onTheWay.filter((m) => m.etaMinutes != null);
-  const shown: LiveMember[] = withEta.slice(0, MAX_RINGS).map((m) => {
+  const shown: LiveMember[] = args.crew.slice(0, MAX_AVATARS).map((m) => {
     const [colorA, colorB] = gradForColor(m.avatarColor);
-    return { initial: (m.initials || '?').slice(0, 2), colorA, colorB, etaMinutes: m.etaMinutes ?? null };
+    return { initial: (m.initials || '?').slice(0, 2), name: m.name, colorA, colorB, etaMinutes: m.etaMinutes ?? null };
   });
   return {
     title: args.title,
     hangoutId: args.hangoutId,
-    hereCount: args.here.length,
-    onTheWayCount: args.onTheWay.length,
+    place: args.place,
+    hereCount: args.hereCount,
+    onTheWayCount: args.onTheWayCount,
+    totalCount: args.totalCount,
     members: shown,
-    overflow: Math.max(0, args.onTheWay.length - shown.length),
+    overflow: Math.max(0, args.crew.length - shown.length),
+    myState: args.myState,
+    staleEpoch: args.endsAtMs != null ? Math.round(args.endsAtMs / 1000) : undefined,
+    etaDeadlineEpoch: args.etaDeadlineMs != null ? Math.round(args.etaDeadlineMs / 1000) : undefined,
   };
 }
 
 /** Start (or restart) the Live Activity. Best-effort — never throws into the app. */
 export function startHangoutLiveActivity(p: LivePayload): void {
   if (!native) return;
-  try { native.startHangoutActivity(JSON.stringify(p)); } catch { /* never disrupt the app */ }
+  // AsyncFunction now → fire-and-forget; swallow both sync throws and the (never-rejecting) promise.
+  try { void Promise.resolve(native.startHangoutActivity(JSON.stringify(p))).catch(() => {}); } catch { /* */ }
 }
 export function updateHangoutLiveActivity(p: LivePayload): void {
   if (!native) return;
@@ -78,7 +95,7 @@ export function takePendingHangoutAction(): PendingHangoutAction | null {
     if (!raw) return null;
     native.clearPendingHangoutAction();
     const a = JSON.parse(raw) as PendingHangoutAction;
-    return (a.action === 'here' || a.action === 'cant') && a.id ? a : null;
+    return (a.action === 'here' || a.action === 'cant' || a.action === 'onway') && a.id ? a : null;
   } catch {
     return null;
   }

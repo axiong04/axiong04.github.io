@@ -29,6 +29,10 @@ if (USE_FIREBASE) {
     require('@react-native-firebase/storage'),
   );
 }
+// RTDB kept in a SEPARATE map: @react-native-firebase/database also exports `ref` (+ `get`,
+// `serverTimestamp`), which would clobber storage's `ref` in M. Pull its fns off D instead.
+const D: any = {};
+if (USE_FIREBASE) Object.assign(D, require('@react-native-firebase/database'));
 
 /* Pure-JS fallbacks for mock mode (USE_FIREBASE=false). The native RNFB packages aren't loaded in
    Expo Go, so their Timestamp / FieldValue helpers are absent — but mock data (e.g. MOCK_DISCOVER)
@@ -55,6 +59,9 @@ export const db = (app ? M.getFirestore(app) : null) as any;
 export const auth = (app ? M.getAuth(app) : null) as any;
 export const functions = (app ? M.getFunctions(app) : null) as any;
 export const storage = (app ? M.getStorage(app) : null) as any;
+export const rtdb = (app ? D.getDatabase(app) : null) as any; // presence DB (native disk-cached)
+// Offline persistence for presence — must be set once, before any other RTDB op (module load is ideal).
+if (rtdb) { try { rtdb.setPersistenceEnabled(true); } catch { /* already set / unsupported */ } }
 
 // Modular surface — runtime bindings off M (undefined in mock mode; never invoked there).
 // KEEP IN SYNC with firebase.ts.
@@ -96,6 +103,16 @@ export const getStorage = M.getStorage;
 export const ref = M.ref;
 export const uploadBytes = M.uploadBytes;
 export const getDownloadURL = M.getDownloadURL;
+// RTDB (presence) surface — off D, prefixed to mirror firebase.ts. KEEP IN SYNC.
+export const getDatabase = D.getDatabase;
+export const rtdbRef = D.ref;
+export const rtdbOnValue = D.onValue;
+export const rtdbUpdate = D.update;
+export const rtdbSet = D.set;
+export const rtdbRemove = D.remove;
+export const rtdbOnDisconnect = D.onDisconnect;
+export const rtdbGet = D.get;
+export const rtdbServerTimestamp = D.serverTimestamp;
 
 // Type aliases matching firebase.ts's exported type names (RNFirebase namespaces).
 export type User = FirebaseAuthTypes.User;

@@ -15,6 +15,13 @@ export function isHangoutExpired(startMs: number | null | undefined, durationMin
   return now >= hangoutEndMs(startMs, durationMins) + GRACE_MS;
 }
 
+/** True once the hangout's end time has passed (no grace) — the point we archive it to history.
+    Still within the delete-grace, so it remains in the live list while every member's client archives. */
+export function isHangoutEnded(startMs: number | null | undefined, durationMins: number | null, now = Date.now()): boolean {
+  if (startMs == null) return false;
+  return now >= hangoutEndMs(startMs, durationMins);
+}
+
 function fmtGap(mins: number): string {
   if (mins >= 1440) { const d = Math.round(mins / 1440); return `${d}d`; }
   if (mins >= 60) { const h = Math.floor(mins / 60), m = mins % 60; return m ? `${h}h ${m}m` : `${h}h`; }

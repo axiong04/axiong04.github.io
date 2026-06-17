@@ -5,8 +5,10 @@ import { NotifBell } from '@/components/NotifBell';
 import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { FriendsPane } from '@/components/panes/FriendsPane';
 import { GroupsPane } from '@/components/panes/GroupsPane';
+import { Rise } from '@/components/Rise';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
+import { D } from '@/theme/easings';
 
 /* Circles tab — Friends + Groups merged behind a segmented control.
    Header (title + bell) and the segment live here; each pane owns its own scroll/sheets. */
@@ -22,7 +24,7 @@ export default function Circles() {
         <View style={st.headerRight}><NotifBell topInset={insets.top} /><HeaderAvatar /></View>
       </View>
 
-      <View style={st.segWrap}>
+      <Rise delay={D.pgLead} style={st.segWrap}>
         <View style={[st.seg, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]}>
           {([['friends', 'Friends'], ['groups', 'Groups']] as const).map(([k, label]) => {
             const on = tab === k;
@@ -33,9 +35,11 @@ export default function Circles() {
             );
           })}
         </View>
-      </View>
+      </Rise>
 
-      {tab === 'friends' ? <FriendsPane /> : <GroupsPane />}
+      <Rise key={tab} delay={D.pgItem} style={{ flex: 1 }}>
+        {tab === 'friends' ? <FriendsPane /> : <GroupsPane />}
+      </Rise>
     </SafeAreaView>
   );
 }

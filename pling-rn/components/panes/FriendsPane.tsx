@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSheet } from '@/components/ProfileSheet';
 import { Toggle } from '@/components/Toggle';
 import { Rise } from '@/components/Rise';
-import { EmptyState } from '@/components/ui';
+import { Avatar, EmptyState } from '@/components/ui';
 import { colors, gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { FRIEND_ROWS, type FriendRow } from '@/data/mock';
@@ -282,7 +282,7 @@ function FriendRowItem({ f, delay, onOpen, shared, onShare }: { f: FriendRow; de
   return (
     <Rise delay={delay} style={[st.friend, { shadowColor: theme.accent }]}>
       <Pressable style={st.friendMain} onPress={onOpen}>
-        <LinearGradient colors={gradForColor(f.avatarColor)} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{f.initials}</Text></LinearGradient>
+        <Avatar initials={f.initials} size={44} color={f.avatarColor} uri={f.avatarUri} />
         <View style={{ flex: 1 }}>
           <View style={st.nameRow}>
             <Text style={st.fName}>{f.name}</Text>

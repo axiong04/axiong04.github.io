@@ -135,6 +135,19 @@ All of these are wired in code (`USE_FIREBASE` gated, `tsc` clean):
   on every new pling.
 
 ## ☐ NEW manual steps for the full backend
+0. **Enable Realtime Database** (console → Build → Realtime Database → Create). It hosts the **presence
+   layer** (`/presence/{uid}` = status / freeUntil / online), moved off Firestore so per-read costs
+   don't hit the 50k/day cap. **Copy the DB URL it shows** (region-dependent) into
+   `app.json` → `expo.extra.firebase.databaseURL` (default placeholder is
+   `https://pling-bb7d3-default-rtdb.firebaseio.com`). Deploy its rules:
+   ```bash
+   firebase deploy --only database
+   ```
+   `database.rules.json`: presence is world-readable to signed-in users (status is non-sensitive),
+   self-write only. Needs the native `@react-native-firebase/database` (dev build, like the rest).
+   **Turn it on:** set `USE_RTDB_PRESENCE = true` in `lib/config.ts` and rebuild. Then status / online
+   live in RTDB (not the Firestore user doc) + `onDisconnect` gives real offline. Flip back to `false`
+   to revert to the Firestore path (each build is one mode; the flag is compile-time).
 1. **Enable Blaze** (Firebase console → Upgrade). Cloud Functions + Storage require it. Set a budget
    alert. (Push + join-by-code need functions.) Low volume stays within the free tier.
 2. **Functions deps + deploy** (from `pling-rn/`):
@@ -142,8 +155,16 @@ All of these are wired in code (`USE_FIREBASE` gated, `tsc` clean):
    cd functions && npm install && cd ..
    firebase deploy --only functions,firestore:rules,firestore:indexes
    ```
-   Functions: `sendPlingPush` (push on new pling) + `joinByCode` (callable, join-by-code).
+   Functions: `sendPlingPush` (push on new pling), `joinByCode`/`joinGroupByCode` (callables),
+   `onHangoutCreated` (invite fan-out — `Request` for spontaneous, `Join` for plans), and
+   `dayOfReminders` (scheduled 09:00 — sends a `Start` pling to going members of plans starting today;
+   needs the `hangouts(state, startAt)` composite index in `firestore.indexes.json`).
    Test first with `firebase emulators:start --only functions`.
+
+   **Hangout lifecycle (`state`):** the Live Activity fires off `hangout.state === 'live'`, NOT the
+   clock. `open` (plan collecting RSVPs) → `live` (someone pressed Start / accepted a spontaneous
+   Request) → `ended` (host ended, or auto-ended past its duration). Any member may flip `state` to
+   `live`/`ended` (rules allow it); the core fields stay locked.
 3. **Dev build for push** — Expo Go can't receive push or register a token. Build a dev client:
    ```bash
    npx expo run:ios     # or: eas build --profile development

@@ -5,12 +5,13 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { USE_FIREBASE } from '@/lib/config';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { registerPush } from '@/lib/push';
+import { registerPush, useNotificationRouting } from '@/lib/push';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { LiveProvider, useMe } from '@/lib/live';
 import { LinkUpHost } from '@/components/LinkUpModal';
 import { WidgetSync } from '@/components/WidgetSync';
 import { LiveActivitySync } from '@/components/LiveActivitySync';
+import { HistoryArchiver } from '@/components/HistoryArchiver';
 import { Splash } from '@/components/Splash';
 
 function RootNav() {
@@ -40,6 +41,10 @@ function RootNav() {
     if (USE_FIREBASE && uid) registerPush(uid);
   }, [uid]);
 
+  // Route notification taps (cold start + background) → the relevant hangout / screen. Gated until
+  // signed-in + the user doc is ready so the push lands on a mounted route, not the default tab.
+  useNotificationRouting(USE_FIREBASE && !!uid && meReady);
+
   // Hold the animated splash until auth AND the user doc have resolved. Without this, once
   // `loading` clears but `meReady` hasn't, the Stack renders the restored route and the redirect
   // effect bounces it — flashing auth/onboarding frames before settling. Gating here keeps one
@@ -66,6 +71,7 @@ export default function RootLayout() {
             <LinkUpHost />
             <WidgetSync />
             <LiveActivitySync />
+            <HistoryArchiver />
           </LiveProvider>
         </ThemeProvider>
       </SafeAreaProvider>

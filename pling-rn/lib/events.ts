@@ -11,7 +11,7 @@ export type EventType =
   | 'status_free' | 'status_busy'
   | 'pling_sent' | 'pling_accepted'
   | 'friend_added'
-  | 'hangout_created' | 'hangout_joined' | 'rsvp'
+  | 'hangout_created' | 'hangout_joined' | 'hangout_started' | 'hangout_ended' | 'rsvp'
   | 'group_created' | 'group_joined' | 'group_left' | 'event_proposed' | 'event_rsvp';
 
 /* Optional context. dow (0-6) + hour (0-23) are stamped automatically so time-of-day / day-of-week

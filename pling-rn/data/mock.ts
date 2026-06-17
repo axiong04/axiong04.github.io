@@ -1,6 +1,20 @@
 /* Static demo data for the UI build. Mirrors the prototype.
    Swap for Firestore hooks in the functionality phase. */
-import type { Availability, Rsvp, UserDoc } from '@/lib/types';
+import { Timestamp } from '@/lib/firebase';
+import type { Availability, Rsvp, UserDoc, HangoutHistory } from '@/lib/types';
+
+/* Past hangouts for the history / "run it back" surfaces in mock mode (USE_FIREBASE=false). */
+export const MOCK_HISTORY: HangoutHistory[] = [
+  { id: 'h_pickup', emoji: '🏀', title: 'Pickup at RPAC', place: 'RPAC Gym', durationMins: 120,
+    people: [{ uid: 'JM', initials: 'JM', name: 'Jacob Miller', avatarColor: 'blue' }, { uid: 'DF', initials: 'DF', name: 'Daniel Foster', avatarColor: 'slate' }],
+    hour: 16, minute: 0, endedAt: Timestamp.fromMillis(Date.now() - 2 * 86400_000) },
+  { id: 'h_coffee', emoji: '☕', title: 'Coffee run', place: 'Caffe Apropos', durationMins: 60,
+    people: [{ uid: 'AT', initials: 'AT', name: 'Ashley Turner', avatarColor: 'rose' }],
+    hour: 10, minute: 30, endedAt: Timestamp.fromMillis(Date.now() - 5 * 86400_000) },
+  { id: 'h_dinner', emoji: '🍜', title: 'Late dinner', place: 'Kenny Rd', durationMins: 120,
+    people: [{ uid: 'EC', initials: 'EC', name: 'Emily Carter', avatarColor: 'amber' }, { uid: 'MB', initials: 'MB', name: 'Michael Brooks', avatarColor: 'teal' }],
+    hour: 20, minute: 0, endedAt: Timestamp.fromMillis(Date.now() - 9 * 86400_000) },
+];
 
 /* Your own profile in mock mode (USE_FIREBASE=false). With no backend there's no `me` doc, so the
    profile sheet / "You" card would render empty (e.g. an all-free schedule). This gives the demo a
@@ -26,6 +40,7 @@ export type MockFriend = {
   rec: number;      // recommended rank (asc)
   fav?: boolean;    // starred favorite — pinned to top + star badge
   week: string[]; // 7 rows x 6 chars: f free / m partly / b full
+  banner?: string; interests?: string[]; bio?: string; // from the friend's user doc → ProfileSheet
 };
 
 export const FRIENDS: MockFriend[] = [
@@ -72,6 +87,7 @@ export type MockHangout = {
   id: string; emoji: string; title: string; host: string; hostI: string;
   place: string; when: string; dur: string; going: string[]; you: You;
   group?: string; // present when the plan came from a group proposal
+  faces?: { i: string; uri?: string; color?: string }[]; // crew avatars (photo or initials)
 };
 
 /* Every solo-invite pling in NOTIFS has a matching invite row here (notif ↔ invites-tab
@@ -91,7 +107,7 @@ export const NAMES: Record<string, string> = {
 };
 
 export type MockEvent = { id: string; emoji: string; title: string; place: string; time: string; going: string[]; maybe: string[]; cant: string[]; me: You | null; hangoutId?: string };
-export type MockGroup = { id: string; name: string; emoji: string; members: { i: string; n: string; s: Availability; st: string }[]; best: string; heat: number[][]; events: MockEvent[]; code?: string };
+export type MockGroup = { id: string; name: string; emoji: string; members: { i: string; n: string; s: Availability; st: string; uri?: string; color?: string }[]; best: string; heat: number[][]; events: MockEvent[]; code?: string };
 
 export const GROUPS: MockGroup[] = [
   {
@@ -144,16 +160,19 @@ export const ROUTINES: MockRoutine[] = [
 
 /* ---- Plans dashboard model (long-lead coordination) ---- */
 export type PlanStatus = Rsvp | 'invited';
-export type PlanPerson = { i: string; name: string; st: PlanStatus; circle: string; me?: boolean };
+export type PlanPerson = { i: string; name: string; st: PlanStatus; circle: string; me?: boolean; avatarUri?: string; avatarColor?: string };
 /* Self-detection on plan people. Live rows carry an explicit `me` flag — a friend's real
    initials can legitimately be 'ME' (e.g. Mary Evans) and must NOT read as you. Mock rows
    predate the flag and fall back to the 'ME' sentinel. */
 export const isMeP = (x: PlanPerson) => x.me ?? x.i === 'ME';
+export type HangoutState = 'open' | 'pending' | 'live' | 'ended';
 export type MockPlan = {
   id: string; emoji: string; name: string; when: string; loc: string;
   invited: string[]; going: number; maybe: number;
   mine?: boolean; day: number; note?: string; code?: string; people: PlanPerson[];
   startMs?: number; durationMins?: number | null; // real start time + duration → live countdown
+  state?: HangoutState; startedBy?: string; // lifecycle — drives the Start/Live UI (see Hangout.state)
+  iArrived?: boolean; // have I tapped "I'm here"? (drives the On-my-way / I'm-here arrival CTAs)
 };
 
 export const PLANS: MockPlan[] = [
@@ -208,6 +227,46 @@ export const INVITE_PILLS = [
   { label: 'Study Crew', near: false },
 ];
 
+/* Group quick-invite suggestions for the hangout pickers (Home + Plans). Sourced from GROUPS so the
+   suggestion chips, the invite search, and the crew/member expansion all agree on one roster. */
+export type InviteGroup = { name: string; emoji: string; members: string[] };
+export const INVITE_GROUPS: InviteGroup[] = GROUPS.map((g) => ({
+  name: g.name, emoji: g.emoji, members: g.members.map((m) => m.i),
+}));
+/* group name → member initials (invitee/crew expansion). */
+export const GROUP_MEMBERS: Record<string, string[]> = Object.fromEntries(
+  INVITE_GROUPS.map((g) => [g.name, g.members]),
+);
+
+/* A group event is JUST a plan where every group member is invited — no other difference. Map each
+   group event to a Plans-tab plan with the full roster so Circles → Groups events sync into
+   Plans / Upcoming. RSVPs carry over per-member; you (ME) take your event RSVP (default invited). */
+export function groupEventToPlan(e: MockEvent, g: MockGroup): MockPlan {
+  const rsvpOf = (i: string): PlanStatus =>
+    e.going.includes(i) ? 'going' : e.maybe.includes(i) ? 'maybe' : e.cant.includes(i) ? 'cant' : 'invited';
+  const meSt: PlanStatus = e.me === 'host' || e.me === 'going' ? 'going' : e.me === 'maybe' ? 'maybe' : e.me === 'cant' ? 'cant' : 'invited';
+  const dayOf = (when: string): number => {
+    const t = when.split(/[ ·]/)[0];
+    if (/today/i.test(t)) return 0;
+    if (/tomorrow/i.test(t)) return 1;
+    const idx = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].findIndex((d) => t.startsWith(d));
+    return idx >= 0 ? idx + 2 : 5;
+  };
+  const people: PlanPerson[] = [
+    { i: 'ME', name: 'You', st: meSt, circle: g.name },
+    ...g.members.map((m) => ({ i: m.i, name: m.n, st: rsvpOf(m.i), circle: g.name })),
+  ];
+  return {
+    id: `ge_${g.id}_${e.id}`, emoji: e.emoji, name: e.title, when: e.time, loc: e.place,
+    invited: ['ME', ...g.members.map((m) => m.i)],
+    going: people.filter((p) => p.st === 'going').length,
+    maybe: people.filter((p) => p.st === 'maybe').length,
+    mine: false, day: dayOf(e.time), people,
+  };
+}
+/* Seeded group events, flattened to Plans-tab plans (every member invited). */
+export const GROUP_EVENT_PLANS: MockPlan[] = GROUPS.flatMap((g) => g.events.map((e) => groupEventToPlan(e, g)));
+
 /* ---- Friends screen: rows + profile records (profile.js parity) ---- */
 export type FriendRow = { name: string; initials: string; phone: string; locOn: boolean; fav?: boolean; avatarColor?: string; avatarUri?: string; uid?: string };
 export const FRIEND_ROWS: FriendRow[] = [
@@ -225,25 +284,27 @@ export const FRIEND_ROWS: FriendRow[] = [
   { name: 'Kevin Zhang', initials: 'KZ', phone: '+1 614 555 0255', locOn: false, avatarColor: 'slate' },
 ];
 
-export type Profile = { status: Availability; statusText: string; loc: string; week: string[]; photoUri?: string; username?: string; phone?: string };
+export type Profile = { status: Availability; statusText: string; loc: string; week: string[]; photoUri?: string; username?: string; phone?: string; banner?: string; interests?: string[]; bio?: string };
 export const PROFILES: Record<string, Profile> = {
-  'Emily Carter': { status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library', week: ['bbbbff', 'bbmmff', 'ffbbbm', 'bbbbff', 'fffffm', 'mmfffb', 'bbfffb'] },
-  'Jacob Miller': { status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym', week: ['ffffbb', 'ffmmbf', 'bbbbff', 'ffffmb', 'ffbbff', 'ffffff', 'bbbbmf'] },
-  'Michael Brooks': { status: 'busy', statusText: 'In class until 3:30', loc: 'Hitchcock Hall', week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbffff', 'bbbbmf', 'ffffbb', 'bbffmb'] },
-  'Ashley Turner': { status: 'free', statusText: 'Free for 15 min', loc: 'Caffe Apropos', week: ['ffbbbf', 'ffmmbf', 'bbfffb', 'ffbbmf', 'ffffbb', 'mmfffb', 'bbfffm'] },
-  'Daniel Foster': { status: 'busy', statusText: 'Studying · do not disturb', loc: 'Hagerty Hall', week: ['bbbbff', 'bbmmbf', 'ffbbbm', 'bbbbff', 'ffffmb', 'mmfffb', 'bbfffb'] },
-  'Sarah Bennett': { status: 'offline', statusText: 'Offline', loc: 'Last seen 2h ago', week: ['bbbbbb', 'bbbbbm', 'bbbbbb', 'bbbbmb', 'bbbbbb', 'bbmmbb', 'bbbbbb'] },
-  'Kayla Yeung': { status: 'free', statusText: 'Free for 45 min', loc: 'Caffe Apropos', week: ['ffbbff', 'ffffbm', 'bbfffb', 'ffffmf', 'ffbbff', 'mmfffb', 'bbfffm'] },
-  'Grace Nguyen': { status: 'busy', statusText: 'In lab until 5', loc: 'Caldwell Lab', week: ['bbbbmf', 'bbffbf', 'mmbbbf', 'bbbbff', 'ffbbmb', 'ffffbb', 'bbbbmf'] },
-  'Jisoo Park': { status: 'free', statusText: 'Free · no timer', loc: 'Oxley Hall', week: ['ffffbf', 'ffmmff', 'bbfffb', 'ffbbff', 'ffffbb', 'fffffb', 'mmfffb'] },
-  'Camila Reyes': { status: 'free', statusText: 'Free for 20 min', loc: 'Sullivant Hall', week: ['ffbbbf', 'ffffbm', 'bbfffm', 'ffbbbf', 'ffffbb', 'mmfffb', 'bbfffb'] },
-  'Diego Morales': { status: 'busy', statusText: 'At work until 6', loc: 'Hudson St', week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbbbmf', 'bbbbff', 'ffbbbb', 'bbffmb'] },
-  'Kevin Zhang': { status: 'offline', statusText: 'Offline', loc: 'Last seen 1h ago', week: ['bbbbbb', 'bbbbmb', 'bbbbbb', 'bbbbbm', 'bbbbbb', 'bbmmbb', 'bbbbbb'] },
+  'Emily Carter': { status: 'free', statusText: 'Free for 30 min', loc: 'Thompson Library', week: ['bbbbff', 'bbmmff', 'ffbbbm', 'bbbbff', 'fffffm', 'mmfffb', 'bbfffb'], banner: 'ocean', interests: ['Study', 'Coffee', 'Reading'], bio: 'Pre-med & library gremlin. Always down for a coffee break.' },
+  'Jacob Miller': { status: 'free', statusText: 'Free for 1 hr', loc: 'RPAC Gym', week: ['ffffbb', 'ffmmbf', 'bbbbff', 'ffffmb', 'ffbbff', 'ffffff', 'bbbbmf'], banner: 'rose', interests: ['Gym', 'Basketball', 'Food'], bio: 'Lifting heavy, eating heavier. Hoop after 5?' },
+  'Michael Brooks': { status: 'busy', statusText: 'In class until 3:30', loc: 'Hitchcock Hall', week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbffff', 'bbbbmf', 'ffffbb', 'bbffmb'], banner: 'violet', interests: ['Gaming', 'Movies', 'Boba'], bio: 'CS major. Ranked grind by night.' },
+  'Ashley Turner': { status: 'free', statusText: 'Free for 15 min', loc: 'Caffe Apropos', week: ['ffbbbf', 'ffmmbf', 'bbfffb', 'ffbbmf', 'ffffbb', 'mmfffb', 'bbfffm'], banner: 'peach', interests: ['Coffee', 'Thrifting', 'Art'], bio: 'Caffeine-powered. Thrift trips always welcome.' },
+  'Daniel Foster': { status: 'busy', statusText: 'Studying · do not disturb', loc: 'Hagerty Hall', week: ['bbbbff', 'bbmmbf', 'ffbbbm', 'bbbbff', 'ffffmb', 'mmfffb', 'bbfffb'], banner: 'sunset', interests: ['Study', 'Running', 'Photography'], bio: 'Econ. Morning runner. Heads-down during finals.' },
+  'Sarah Bennett': { status: 'offline', statusText: 'Offline', loc: 'Last seen 2h ago', week: ['bbbbbb', 'bbbbbm', 'bbbbbb', 'bbbbmb', 'bbbbbb', 'bbmmbb', 'bbbbbb'], banner: 'ocean', interests: ['Yoga', 'Reading', 'Cooking'], bio: 'Slow mornings and good books.' },
+  'Kayla Yeung': { status: 'free', statusText: 'Free for 45 min', loc: 'Caffe Apropos', week: ['ffbbff', 'ffffbm', 'bbfffb', 'ffffmf', 'ffbbff', 'mmfffb', 'bbfffm'], banner: 'rose', interests: ['Boba', 'Dance', 'Movies'], bio: 'Boba enthusiast. Will dance anywhere.' },
+  'Grace Nguyen': { status: 'busy', statusText: 'In lab until 5', loc: 'Caldwell Lab', week: ['bbbbmf', 'bbffbf', 'mmbbbf', 'bbbbff', 'ffbbmb', 'ffffbb', 'bbbbmf'], banner: 'violet', interests: ['Study', 'Climbing', 'Coffee'], bio: 'Bio research by day, climbing gym by night.' },
+  'Jisoo Park': { status: 'free', statusText: 'Free · no timer', loc: 'Oxley Hall', week: ['ffffbf', 'ffmmff', 'bbfffb', 'ffbbff', 'ffffbb', 'fffffb', 'mmfffb'], banner: 'peach', interests: ['Live music', 'Art', 'Coffee'], bio: 'Design student. Always at a show.' },
+  'Camila Reyes': { status: 'free', statusText: 'Free for 20 min', loc: 'Sullivant Hall', week: ['ffbbbf', 'ffffbm', 'bbfffm', 'ffbbbf', 'ffffbb', 'mmfffb', 'bbfffb'], banner: 'ocean', interests: ['Soccer', 'Food', 'Photography'], bio: 'Soccer and tacos, in that order.' },
+  'Diego Morales': { status: 'busy', statusText: 'At work until 6', loc: 'Hudson St', week: ['bbbbmf', 'bbbbff', 'mmbbbf', 'bbbbmf', 'bbbbff', 'ffbbbb', 'bbffmb'], banner: 'sunset', interests: ['Gym', 'Gaming', 'Food'], bio: 'Work hard, queue harder.' },
+  'Kevin Zhang': { status: 'offline', statusText: 'Offline', loc: 'Last seen 1h ago', week: ['bbbbbb', 'bbbbmb', 'bbbbbb', 'bbbbbm', 'bbbbbb', 'bbmmbb', 'bbbbbb'], banner: 'violet', interests: ['Gaming', 'Study', 'Boba'], bio: 'AFK. Probably in lab.' },
 };
 
 /* notifications (shared bell) */
 export const NOTIFS = [
   { e: '👋', t: 'Nora Whitfield wants to be friends', m: 'just now', a: 'Add' },
+  { e: '⚡', t: 'Daniel Foster wants to hang · Coffee now', m: '1 min ago', a: 'Request' },
+  { e: '🎮', t: 'Smash night is today — ready to start?', m: '1 min ago', a: 'Start' },
   { e: '👋', t: 'Emily Carter plinged you — free for 30 min', m: '2 min ago', a: 'Reply' },
   { e: '☕', t: 'Ashley Turner wants to grab coffee', m: '8 min ago', a: 'Join' },
   { e: '🏀', t: 'Jacob Miller started a pickup game at RPAC', m: '15 min ago', a: 'Join' },

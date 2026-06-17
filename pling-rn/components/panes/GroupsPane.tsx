@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Dimensions, Modal, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { Rise } from '@/components/Rise';
-import { EmptyState } from '@/components/ui';
+import { Avatar, EmptyState, FaceStack } from '@/components/ui';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, D } from '@/theme/easings';
@@ -102,6 +102,37 @@ export function GroupsPane() {
     setJoining(false);
   };
 
+  // Propose a group event — fans out to every member: group workspace (event doc), their Plans screen
+  // (hangout w/ all members), and their bell (Join pling).
+  const onProposeCreate = (ev: MockEvent) => {
+    if (USE_FIREBASE && uid && curId) {
+      const gid = curId;
+      const g = liveGroups.find((x) => x.id === gid);
+      const others = (g?.members ?? []).filter((m) => m !== uid);
+      const code = Date.now().toString(36).slice(-4).toUpperCase();
+      // Chained, single source of truth: hangout FIRST (Plans/Home copy), then the group event linked
+      // to it via hangoutId (RSVPs mirror through rsvp() above). Member invite plings fan out
+      // server-side (onHangoutCreated) — same path as Plans.
+      createHangout(uid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, durationMins: null, code, members: others, groupName: g?.name })
+        .then((ref) => {
+          proposeEvent(gid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' }, hangoutId: ref.id }).catch(() => {});
+        })
+        .catch(() => {});
+    } else {
+      setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));
+      // mock: surface the proposal on Plans + the bell (single-user demo)
+      const g = groupsLocal.find((x) => x.id === curId);
+      const members = (g?.members ?? []).map((m) => m.i);
+      pushMockPlan({
+        id: 'gp' + Date.now(), emoji: ev.emoji, name: ev.title, when: ev.time, loc: ev.place,
+        invited: ['ME', ...members], going: 1, maybe: 0, mine: true, day: 0,
+        people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...(g?.members ?? []).map((m) => ({ i: m.i, name: m.n, st: 'invited' as const, circle: g?.name ?? 'Group' }))],
+      });
+      pushMockNotif({ e: ev.emoji, t: `You proposed ${ev.title} · ${g?.name ?? 'your group'} — invites sent to ${members.length} members`, m: 'just now', a: '' });
+    }
+    setPeOpen(false);
+  };
+
   return (
     <View style={st.screen}>
       <ScrollView
@@ -117,8 +148,7 @@ export function GroupsPane() {
         <Rise delay={50}><Text style={[st.sectionLabel, { marginTop: 8 }]}>YOUR GROUPS</Text></Rise>
         {groups.map((g, idx) => {
           const active = g.members.filter((m) => m.s === 'free').length;
-          const faces = g.members.map((m) => m.i).slice(0, 4);
-          const more = g.members.length - 4;
+          const faces = g.members.map((m) => ({ i: m.i, uri: m.uri, color: m.color }));
           return (
             <Rise key={g.id} delay={120 + idx * 40} style={[st.card, { shadowColor: theme.accent }]}>
               <Pressable onPress={() => setCurId(g.id)}>
@@ -135,10 +165,7 @@ export function GroupsPane() {
                 </View>
                 <View style={st.gcBottom}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    {faces.map((i, k) => (
-                      <LinearGradient key={i + k} colors={GRAD} start={GS} end={GE} style={[st.face, k > 0 && { marginLeft: -8 }]}><Text style={st.faceTxt}>{i}</Text></LinearGradient>
-                    ))}
-                    {more > 0 && <View style={[st.faceMore, { marginLeft: -8 }]}><Text style={st.faceMoreTxt}>+{more}</Text></View>}
+                    <FaceStack faces={faces} max={4} size={30} overlap={8} />
                   </View>
                   <Text style={st.gcChev}>›</Text>
                 </View>
@@ -158,7 +185,12 @@ export function GroupsPane() {
 
       <PaneToast msg={toast} onDone={() => setToast('')} bottom={84 + insets.bottom} />
 
-      <Workspace group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} onLeave={onLeaveGroup} insetsTop={insets.top} />
+      {/* Workspace owns its own Modal; the propose-event sheet must be NESTED inside it (a sibling
+          Modal won't present over an already-open Modal on iOS → "button does nothing"). */}
+      <Workspace
+        group={cur} onClose={() => setCurId(null)} onPropose={() => setPeOpen(true)} onRsvp={rsvp} onLeave={onLeaveGroup} insetsTop={insets.top}
+        sheet={<ProposeSheet visible={peOpen} group={cur} onClose={() => setPeOpen(false)} onCreate={onProposeCreate} />}
+      />
 
       {/* create group */}
       <CreateGroupSheet visible={cgOpen} onClose={() => setCgOpen(false)} friends={inviteList} onCreate={(name, pickedIds) => {
@@ -171,37 +203,6 @@ export function GroupsPane() {
           setGroupsLocal((gs) => [...gs, { id, name: name || 'New Group', emoji: '✨', members: [{ i: 'ME', n: 'You', s: 'free' as const, st: "That's you" }, ...picks.map((p) => ({ i: p.initials, n: p.name, s: 'offline' as const, st: 'no status yet' }))], best: '✨ Sync calendars to see best times', heat: Array.from({ length: 7 }, () => Array.from({ length: SLOT_COUNT }, () => 0)), events: [] }]);
         }
         setCgOpen(false);
-      }} />
-
-      {/* propose event — fans out to every member: group workspace (event doc),
-          their Plans screen (hangout w/ all members), and their bell (Join pling). */}
-      <ProposeSheet visible={peOpen} group={cur} onClose={() => setPeOpen(false)} onCreate={(ev) => {
-        if (USE_FIREBASE && uid && curId) {
-          const gid = curId;
-          const g = liveGroups.find((x) => x.id === gid);
-          const others = (g?.members ?? []).filter((m) => m !== uid);
-          const code = Date.now().toString(36).slice(-4).toUpperCase();
-          // Chained, single source of truth: hangout FIRST (Plans/Home copy), then the group
-          // event linked to it via hangoutId (RSVPs mirror through rsvp() above). Member invite
-          // plings fan out server-side (onHangoutCreated) — same path as Plans.
-          createHangout(uid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, durationMins: null, code, members: others, groupName: g?.name })
-            .then((ref) => {
-              proposeEvent(gid, { emoji: ev.emoji, title: ev.title, place: ev.place, when: ev.time, rsvps: { [uid]: 'going' }, hangoutId: ref.id }).catch(() => {});
-            })
-            .catch(() => {});
-        } else {
-          setGroupsLocal((gs) => gs.map((g) => g.id !== curId ? g : { ...g, events: [{ ...ev, id: 'e' + (nextId++) }, ...g.events] }));
-          // mock: surface the proposal on Plans + the bell (single-user demo)
-          const g = groupsLocal.find((x) => x.id === curId);
-          const members = (g?.members ?? []).map((m) => m.i);
-          pushMockPlan({
-            id: 'gp' + Date.now(), emoji: ev.emoji, name: ev.title, when: ev.time, loc: ev.place,
-            invited: ['ME', ...members], going: 1, maybe: 0, mine: true, day: 0,
-            people: [{ i: 'ME', name: 'You', st: 'going', circle: 'Host' }, ...(g?.members ?? []).map((m) => ({ i: m.i, name: m.n, st: 'invited' as const, circle: g?.name ?? 'Group' }))],
-          });
-          pushMockNotif({ e: ev.emoji, t: `You proposed ${ev.title} · ${g?.name ?? 'your group'} — invites sent to ${members.length} members`, m: 'just now', a: '' });
-        }
-        setPeOpen(false);
       }} />
     </View>
   );
@@ -223,7 +224,7 @@ function PaneToast({ msg, onDone, bottom }: { msg: string; onDone: () => void; b
 }
 
 /* ---------- Workspace (slide-over, translateX 340ms) ---------- */
-function Workspace({ group, onClose, onPropose, onRsvp, onLeave, insetsTop }: { group: MockGroup | null; onClose: () => void; onPropose: () => void; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void; onLeave: () => void; insetsTop: number }) {
+function Workspace({ group, onClose, onPropose, onRsvp, onLeave, insetsTop, sheet }: { group: MockGroup | null; onClose: () => void; onPropose: () => void; onRsvp: (id: string, c: 'going' | 'maybe' | 'cant') => void; onLeave: () => void; insetsTop: number; sheet?: ReactNode }) {
   const { theme } = useTheme();
   const [mounted, setMounted] = useState(!!group);
   const [disp, setDisp] = useState<MockGroup | null>(group);
@@ -260,7 +261,7 @@ function Workspace({ group, onClose, onPropose, onRsvp, onLeave, insetsTop }: { 
           <Text style={[st.sectionLabel, { marginTop: 8 }]}>MEMBERS</Text>
           {g.members.map((m) => (
             <View key={m.i} style={[st.gmRow, { shadowColor: theme.accent }]}>
-              <LinearGradient colors={GRAD} start={GS} end={GE} style={st.avatar}><Text style={st.avatarTxt}>{m.i}</Text></LinearGradient>
+              <Avatar initials={m.i} size={44} color={m.color} uri={m.uri} />
               <View style={{ flex: 1 }}><Text style={st.gmName}>{m.n}</Text><Text style={[st.gmSub, m.s === 'free' && { color: colors.free, fontWeight: '600' }]}>{m.st}</Text></View>
               <View style={[st.fdot, { backgroundColor: m.s === 'free' ? colors.free : m.s === 'busy' ? colors.busy : colors.offline }]} />
             </View>
@@ -291,6 +292,8 @@ function Workspace({ group, onClose, onPropose, onRsvp, onLeave, insetsTop }: { 
           <Text style={st.fabTxt}>+ Propose Group Event</Text>
         </Pressable>
       </Animated.View>
+      {/* nested INSIDE this Modal so it presents over the workspace on iOS (sibling Modal won't) */}
+      {sheet}
     </Modal>
   );
 }

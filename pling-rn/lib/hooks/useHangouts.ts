@@ -42,6 +42,35 @@ export async function addMember(hangoutId: string, uid: string) {
   logEvent(uid, 'hangout_joined', { hangoutId });
 }
 
+/** Flip a hangout LIVE → the Live Activity fires on every going member's device. Any member may call
+    it (#1); idempotent by convention — callers guard on `state !== 'live'` so a second presser just
+    rides their own going RSVP. Also stamps the starter as going so they're counted + see their LA. */
+export async function startHangout(hangoutId: string, uid: string) {
+  await updateDoc(doc(db, 'hangouts', hangoutId), {
+    state: 'live', startedBy: uid, startedAt: serverTimestamp(), [`rsvps.${uid}`]: 'going',
+  });
+  logEvent(uid, 'hangout_started', { hangoutId });
+}
+
+/** End a live hangout (host, or auto-end past its duration) → every member's LA ends. */
+export async function endHangout(hangoutId: string, uid?: string) {
+  await updateDoc(doc(db, 'hangouts', hangoutId), { state: 'ended', endedAt: serverTimestamp() });
+  if (uid) logEvent(uid, 'hangout_ended', { hangoutId });
+}
+
+/** Decline a spontaneous hangout REQUEST — drop yourself from the guest list + mark your RSVP 'cant'.
+    (The "X declined" ping back to the host is sent from the notification UI, which knows the sender.) */
+export async function declineHangout(hangoutId: string, uid: string) {
+  await updateDoc(doc(db, 'hangouts', hangoutId), { members: arrayRemove(uid), [`rsvps.${uid}`]: 'cant' });
+}
+
+/** Hop into an already-LIVE hangout (a "maybe"/late decider tapping Join now) → become 'going' so your
+    own Live Activity fires. (The "X joined" heads-up to the going crew is sent from the calling UI.) */
+export async function joinLiveHangout(hangoutId: string, uid: string) {
+  await updateDoc(doc(db, 'hangouts', hangoutId), { members: arrayUnion(uid), [`rsvps.${uid}`]: 'going' });
+  logEvent(uid, 'hangout_joined', { hangoutId });
+}
+
 export async function leaveHangout(hangoutId: string, uid: string) {
   await updateDoc(doc(db, 'hangouts', hangoutId), {
     members: arrayRemove(uid),
@@ -53,7 +82,7 @@ export async function deleteHangout(hangoutId: string) {
   await deleteDoc(doc(db, 'hangouts', hangoutId));
 }
 
-export async function createHangout(host: string, data: Omit<Hangout, 'id' | 'hostId' | 'createdAt' | 'rsvps' | 'members'> & { members?: string[] }) {
+export async function createHangout(host: string, data: Omit<Hangout, 'id' | 'hostId' | 'createdAt' | 'rsvps' | 'members' | 'state'> & { members?: string[]; state?: Hangout['state'] }) {
   // Firestore rejects ANY object containing `undefined` and aborts the whole write —
   // strip optional fields (groupName, note) that weren't supplied.
   const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) as Record<string, any>;
@@ -67,6 +96,7 @@ export async function createHangout(host: string, data: Omit<Hangout, 'id' | 'ho
     hostId: host,
     members: [host, ...(data.members ?? [])],
     rsvps: { [host]: 'going' },
+    state: data.state ?? 'open', // plans collect RSVPs; a spontaneous ping passes 'pending'
     createdAt: serverTimestamp(),
   });
   logEvent(host, 'hangout_created', { hangoutId: ref.id, activity: data.title, place: data.place, withUids: data.members });

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, FadeInDown } from 'react-native-reanimated';
 import { NotifBell } from '@/components/NotifBell';
 import { HeaderAvatar } from '@/components/HeaderAvatar';
+import { Avatar, FaceStack } from '@/components/ui';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Rise } from '@/components/Rise';
@@ -13,17 +14,23 @@ import { usePullRefresh } from '@/lib/hooks/useRefresh';
 import { colors, gradForColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET, EASE, D } from '@/theme/easings';
-import { PLANS as SEED, SEARCH_FRIENDS, INVITE_PILLS, FRIENDS, GROUPS, isMeP, type MockPlan, type PlanStatus } from '@/data/mock';
+import { PLANS as SEED, GROUP_EVENT_PLANS, SEARCH_FRIENDS, INVITE_GROUPS, GROUP_MEMBERS, FRIENDS, isMeP, type MockPlan, type PlanStatus } from '@/data/mock';
 import { USE_FIREBASE, makeJoinCode } from '@/lib/config';
+import { goTab, onOpenPlans, TAB_HOME } from '@/lib/tabNav';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joinHangoutByCode, updateHangoutNote } from '@/lib/hooks/useHangouts';
+import { setRsvp as liveSetRsvp, deleteHangout, leaveHangout, createHangout, joinHangoutByCode, updateHangoutNote, startHangout, endHangout, joinLiveHangout, setArrival } from '@/lib/hooks/useHangouts';
+import { markOnMyWay } from '@/lib/eta';
+import { useHangoutHistory } from '@/lib/hooks/useHangoutHistory';
+import { runItBack } from '@/lib/runItBackHub';
 import { Timestamp } from '@/lib/firebase';
+import type { HangoutHistory } from '@/lib/types';
 import { HangoutCountdown } from '@/components/HangoutCountdown';
 import { sendPling } from '@/lib/hooks/usePlings';
 import { useMe, useMyFriends, useMyHangouts, useUsers } from '@/lib/live';
 import { hangoutToPlan, friendsToInvite, type InvitePerson } from '@/lib/adapters';
 import { onMockPlans } from '@/lib/feed';
 import { heatFromSchedules, SLOT_COUNT, SLOT_LABELS, SLOT_LABELS_LONG } from '@/lib/schedule';
+import { hangoutEndMs } from '@/lib/hangoutTime';
 import type { Rsvp } from '@/lib/types';
 
 const shortCode = () => Date.now().toString(36).slice(-4).toUpperCase();
@@ -49,12 +56,10 @@ function nextDateForCell(day: number, slot: number): Date {
 /* mock-only: resolve quick-add "Who's coming" chips → real people + their schedules, so adding a
    person chip OR a group chip actually feeds the crew-availability calendar (not just `added`). */
 const WEEK_BY_INITIALS: Record<string, string[]> = Object.fromEntries(FRIENDS.map((f) => [f.initials, f.week]));
-const groupMembers = (name: string): string[] => GROUPS.find((g) => g.name === name)?.members.map((m) => m.i) ?? [];
-const PILL_MEMBERS: Record<string, string[]> = {
-  'Tyler H.': ['TH'], 'Sarah B.': ['SB'], 'Ethan W.': ['EW'],
-  'Lifting Monkeys': groupMembers('Lifting Monkeys'),
-  'Study Crew': ['EC', 'AT', 'DF'],
-};
+// Cap quick-invite suggestions: 4 people + 3 groups (per design).
+const MAX_SUGGEST_PEOPLE = 4;
+const MAX_SUGGEST_GROUPS = 3;
+const SUGGEST_GROUPS = INVITE_GROUPS.slice(0, MAX_SUGGEST_GROUPS);
 /* Duration choices for a new plan (minutes; null = open-ended). 'Custom' swaps in a minutes input. */
 const PLAN_DURS: { label: string; mins: number | null }[] = [
   { label: '30 min', mins: 30 }, { label: '1 hr', mins: 60 }, { label: '1.5 hr', mins: 90 },
@@ -101,7 +106,8 @@ export default function Plans() {
   const friends = me?.devData ? friendsRaw : friendsRaw.filter((f) => !f.uid.startsWith('demo_'));
   // live friends as invite rows (uid-keyed); mock falls back to the demo lists
   const inviteList: InvitePerson[] = USE_FIREBASE ? friendsToInvite(friends, me?.geo) : SEARCH_FRIENDS.map((f) => ({ id: f.initials, ...f }));
-  const [plansLocal, setPlansLocal] = useState<MockPlan[]>(() => SEED.map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
+  // Seed = standalone plans + every group's events (a group event is a plan with all members invited).
+  const [plansLocal, setPlansLocal] = useState<MockPlan[]>(() => [...SEED, ...GROUP_EVENT_PLANS].map((p) => ({ ...p, people: p.people?.map((x) => ({ ...x })) })));
   // mock-mode: group proposals (GroupsPane) land here too, so Plans mirrors the group event
   useEffect(() => onMockPlans((extra) => {
     if (USE_FIREBASE) return;
@@ -114,6 +120,18 @@ export default function Plans() {
   const [evId, setEvId] = useState<string | null>(null);
   const [paOpen, setPaOpen] = useState(false);
   const [paInitial, setPaInitial] = useState<{ emoji: string; name: string; place?: string } | null>(null);
+  // Upcoming / Past segment. Home's "See all →" and the hangout deep-link drive this via the
+  // tabNav hub (openPlans) instead of router params — the pager keeps all tabs mounted, so a plain
+  // event reaches this screen from anywhere. Single subscriber.
+  const [seg, setSeg] = useState<'upcoming' | 'past'>('upcoming');
+  useEffect(() => onOpenPlans((s) => {
+    if (s.seg) setSeg(s.seg);
+    if (s.open) setEvId(s.open); // Notification / Live-Activity deep-link → auto-open that hangout
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { history, refresh: refreshHistory } = useHangoutHistory(USE_FIREBASE ? uid : null);
+  useEffect(() => { if (seg === 'past') refreshHistory(); }, [seg, refreshHistory]);
+  // shared "run it back": re-launch from history → focus Home + fire the hub (Home prefills + opens form)
+  const runItBackFromPast = (rec: HangoutHistory) => { goTab(TAB_HOME); runItBack(rec); };
   const { refreshing, onRefresh } = usePullRefresh();
   const [toast, setToast] = useState('');
   const flash = (m: string) => setToast(m);
@@ -141,14 +159,36 @@ export default function Plans() {
 
   const evPlan = plans.find((p) => p.id === evId) ?? null;
 
-  const { hosting, upcoming } = useMemo(() => {
-    const mine = plans.filter((p) => p.mine).slice().sort((a, b) => (a.day ?? 99) - (b.day ?? 99));
-    const others = plans.filter((p) => !p.mine).slice().sort((a, b) => {
+  // 30s tick so a hangout that crosses its end time moves Upcoming → Past while the screen sits open.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  // A plan is "ended" once explicitly ended (host pressed End / auto-ended) OR its start + duration has
+  // passed. Plans with no real start time (static mock seed using day/when strings) have startMs == null
+  // → only an explicit 'ended' state moves them to Past; otherwise they stay in Upcoming.
+  const isEnded = (p: MockPlan) => p.state === 'ended' || (p.startMs != null && now >= hangoutEndMs(p.startMs, p.durationMins ?? null));
+
+  // Split live/active vs ended BEFORE deriving the lists so ended ones leave Upcoming immediately.
+  const { hosting, upcoming, endedPlans } = useMemo(() => {
+    const active = plans.filter((p) => !isEnded(p));
+    const ended = plans.filter((p) => isEnded(p));
+    const mine = active.filter((p) => p.mine).slice().sort((a, b) => (a.day ?? 99) - (b.day ?? 99));
+    const others = active.filter((p) => !p.mine).slice().sort((a, b) => {
       const ra = userStatusOf(a) === 'none' ? 0 : 1, rb = userStatusOf(b) === 'none' ? 0 : 1;
       return ra !== rb ? ra - rb : (a.day ?? 99) - (b.day ?? 99);
     });
-    return { hosting: mine, upcoming: others };
-  }, [plans]);
+    return { hosting: mine, upcoming: others, endedPlans: ended };
+  }, [plans, now]);
+
+  // Past list = archived history (real uids, survives the hangout's deletion) merged with
+  // just-ended plans still in the live collection. Dedup by id; the archived record wins (richer).
+  const pastList = useMemo(() => {
+    const byId = new Map<string, HangoutHistory>();
+    // Only ended plans that actually drew people (≥1 going) become Past rows — fizzled/no-show
+    // invites just disappear, mirroring HistoryArchiver's attendance gate.
+    for (const p of endedPlans) if ((p.going ?? 0) >= 1) byId.set(p.id, planToHistory(p));
+    for (const h of history) byId.set(h.id, h); // archived overrides plan-derived on collision
+    return [...byId.values()].sort((a, b) => (b.endedAt?.toMillis?.() ?? 0) - (a.endedAt?.toMillis?.() ?? 0));
+  }, [endedPlans, history]);
 
   const setRsvp = (planId: string, choice: PlanStatus) => {
     if (USE_FIREBASE && uid) {
@@ -211,6 +251,53 @@ export default function Plans() {
     }
     flash('Announcement pinned 📌');
   };
+  // Day-of: any going member flips the plan LIVE → every going member's Live Activity fires.
+  const startPlan = (planId: string) => {
+    if (USE_FIREBASE && uid) startHangout(planId, uid).catch(() => {});
+    else setPlansLocal((ps) => ps.map((p) => (p.id === planId ? { ...p, state: 'live', startedBy: 'ME' } : p)));
+    flash('Hangout started ⚡');
+  };
+  // Host ends it for everyone (the Live Activity tears down on all devices).
+  const endPlan = (planId: string) => {
+    if (USE_FIREBASE) endHangout(planId, uid ?? undefined).catch(() => {});
+    else setPlansLocal((ps) => ps.map((p) => (p.id === planId ? { ...p, state: 'ended' } : p)));
+    setEvId(null); flash('Hangout ended');
+  };
+  // A maybe / late decider hops into a LIVE hangout → 'going' (their LA fires). Heads-up the going crew (#2).
+  const joinLivePlan = (planId: string) => {
+    if (USE_FIREBASE && uid) {
+      joinLiveHangout(planId, uid).catch(() => {});
+      const h = liveHangouts.find((x) => x.id === planId);
+      if (h) {
+        const myName = me?.name ?? 'Someone';
+        h.members.filter((m) => m !== uid && h.rsvps[m] === 'going')
+          .forEach((m) => sendPling({ toUid: m, fromUid: uid, fromName: myName, emoji: '👋', text: `${myName} joined · ${h.title}`, action: null, activity: 'joined' }).catch(() => {}));
+      }
+    } else {
+      setPlansLocal((ps) => ps.map((p) => {
+        if (p.id !== planId) return p;
+        const people = [...(p.people ?? [])];
+        const i = people.findIndex((x) => x.i === 'ME');
+        if (i >= 0) people[i] = { ...people[i], st: 'going' }; else people.unshift({ i: 'ME', name: 'You', st: 'going', circle: 'You' });
+        return { ...p, people };
+      }));
+    }
+    flash('You joined ⚡');
+  };
+  // "On my way": read location ONCE → MapKit ETA → store on my arrival (+ timestamp). No tracking.
+  const onMyWayPlan = async (planId: string) => {
+    if (!(USE_FIREBASE && uid)) { flash('On my way 📍'); return; }
+    const h = liveHangouts.find((x) => x.id === planId);
+    if (!h?.geo) { flash('No venue location set'); return; }
+    flash('Getting your ETA…');
+    const eta = await markOnMyWay(planId, uid, h.geo);
+    flash(eta != null ? `On my way · ~${eta} min` : "Couldn't read location");
+  };
+  // "I'm here" in-app — arrived = source of truth; drops you out of the ETA ring, grows the green sector.
+  const arrivedPlan = (planId: string) => {
+    if (USE_FIREBASE && uid) setArrival(planId, uid, 0, true).catch(() => {});
+    flash("You're here 🎉");
+  };
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
@@ -223,18 +310,40 @@ export default function Plans() {
         contentContainerStyle={st.content} showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} />}
       >
-        {USE_FIREBASE && (
-          <Rise delay={60} style={[st.joinBar, { shadowColor: theme.accent }]}>
-            <TextInput style={st.joinInput} placeholder="Join by code" placeholderTextColor={colors.textGray} value={joinCode} onChangeText={setJoinCode} autoCapitalize="characters" maxLength={6} onSubmitEditing={onJoinCode} returnKeyType="go" editable={!joining} />
-            <Pressable onPress={onJoinCode} disabled={joining}><View style={[st.joinBtn, { backgroundColor: theme.accent }, joining && { opacity: 0.6 }]}><Text style={st.joinBtnTxt}>Join</Text></View></Pressable>
-          </Rise>
-        )}
+        <Rise delay={D.pgLead} style={st.segWrap}>
+          <View style={[st.seg, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]}>
+            {([['upcoming', 'Upcoming'], ['past', 'Past']] as const).map(([k, label]) => {
+              const on = seg === k;
+              return (
+                <Pressable key={k} style={[st.segBtn, on && [st.segBtnOn, { shadowColor: theme.accent }]]} onPress={() => setSeg(k)}>
+                  <Text style={[st.segTxt, on && { color: theme.accent }]}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Rise>
 
-        {hosting.length > 0 && <Text style={[st.sectionLabel, { marginTop: 8 }]}>YOU'RE HOSTING</Text>}
-        {hosting.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} onDelete={() => deletePlan(p.id)} />)}
-        {upcoming.length > 0 && <Text style={st.sectionLabel}>UPCOMING</Text>}
-        {upcoming.map((p) => <UpCard key={p.id} p={p} onOpen={() => setEvId(p.id)} onDelete={() => deletePlan(p.id)} onLeave={() => leavePlan(p.id)} />)}
-        {plans.length === 0 && <Text style={st.empty}>No upcoming plans yet.{'\n'}Tap + Plan Activity to start one.</Text>}
+        {seg === 'upcoming' ? (
+          <>
+            {USE_FIREBASE && (
+              <Rise delay={D.pgItem} style={[st.joinBar, { shadowColor: theme.accent }]}>
+                <TextInput style={st.joinInput} placeholder="Join by code" placeholderTextColor={colors.textGray} value={joinCode} onChangeText={setJoinCode} autoCapitalize="characters" maxLength={6} onSubmitEditing={onJoinCode} returnKeyType="go" editable={!joining} />
+                <Pressable onPress={onJoinCode} disabled={joining}><View style={[st.joinBtn, { backgroundColor: theme.accent }, joining && { opacity: 0.6 }]}><Text style={st.joinBtnTxt}>Join</Text></View></Pressable>
+              </Rise>
+            )}
+            {hosting.length > 0 && <Text style={[st.sectionLabel, { marginTop: 8 }]}>YOU'RE HOSTING</Text>}
+            {hosting.map((p, i) => <Rise key={p.id} delay={D.pgItem + Math.min(i, 6) * D.pgGap}><UpCard p={p} onOpen={() => setEvId(p.id)} onDelete={() => deletePlan(p.id)} /></Rise>)}
+            {upcoming.length > 0 && <Text style={st.sectionLabel}>UPCOMING</Text>}
+            {upcoming.map((p, i) => <Rise key={p.id} delay={D.pgItem + Math.min(hosting.length + i, 6) * D.pgGap}><UpCard p={p} onOpen={() => setEvId(p.id)} onDelete={() => deletePlan(p.id)} onLeave={() => leavePlan(p.id)} /></Rise>)}
+            {hosting.length === 0 && upcoming.length === 0 && <Text style={st.empty}>No upcoming plans yet.{'\n'}Tap + Plan Activity to start one.</Text>}
+          </>
+        ) : (
+          <>
+            {pastList.length === 0
+              ? <Text style={st.empty}>No past hangouts yet.{'\n'}They'll show here after you actually hang out.</Text>
+              : pastList.map((h, i) => <Rise key={h.id} delay={D.pgItem + Math.min(i, 6) * D.pgGap}><PastCard h={h} onRun={() => runItBackFromPast(h)} /></Rise>)}
+          </>
+        )}
 
         <View style={{ height: 180 }} />
       </ScrollView>
@@ -257,7 +366,7 @@ export default function Plans() {
           setPaOpen(false); flash('Plan created 🎉');
         }} />
 
-      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} onLeave={leavePlan} onNudge={nudgePending} onSaveNote={saveNote} flash={flash} topInset={insets.top} />
+      <EventModal plan={evPlan} onClose={() => setEvId(null)} onRsvp={setRsvp} onDelete={deletePlan} onLeave={leavePlan} onNudge={nudgePending} onSaveNote={saveNote} onStart={startPlan} onEnd={endPlan} onJoinLive={joinLivePlan} onMyWay={onMyWayPlan} onArrived={arrivedPlan} flash={flash} topInset={insets.top} />
     </SafeAreaView>
   );
 }
@@ -268,8 +377,7 @@ function UpCard({ p, onOpen, onDelete, onLeave }: { p: MockPlan; onOpen: () => v
   const c = countsOf(p);
   const status = userStatusOf(p);
   const badge = BADGE[status];
-  const faces = p.invited.slice(0, 5);
-  const more = p.invited.length - 5;
+  const faces = (p.people ?? []).map((x) => ({ i: x.i, uri: x.avatarUri, color: x.avatarColor }));
   const handleLongPress = () => {
     if (p.mine) {
       Alert.alert('Delete event', `Delete "${p.name}"? This can't be undone.`, [
@@ -303,10 +411,7 @@ function UpCard({ p, onOpen, onDelete, onLeave }: { p: MockPlan; onOpen: () => v
       </View>
       <View style={st.upBottom}>
         <View style={{ flexDirection: 'row' }}>
-          {faces.map((i, k) => (
-            <LinearGradient key={i + k} colors={GRAD} start={GS} end={GE} style={[st.upFace, k > 0 && { marginLeft: -9 }]}><Text style={st.upFaceTxt}>{i}</Text></LinearGradient>
-          ))}
-          {more > 0 && <View style={[st.upFaceMore, { marginLeft: -9 }]}><Text style={st.upFaceMoreTxt}>+{more}</Text></View>}
+          <FaceStack faces={faces} max={5} size={30} overlap={9} />
         </View>
         <View style={[st.readout, { backgroundColor: `rgba(${theme.accentRgb}, 0.07)` }]}>
           <Text style={{ color: colors.free, fontWeight: '700', fontSize: 11.5 }}>{c.going} Going</Text>
@@ -319,6 +424,73 @@ function UpCard({ p, onOpen, onDelete, onLeave }: { p: MockPlan; onOpen: () => v
 }
 const badgeColor = (cls: string) => cls === 'maybe' ? '#c98a00' : cls === 'cant' ? '#d9534f' : colors.free;
 const badgeStyle = (cls: string) => cls === 'maybe' ? { backgroundColor: 'rgba(255,204,51,0.2)' } : cls === 'cant' ? { backgroundColor: 'rgba(217,83,79,0.12)' } : { backgroundColor: 'rgba(32, 201, 151,0.13)' };
+
+/* Map a just-ended live/mock plan to the history record shape so Past can render it before the
+   per-user archive lands (and in mock mode, where the archiver is live-only). People without a
+   real uid (mock seed) fall back to initials; self is excluded. */
+function planToHistory(p: MockPlan): HangoutHistory {
+  const startMs = p.startMs ?? Date.now();
+  const d = new Date(startMs);
+  const people = (p.people ?? []).filter((x) => !isMeP(x)).map((x) => ({
+    uid: (x as any).uid ?? x.i, initials: x.i, name: x.name, avatarColor: (x as any).avatarColor,
+  }));
+  return {
+    id: p.id, emoji: p.emoji, title: p.name, place: p.loc, durationMins: p.durationMins ?? null,
+    people, hour: d.getHours(), minute: d.getMinutes(),
+    endedAt: Timestamp.fromMillis(hangoutEndMs(startMs, p.durationMins ?? null)),
+  };
+}
+
+/* "N days ago" relative label for a history record's endedAt. */
+function agoLabel(ts?: { toMillis?: () => number }): string {
+  const ms = ts?.toMillis?.();
+  if (!ms) return '';
+  const days = Math.floor((Date.now() - ms) / 86400_000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days}d ago`;
+  if (days < 30) return `${Math.floor(days / 7)}w ago`;
+  return `${Math.floor(days / 30)}mo ago`;
+}
+
+/* Past-hangout row (Plans · Past) — reuses the UpCard card styling, with a "Run it back" action that
+   re-launches the hangout (people + activity + time-of-day prefilled, editable). */
+function PastCard({ h, onRun }: { h: HangoutHistory; onRun: () => void }) {
+  const { theme } = useTheme();
+  const faces = h.people.slice(0, 5);
+  const more = h.people.length - 5;
+  const who = h.people.length === 0 ? 'Solo'
+    : h.people.length === 1 ? (h.people[0].name?.split(' ')[0] ?? h.people[0].initials)
+    : `${h.people.length} people`;
+  return (
+    <View style={[st.upCard, { shadowColor: theme.accent }]}>
+      <View style={st.upTop}>
+        <View style={[st.upIcon, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}><Text style={{ fontSize: 23 }}>{h.emoji}</Text></View>
+        <View style={st.upHead}>
+          <View style={st.upTextcol}>
+            <Text style={st.upName}>{h.title}</Text>
+            <Text style={st.upLoc}>{h.place}{h.place ? ' · ' : ''}{agoLabel(h.endedAt)}</Text>
+          </View>
+          <Pressable style={[st.runBtn, { backgroundColor: theme.accent }]} onPress={onRun}>
+            <Ionicons name="refresh" size={14} color="#fff" />
+            <Text style={st.runBtnTxt}>Run it back</Text>
+          </Pressable>
+        </View>
+      </View>
+      {h.people.length > 0 && (
+        <View style={st.upBottom}>
+          <View style={{ flexDirection: 'row' }}>
+            {faces.map((p, k) => (
+              <LinearGradient key={p.uid + k} colors={gradForColor(p.avatarColor)} start={GS} end={GE} style={[st.upFace, k > 0 && { marginLeft: -9 }]}><Text style={st.upFaceTxt}>{p.initials}</Text></LinearGradient>
+            ))}
+            {more > 0 && <View style={[st.upFaceMore, { marginLeft: -9 }]}><Text style={st.upFaceMoreTxt}>+{more}</Text></View>}
+          </View>
+          <Text style={st.pastWith}>{who}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
 
 function RespondBadge() {
   const { theme } = useTheme();
@@ -344,7 +516,12 @@ function Toast({ msg, onDone, bottom }: { msg: string; onDone: () => void; botto
 }
 
 /* ---------- Event detail modal ---------- */
-function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveNote, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onLeave: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; flash: (m: string) => void; topInset: number }) {
+const isSameDay = (a: number, b: number) => {
+  const x = new Date(a), y = new Date(b);
+  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+};
+
+function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveNote, onStart, onEnd, onJoinLive, onMyWay, onArrived, flash, topInset }: { plan: MockPlan | null; onClose: () => void; onRsvp: (id: string, c: PlanStatus) => void; onDelete: (id: string) => void; onLeave: (id: string) => void; onNudge: (id: string) => void; onSaveNote: (id: string, note: string) => void; onStart: (id: string) => void; onEnd: (id: string) => void; onJoinLive: (id: string) => void; onMyWay: (id: string) => void; onArrived: (id: string) => void; flash: (m: string) => void; topInset: number }) {
   const { theme } = useTheme();
   const [mounted, setMounted] = useState(!!plan);
   const [disp, setDisp] = useState<MockPlan | null>(plan);
@@ -369,6 +546,13 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
   const me = (p.people ?? []).find(isMeP);
   const myStatus = (me?.st === 'going' || me?.st === 'maybe' || me?.st === 'cant') ? me.st : 'going';
   const list = (p.people ?? []).filter((x) => tab === 'other' ? (x.st === 'invited' || x.st === 'cant') : x.st === tab);
+  // Lifecycle CTAs: any going member may Start day-of; a maybe/late decider may Join once it's live.
+  const state = p.state ?? 'open';
+  const isLive = state === 'live';
+  const iAmGoing = !!p.mine || me?.st === 'going';
+  const dayOf = p.startMs == null || isSameDay(p.startMs, Date.now());
+  const canStart = state === 'open' && dayOf && iAmGoing;
+  const canJoinLive = isLive && !iAmGoing;
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -398,8 +582,53 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
             </Pressable>
           )}
 
+          {/* Lifecycle CTAs — Live banner, Start (day-of), Join now (maybe→live), host End. */}
+          {isLive && (
+            <View style={st.liveRow}><Text style={st.liveDot}>●</Text><Text style={st.liveTxt}>Live now</Text></View>
+          )}
+          {canStart && (
+            <Pressable style={[st.startBtn, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onStart(p.id)}>
+              <Text style={st.startTxt}>⚡ Start hangout</Text>
+            </Pressable>
+          )}
+          {canJoinLive && (
+            <Pressable style={[st.startBtn, { backgroundColor: colors.free, shadowColor: colors.free }]} onPress={() => onJoinLive(p.id)}>
+              <Text style={st.startTxt}>Join now</Text>
+            </Pressable>
+          )}
+          {/* Arrival lifecycle — going member, hangout live, not yet here: share a one-shot ETA or mark here. */}
+          {isLive && iAmGoing && !p.iArrived && (
+            <View style={st.omwRow}>
+              <Pressable style={[st.omwBtn, { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => onMyWay(p.id)}>
+                <Text style={st.omwTxt}>📍 On my way</Text>
+              </Pressable>
+              <Pressable style={[st.omwBtn, { backgroundColor: colors.free, shadowColor: colors.free }]} onPress={() => onArrived(p.id)}>
+                <Text style={st.omwTxt}>I'm here</Text>
+              </Pressable>
+            </View>
+          )}
+          {isLive && iAmGoing && p.iArrived && (
+            <View style={[st.statuspill, { backgroundColor: 'rgba(32, 201, 151,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're here</Text></View>
+          )}
+          {isLive && p.mine && (
+            <Pressable style={st.endBtn} onPress={() => Alert.alert('End hangout', `End "${p.name}" for everyone? This stops the Live Activity.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'End', style: 'destructive', onPress: () => onEnd(p.id) }])}>
+              <Text style={st.endTxt}>End hangout</Text>
+            </Pressable>
+          )}
+          {/* Pending spontaneous hangout (waiting on accepts) can't be started — give the host a clean exit. */}
+          {state === 'pending' && p.mine && (
+            <Pressable style={st.endBtn} onPress={() => Alert.alert('Delete hangout', `Cancel "${p.name}"? Your invites will be withdrawn.`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(p.id) }])}>
+              <Text style={st.endTxt}>Delete hangout</Text>
+            </Pressable>
+          )}
+
           {p.mine ? (
             <View style={[st.statuspill, { backgroundColor: 'rgba(32, 201, 151,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're hosting</Text></View>
+          ) : isLive ? (
+            // Live: "Join now" (above, when not going) replaces the RSVP toggle; going members just see they're in.
+            iAmGoing ? (
+              <View style={[st.statuspill, { backgroundColor: 'rgba(32, 201, 151,0.14)' }]}><Text style={[st.statusDot, { color: colors.free }]}>•</Text><Text style={[st.statusTxt, { color: colors.free }]}>You're in</Text></View>
+            ) : null
           ) : (
             <>
               <Text style={st.myrsvpLabel}>YOUR RSVP</Text>
@@ -428,7 +657,7 @@ function EventModal({ plan, onClose, onRsvp, onDelete, onLeave, onNudge, onSaveN
           {list.length === 0 ? <Text style={st.evRowEmpty}>No one here yet.</Text>
             : list.map((x) => (
               <Animated.View key={`${tab}:${x.i}:${x.name}`} entering={FadeInDown.duration(260).easing(EASE)} style={[st.evRow, isMeP(x) && st.evRowYou, isMeP(x) && { borderColor: `rgba(${theme.accentRgb}, 0.35)`, backgroundColor: `rgba(${theme.accentRgb}, 0.04)` }]}>
-                <LinearGradient colors={GRAD} start={GS} end={GE} style={st.evAvatar}><Text style={st.evAvatarTxt}>{x.i}</Text></LinearGradient>
+                <Avatar initials={x.i} size={42} color={x.avatarColor} uri={x.avatarUri} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.evRowN}>{isMeP(x) ? 'You' : x.name}</Text>
                   <Text style={st.evCirclePill}>{x.st === 'cant' ? "Can't make it" : x.circle}</Text>
@@ -538,6 +767,16 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
   };
 
   const rows = useMemo(() => [...friends].sort((a, b) => sort === 'dist' ? a.dist - b.dist : sort === 'time' ? a.freeMins - b.freeMins : a.rec - b.rec).filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase())), [q, sort, friends]);
+  // Suggested people — free first, then recommended order; capped to 4 (one-tap quick add).
+  const recommended = useMemo(
+    () => [...friends].sort((a, b) => (b.free ? 1 : 0) - (a.free ? 1 : 0) || a.rec - b.rec || a.dist - b.dist).slice(0, MAX_SUGGEST_PEOPLE),
+    [friends],
+  );
+  // Groups matching the search query (group search) — shown above friend rows when searching.
+  const groupRows = useMemo(
+    () => INVITE_GROUPS.filter((g) => g.name.toLowerCase().includes(q.trim().toLowerCase())),
+    [q],
+  );
 
   // Combined availability of you + EVERYONE invited — from the friend search (`added`) AND the
   // quick-add people/group chips (`pills`). Deduped by person so a friend in a group isn't double
@@ -545,14 +784,14 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
   const crew = useMemo(() => {
     const people = new Map<string, string[] | undefined>(); // person key → weekly schedule
     for (const f of friends) if (added.has(f.id)) people.set(f.initials ?? f.id, f.schedule ?? WEEK_BY_INITIALS[f.initials]);
-    for (const label of pills) for (const ini of PILL_MEMBERS[label] ?? []) if (!people.has(ini)) people.set(ini, WEEK_BY_INITIALS[ini]);
+    for (const label of pills) for (const ini of GROUP_MEMBERS[label] ?? []) if (!people.has(ini)) people.set(ini, WEEK_BY_INITIALS[ini]);
     return { heat: heatFromSchedules([mySchedule, ...people.values()]), total: people.size + 1 };
   }, [friends, added, pills, mySchedule]);
 
   // everyone invited (search-added + quick-add people/group chips), deduped → the created plan's roster
   const invitees = useMemo(() => {
     const set = new Set<string>(added);
-    for (const label of pills) for (const ini of PILL_MEMBERS[label] ?? []) set.add(ini);
+    for (const label of pills) for (const ini of GROUP_MEMBERS[label] ?? []) set.add(ini);
     return [...set];
   }, [added, pills]);
 
@@ -599,22 +838,57 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
 
       <View style={st.paGroup}>
         <Text style={st.paLabel}>WHO'S COMING?</Text>
-        {!USE_FIREBASE && (
-          <View style={st.paChips}>
-            {INVITE_PILLS.map((p) => {
-              const on = pills.has(p.label);
-              return (
-                <Pressable key={p.label} style={[st.paPill, p.near && !on && st.paPillNear, on && st.paPillOn, on && { backgroundColor: theme.accent, borderColor: theme.accent }]} onPress={() => setPills((s) => { const n = new Set(s); n.has(p.label) ? n.delete(p.label) : n.add(p.label); return n; })}>
-                  <Text style={[st.paPillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{p.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        {/* suggested people (cap 4) — free first, one tap to add */}
+        {recommended.length > 0 && (
+          <>
+            <Text style={[st.suggLbl, { color: theme.accent }]}>⚡ SUGGESTED</Text>
+            <View style={st.paChips}>
+              {recommended.map((f) => {
+                const on = added.has(f.id);
+                return (
+                  <Pressable key={f.id} style={[st.paPill, on && st.paPillOn, on && { backgroundColor: theme.accent, borderColor: theme.accent }]} onPress={() => setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; })}>
+                    <Text style={[st.paPillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{f.name.split(' ')[0]}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
         )}
-        <Pressable style={[st.paAllBtn, { borderColor: theme.accent }]} onPress={() => setSearchOpen((o) => !o)}><Text style={[st.paAllBtnTxt, { color: theme.accent }]}>{searchOpen ? 'Close friend search' : (USE_FIREBASE ? 'Choose friends' : 'Search all friends')}</Text></Pressable>
+        {/* suggested groups (cap 3) — adds the whole roster */}
+        {!USE_FIREBASE && SUGGEST_GROUPS.length > 0 && (
+          <>
+            <Text style={[st.suggLbl, { color: theme.accent }]}>👥 GROUPS</Text>
+            <View style={st.paChips}>
+              {SUGGEST_GROUPS.map((g) => {
+                const on = pills.has(g.name);
+                return (
+                  <Pressable key={g.name} style={[st.paPill, on && st.paPillOn, on && { backgroundColor: theme.accent, borderColor: theme.accent }]} onPress={() => setPills((s) => { const n = new Set(s); n.has(g.name) ? n.delete(g.name) : n.add(g.name); return n; })}>
+                    <Text style={[st.paPillTxt, on && { color: '#fff' }]}>{on ? '✓ ' : '+ '}{g.emoji} {g.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
+        <Pressable style={[st.paAllBtn, { borderColor: theme.accent }]} onPress={() => setSearchOpen((o) => !o)}><Text style={[st.paAllBtnTxt, { color: theme.accent }]}>{searchOpen ? 'Close search' : (USE_FIREBASE ? 'Choose friends' : 'Search friends & groups')}</Text></Pressable>
         {searchOpen && (
           <View style={{ marginTop: 10 }}>
-            <TextInput style={[st.paInput, { marginBottom: 10, shadowColor: theme.accent }]} placeholder="🔍  Search friends" placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+            <TextInput style={[st.paInput, { marginBottom: 10, shadowColor: theme.accent }]} placeholder={USE_FIREBASE ? '🔍  Search friends' : '🔍  Search friends & groups'} placeholderTextColor={colors.textGray} value={q} onChangeText={setQ} />
+            {!USE_FIREBASE && groupRows.length > 0 && (
+              <>
+                <Text style={st.sortLabel}>GROUPS</Text>
+                {groupRows.map((g) => {
+                  const on = pills.has(g.name);
+                  return (
+                    <View key={g.name} style={st.frow}>
+                      <View style={[st.frowAvatar, { backgroundColor: `rgba(${theme.accentRgb}, 0.12)` }]}><Text style={{ fontSize: 18 }}>{g.emoji}</Text></View>
+                      <View style={{ flex: 1 }}><Text style={st.frowN}>{g.name}</Text><Text style={st.frowS}>{g.members.length} people</Text></View>
+                      <Pressable style={[st.frowAdd, { backgroundColor: theme.accent }, on && st.frowAddOn]} onPress={() => setPills((s) => { const n = new Set(s); n.has(g.name) ? n.delete(g.name) : n.add(g.name); return n; })}><Text style={[st.frowAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text></Pressable>
+                    </View>
+                  );
+                })}
+              </>
+            )}
             <View style={st.sortRow}>
               <Text style={st.sortLabel}>ALL FRIENDS</Text>
               <View>
@@ -630,12 +904,12 @@ function CreatePlanSheet({ visible, onClose, onCreate, flash, friends, mySchedul
                 )}
               </View>
             </View>
-            {rows.length === 0 && <Text style={st.empty}>{USE_FIREBASE ? 'No friends yet — add some on the Circles tab' : 'No friends match'}</Text>}
+            {rows.length === 0 && (USE_FIREBASE || groupRows.length === 0) && <Text style={st.empty}>{USE_FIREBASE ? 'No friends yet — add some on the Circles tab' : 'No matches'}</Text>}
             {rows.map((f) => {
               const on = added.has(f.id);
               return (
                 <View key={f.id} style={st.frow}>
-                  <LinearGradient colors={gradForColor(f.avatarColor)} start={GS} end={GE} style={st.frowAvatar}><Text style={st.frowAvatarTxt}>{f.initials}</Text></LinearGradient>
+                  <Avatar initials={f.initials} size={38} color={f.avatarColor} uri={f.avatarUri} />
                   <View style={{ flex: 1 }}><Text style={st.frowN}>{f.name}</Text><Text style={[st.frowS, f.free && { color: colors.free, fontWeight: '600' }]}>{f.sub}{f.dist > 0 && <Text style={st.frowDist}> · {f.dist} mi</Text>}</Text></View>
                   <Pressable style={[st.frowAdd, { backgroundColor: theme.accent }, on && st.frowAddOn]} onPress={() => { setAdded((s) => { const n = new Set(s); n.has(f.id) ? n.delete(f.id) : n.add(f.id); return n; }); if (!on) flash('Inviting ' + f.name); }}><Text style={[st.frowAddTxt, on && { color: colors.free }]}>{on ? 'Added ✓' : 'Add'}</Text></Pressable>
                 </View>
@@ -700,6 +974,16 @@ const st = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', columnGap: 10 },
   content: { paddingTop: 6, paddingHorizontal: 22 },
   sectionLabel: { fontSize: 14, fontWeight: '700', color: colors.textGray, letterSpacing: 0.2, marginTop: 18, marginBottom: 10, marginHorizontal: 4 },
+  // Upcoming / Past segmented control (mirrors circles.tsx)
+  segWrap: { marginTop: 6, marginBottom: 6 },
+  seg: { flexDirection: 'row', borderRadius: 20, padding: 4 },
+  segBtn: { flex: 1, paddingVertical: 11, borderRadius: 16, alignItems: 'center' },
+  segBtnOn: { backgroundColor: '#fff', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  segTxt: { fontSize: 15, fontWeight: '700', color: colors.textGray },
+  // Past-hangout "Run it back" action
+  runBtn: { flexDirection: 'row', alignItems: 'center', columnGap: 5, backgroundColor: colors.accent, borderRadius: 11, paddingVertical: 8, paddingHorizontal: 12 },
+  runBtnTxt: { color: '#fff', fontSize: 12.5, fontWeight: '800' },
+  pastWith: { fontSize: 12.5, fontWeight: '700', color: colors.textGray },
   joinBar: { flexDirection: 'row', alignItems: 'center', columnGap: 10, backgroundColor: '#fff', borderRadius: 16, paddingVertical: 6, paddingLeft: 16, paddingRight: 6, marginTop: 6, shadowColor: '#e1457e', shadowOpacity: 0.06, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   joinInput: { flex: 1, fontSize: 15, color: colors.textDark, letterSpacing: 1 },
   joinBtn: { backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
@@ -753,6 +1037,17 @@ const st = StyleSheet.create({
   myrsvp: { flexDirection: 'row', backgroundColor: '#f6eef1', borderRadius: 13, padding: 3, columnGap: 3 },
   myrsvpBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, alignItems: 'center' },
   myrsvpActive: { backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  // lifecycle CTAs
+  liveRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', columnGap: 7, marginTop: 16, backgroundColor: 'rgba(217,83,79,0.12)', paddingVertical: 6, paddingHorizontal: 13, borderRadius: 12 },
+  liveDot: { color: '#d9534f', fontSize: 12 },
+  liveTxt: { color: '#d9534f', fontSize: 13, fontWeight: '800', letterSpacing: 0.3 },
+  startBtn: { marginTop: 16, borderRadius: 16, paddingVertical: 15, alignItems: 'center', shadowOpacity: 0.4, shadowRadius: 22, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  startTxt: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  endBtn: { marginTop: 12, borderRadius: 16, paddingVertical: 13, alignItems: 'center', backgroundColor: 'rgba(217,83,79,0.1)' },
+  endTxt: { color: '#d9534f', fontSize: 15, fontWeight: '700' },
+  omwRow: { flexDirection: 'row', columnGap: 10, marginTop: 16 },
+  omwBtn: { flex: 1, borderRadius: 16, paddingVertical: 14, alignItems: 'center', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  omwTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
   evTabs: { flexDirection: 'row', backgroundColor: '#f1e7ec', borderRadius: 14, padding: 3, columnGap: 3, marginTop: 22, marginBottom: 14 },
   evTab: { flex: 1, paddingVertical: 9, borderRadius: 11, alignItems: 'center' },
   evTabActive: { backgroundColor: '#fff', shadowColor: '#e1457e', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
@@ -779,6 +1074,7 @@ const st = StyleSheet.create({
   paTitle: { fontSize: 20, fontWeight: '800', color: colors.textDark, textAlign: 'center', marginBottom: 10 },
   paGroup: { marginBottom: 16 },
   paLabel: { fontSize: 12, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginBottom: 9, marginHorizontal: 2 },
+  suggLbl: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, marginBottom: 7, marginTop: 4, marginHorizontal: 2 },
   paActs: { flexDirection: 'row', columnGap: 8 },
   paEmoji: { flex: 1, height: 50, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent', shadowColor: '#e1457e', shadowOpacity: 0.05, shadowRadius: 12, shadowOffset: { width: 0, height: 3 } },
   paEmojiSel: { borderColor: colors.accent, backgroundColor: 'rgba(224, 90, 132,0.07)' },

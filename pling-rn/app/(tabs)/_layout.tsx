@@ -1,21 +1,9 @@
-import { Tabs } from 'expo-router';
-import { TabBar } from '@/components/TabBar';
+import { Stack } from 'expo-router';
 
-/* 4-tab nav: Home · Circles · Discover · Plans.
-   Circles = Friends + Groups merged behind a segmented control (circles.tsx).
-   Discover = public nearby events feed (discover.tsx).
-   Chrome is the custom frosted SVG <TabBar/> (00-foundation §7), not the default tab bar. */
+/* (tabs) is now a single-route group: index.tsx hosts the custom edge-swipe pager
+   (components/TabPager.tsx), which mounts all four tab screens itself. The old expo-router <Tabs>
+   navigator is gone — Snapchat-style live peek + bounce needs every screen mounted in one strip,
+   which a tab navigator can't do (it mounts one screen at a time). */
 export default function TabsLayout() {
-  return (
-    <Tabs
-      initialRouteName="index"
-      screenOptions={{ headerShown: false }}
-      tabBar={(props) => <TabBar {...props} />}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="circles" options={{ title: 'Circles' }} />
-      <Tabs.Screen name="plans" options={{ title: 'Plans' }} />
-      <Tabs.Screen name="discover" options={{ title: 'Discover' }} />
-    </Tabs>
-  );
+  return <Stack screenOptions={{ headerShown: false }} />;
 }

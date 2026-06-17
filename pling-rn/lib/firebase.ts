@@ -5,6 +5,7 @@
    tsc type-checks app call sites against THIS file (it doesn't understand the .native suffix). */
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { initializeFirestore, getFirestore, type Firestore } from 'firebase/firestore';
+import { getDatabase, type Database } from 'firebase/database';
 import { getFunctions, type Functions } from 'firebase/functions';
 import { getStorage, type FirebaseStorage } from 'firebase/storage';
 // @ts-ignore - getReactNativePersistence is exported at runtime by firebase/auth
@@ -14,7 +15,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { USE_FIREBASE } from './config';
 
-type FirebaseExtra = Partial<Record<'apiKey' | 'authDomain' | 'projectId' | 'storageBucket' | 'messagingSenderId' | 'appId' | 'measurementId', string>>;
+type FirebaseExtra = Partial<Record<'apiKey' | 'authDomain' | 'projectId' | 'storageBucket' | 'messagingSenderId' | 'appId' | 'measurementId' | 'databaseURL', string>>;
 const fromExtra: FirebaseExtra = (Constants.expoConfig?.extra as { firebase?: FirebaseExtra } | undefined)?.firebase ?? {};
 export const firebaseConfig = {
   apiKey: fromExtra.apiKey || 'YOUR_API_KEY',
@@ -23,10 +24,13 @@ export const firebaseConfig = {
   storageBucket: fromExtra.storageBucket || 'YOUR_PROJECT.appspot.com',
   messagingSenderId: fromExtra.messagingSenderId || '000000000000',
   appId: fromExtra.appId || '1:000000000000:web:xxxxxxxx',
+  // RTDB (presence layer). Only used once the URL is set in app.json extra.firebase.databaseURL.
+  databaseURL: fromExtra.databaseURL || 'https://YOUR_PROJECT-default-rtdb.firebaseio.com',
 };
 
 let _auth: Auth | null = null;
 let _db: Firestore | null = null;
+let _rtdb: Database | null = null;
 let _functions: Functions | null = null;
 let _storage: FirebaseStorage | null = null;
 
@@ -52,10 +56,12 @@ if (USE_FIREBASE) {
   }
   _functions = getFunctions(app);
   _storage = getStorage(app);
+  try { _rtdb = getDatabase(app); } catch { _rtdb = null; } // presence DB; null until databaseURL is set
 }
 
 export const auth = _auth as Auth;
 export const db = _db as Firestore;
+export const rtdb = _rtdb as Database;
 export const functions = _functions as Functions;
 export const storage = _storage as FirebaseStorage;
 
@@ -69,6 +75,14 @@ export {
   serverTimestamp, arrayUnion, arrayRemove, increment, deleteField,
   writeBatch, Timestamp,
 } from 'firebase/firestore';
+// RTDB (presence) surface — prefixed `rtdb*` to avoid colliding with Firestore/Storage names
+// (`ref`, `serverTimestamp`, `get` exist in both). KEEP IN SYNC with firebase.native.ts.
+export {
+  getDatabase,
+  ref as rtdbRef, onValue as rtdbOnValue, update as rtdbUpdate, set as rtdbSet,
+  remove as rtdbRemove, onDisconnect as rtdbOnDisconnect, get as rtdbGet,
+  serverTimestamp as rtdbServerTimestamp,
+} from 'firebase/database';
 export { getAuth, signInWithPhoneNumber, onAuthStateChanged, signOut } from 'firebase/auth';
 export type { User, ConfirmationResult } from 'firebase/auth';
 export { getFunctions, httpsCallable } from 'firebase/functions';

@@ -20,7 +20,9 @@
       "bundleIdentifier": "com.pling.ios",
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.pling.ios"]
+        "com.apple.security.application-groups": [
+          "group.com.pling.ios"
+        ]
       }
     },
     "android": {
@@ -67,7 +69,14 @@
           "contactsPermission": "Pling checks which of your contacts are already on Pling so you can add them as friends with one tap. Your contacts are never uploaded or shared."
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/pling.wav"
+          ]
+        }
+      ],
       "@react-native-community/datetimepicker",
       "expo-font",
       [
@@ -95,7 +104,8 @@
         "storageBucket": "pling-bb7d3.firebasestorage.app",
         "messagingSenderId": "628925671623",
         "appId": "1:628925671623:web:fd9be6b725e6d69f5176e2",
-        "measurementId": "G-D61HEFRC3N"
+        "measurementId": "G-D61HEFRC3N",
+        "databaseURL": "https://pling-bb7d3-default-rtdb.firebaseio.com"
       },
       "router": {},
       "eas": {

@@ -4,18 +4,17 @@
     "appVersionSource": "remote"
   },
   "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal"
-    },
-    "preview": {
-      "distribution": "internal"
-    },
     "production": {
       "autoIncrement": true
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "appleId": "warrenduan@gmail.com",
+        "ascAppId": "6779362034",
+        "appleTeamId": "UP3HUQACC2"
+      }
+    }
   }
 }

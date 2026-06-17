@@ -37,3 +37,18 @@ struct PlingWidgetEntryView: View {
     }
   }
 }
+
+// MARK: - Xcode Canvas previews (fake data — no full app build/install)
+// Open this file in Xcode (ios/Pling.xcworkspace) and press ⌥⌘↩ to show the canvas. Renders the real
+// widget chrome at the right size; edits hot-reload. Presence.sample lives in Shared.swift.
+#Preview("Widget · Small", as: .systemSmall) {
+  PlingStatusWidget()
+} timeline: {
+  PresenceEntry(date: .now, presence: .sample)
+}
+
+#Preview("Widget · Medium", as: .systemMedium) {
+  PlingStatusWidget()
+} timeline: {
+  PresenceEntry(date: .now, presence: .sample)
+}

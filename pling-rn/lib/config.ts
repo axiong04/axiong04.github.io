@@ -5,7 +5,13 @@
              2) Auth enabled + a signed-in user
              3) seeded data (see scripts/seed.ts / INTEGRATION.md)
    Flip to true only after those are done. */
-export const USE_FIREBASE = true;
+export const USE_FIREBASE = false ;
+
+/* Presence layer source. false -> status/online come from the Firestore user doc (original path).
+   true  -> presence reads come from RTDB (lib/presence) + onDisconnect offline; writes go to BOTH
+            (dual-write), so flipping this back to false instantly reverts reads to Firestore with no
+            data loss. Requires RTDB enabled + a dev build (@react-native-firebase/database). */
+export const USE_RTDB_PRESENCE = false;
 
 /** Working app name (per CLAUDE.md: keep it in one constant so a rename is trivial). */
 export const APP_NAME = 'Pling';

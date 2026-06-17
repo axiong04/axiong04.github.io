@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image'; // cached avatar (memory + disk)
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -8,6 +9,7 @@ import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { colors } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SLOT_LABELS, normalizeWeek } from '@/lib/schedule';
+import { bannerGrad } from '@/lib/interests';
 import { PROFILES, type Profile } from '@/data/mock';
 
 // avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
@@ -108,35 +110,41 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
     else Alert.alert('Plinged', `${first} for: ${activity}`);
   };
 
-  const footer = isFree ? (
-    <View>
-      {/* pf-recs: chips ⇄ custom input crossfade, then the Pling FAB */}
-      <View style={st.recsWrap}>
-        <Animated.View style={[st.recsRow, chipsStyle]} pointerEvents={customMode ? 'none' : 'auto'}>
-          {recs.map((r) => {
-            const sel = selected === r.label;
-            return (
-              <Pressable key={r.label} style={[st.recChip, sel && st.recChipSel, sel && { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => setSelected(sel ? null : r.label)}>
-                <Text style={[st.recChipTxt, sel && st.recChipTxtSel]}>{r.emoji} {r.label}?</Text>
-              </Pressable>
-            );
-          })}
-          <Pressable style={st.recChip} onPress={openCustom}>
-            <Text style={st.recChipTxt}>✏️ Custom</Text>
-          </Pressable>
-        </Animated.View>
-        <Animated.View style={[st.recsRow, st.recsInputRow, customStyle]} pointerEvents={customMode ? 'auto' : 'none'}>
-          <TextInput
-            ref={inputRef} style={st.recInput} value={customText} onChangeText={setCustomText}
-            placeholder="What do you want to do? (e.g. study, gym, eat)" placeholderTextColor={colors.textGray}
-            maxLength={40} returnKeyType="send" onSubmitEditing={doPling}
-          />
-        </Animated.View>
+  // Busy / offline friends keep the Pling button — just disabled + grayed (you can't ping someone busy).
+  const busyLabel = data?.status === 'offline' ? `${first} is offline` : `${first} is busy`;
+  const footer = name ? (
+    isFree ? (
+      <View>
+        {/* pf-recs: chips ⇄ custom input crossfade, then the Pling FAB */}
+        <View style={st.recsWrap}>
+          <Animated.View style={[st.recsRow, chipsStyle]} pointerEvents={customMode ? 'none' : 'auto'}>
+            {recs.map((r) => {
+              const sel = selected === r.label;
+              return (
+                <Pressable key={r.label} style={[st.recChip, sel && st.recChipSel, sel && { backgroundColor: theme.accent, shadowColor: theme.accent }]} onPress={() => setSelected(sel ? null : r.label)}>
+                  <Text style={[st.recChipTxt, sel && st.recChipTxtSel]}>{r.emoji} {r.label}?</Text>
+                </Pressable>
+              );
+            })}
+            <Pressable style={st.recChip} onPress={openCustom}>
+              <Text style={st.recChipTxt}>✏️ Custom</Text>
+            </Pressable>
+          </Animated.View>
+          <Animated.View style={[st.recsRow, st.recsInputRow, customStyle]} pointerEvents={customMode ? 'auto' : 'none'}>
+            <TextInput
+              ref={inputRef} style={st.recInput} value={customText} onChangeText={setCustomText}
+              placeholder="What do you want to do? (e.g. study, gym, eat)" placeholderTextColor={colors.textGray}
+              maxLength={40} returnKeyType="send" onSubmitEditing={doPling}
+            />
+          </Animated.View>
+        </View>
+        <Pressable style={{ alignSelf: 'stretch' }} onPress={doPling}>
+          <View style={[st.pling, { backgroundColor: theme.accent, shadowColor: theme.accent }]}><Text style={st.plingTxt}>Pling {first}</Text></View>
+        </Pressable>
       </View>
-      <Pressable style={{ alignSelf: 'stretch' }} onPress={doPling}>
-        <View style={[st.pling, { backgroundColor: theme.accent, shadowColor: theme.accent }]}><Text style={st.plingTxt}>Pling {first}</Text></View>
-      </Pressable>
-    </View>
+    ) : (
+      <View style={[st.pling, st.plingOff]}><Text style={[st.plingTxt, st.plingTxtOff]}>{busyLabel}</Text></View>
+    )
   ) : undefined;
 
   const star = data && name ? (
@@ -153,10 +161,17 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
     <AnimatedSheet visible={!!name} onClose={onClose} footer={footer} overlay={star}>
       {data && name && (
         <>
-          <View style={st.head}>
-            {data.photoUri
-              ? <Image source={{ uri: data.photoUri }} style={st.avatar} />
-              : <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{initials(name)}</Text></LinearGradient>}
+          {/* banner header — matches the personal profile sheet (gradient + avatar bottom-left) */}
+          <View style={st.bannerWrap}>
+            <LinearGradient colors={bannerGrad(data.banner)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.banner} />
+            <View style={st.avatarWrap}>
+              {data.photoUri
+                ? <Image source={data.photoUri} style={st.avatar} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+                : <LinearGradient colors={GRAD} start={GSTART} end={GEND} style={st.avatar}><Text style={st.avatarTxt}>{initials(name)}</Text></LinearGradient>}
+            </View>
+          </View>
+
+          <View style={st.body}>
             <Text style={st.name}>{name}</Text>
             {!!data.username && <Text style={st.handle}>@{data.username}</Text>}
             {/* status + location on one line */}
@@ -164,45 +179,65 @@ export function ProfileSheet({ name, onClose, favorite, onToggleFavorite, onPlin
               <View style={[st.dot, { backgroundColor: data.status === 'free' ? colors.free : data.status === 'busy' ? colors.busy : colors.offline }]} />
               <Text style={st.statusTxt}>{data.statusText} · {data.loc}</Text>
             </View>
-          </View>
 
-          {/* compact icon-only contact row — deep-links to the friend's real number */}
-          <View style={st.actions}>
-            <Act icon="chatbubble-outline" color={theme.accent} onPress={() => contact('sms', data.phone, first)} />
-            <Act icon="call-outline" color="#34c759" onPress={() => contact('tel', data.phone, first)} />
-            <Act icon="videocam-outline" color={theme.accent} onPress={() => contact('facetime', data.phone, first)} />
-          </View>
-
-          <Text style={st.section}>THIS WEEK</Text>
-          <View>
-            <View style={st.wkRow}>
-              <View style={st.wkDayCol} />
-              {COLS.map((c) => <Text key={c} style={st.wkHead}>{c}</Text>)}
+            {/* compact icon-only contact row — deep-links to the friend's real number */}
+            <View style={st.actions}>
+              <Act icon="chatbubble-outline" color={theme.accent} onPress={() => contact('sms', data.phone, first)} />
+              <Act icon="call-outline" color="#34c759" onPress={() => contact('tel', data.phone, first)} />
+              <Act icon="videocam-outline" color={theme.accent} onPress={() => contact('facetime', data.phone, first)} />
             </View>
-            {normalizeWeek(data.week).map((row, r) => (
-              <View key={r} style={st.wkRow}>
-                <Text style={[st.wkDayCol, st.wkDay]}>{DAYS[r]}</Text>
-                {row.split('').map((ch, c) => <View key={c} style={[st.wkCell, { backgroundColor: CELL[ch] ?? '#f1e7ec' }]} />)}
+
+            {!!data.interests?.length && (
+              <>
+                <Text style={st.section}>INTERESTS</Text>
+                <View style={st.chips}>
+                  {data.interests.map((tag) => (
+                    <View key={tag} style={[st.chip, { backgroundColor: `rgba(${theme.accentRgb}, 0.1)` }]}>
+                      <Text style={[st.chipTxt, { color: theme.accent }]}>{tag}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {!!data.bio && (
+              <>
+                <Text style={st.section}>BIO</Text>
+                <Text style={st.bio}>{data.bio}</Text>
+              </>
+            )}
+
+            <Text style={st.section}>THIS WEEK</Text>
+            <View>
+              <View style={st.wkRow}>
+                <View style={st.wkDayCol} />
+                {COLS.map((c) => <Text key={c} style={st.wkHead}>{c}</Text>)}
               </View>
-            ))}
-            <View style={st.legend}>
-              {([[colors.free, 'Free'], ['#FFD24D', 'Partly'], ['#c4bcc8', 'Full']] as const).map(([bg, l]) => (
-                <View key={l} style={st.leg}><View style={[st.sw, { backgroundColor: bg }]} /><Text style={st.legTxt}>{l}</Text></View>
+              {normalizeWeek(data.week).map((row, r) => (
+                <View key={r} style={st.wkRow}>
+                  <Text style={[st.wkDayCol, st.wkDay]}>{DAYS[r]}</Text>
+                  {row.split('').map((ch, c) => <View key={c} style={[st.wkCell, { backgroundColor: CELL[ch] ?? '#f1e7ec' }]} />)}
+                </View>
               ))}
+              <View style={st.legend}>
+                {([[colors.free, 'Free'], ['#FFD24D', 'Partly'], ['#c4bcc8', 'Full']] as const).map(([bg, l]) => (
+                  <View key={l} style={st.leg}><View style={[st.sw, { backgroundColor: bg }]} /><Text style={st.legTxt}>{l}</Text></View>
+                ))}
+              </View>
             </View>
+            {onRemove && (
+              <Pressable
+                style={st.remove}
+                onPress={() => Alert.alert('Remove friend', `Remove ${name} from your circle?`, [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Remove', style: 'destructive', onPress: () => { onRemove(); onClose(); } },
+                ])}
+              >
+                <Text style={st.removeTxt}>Remove friend</Text>
+              </Pressable>
+            )}
+            <View style={{ height: 6 }} />
           </View>
-          {onRemove && (
-            <Pressable
-              style={st.remove}
-              onPress={() => Alert.alert('Remove friend', `Remove ${name} from your circle?`, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Remove', style: 'destructive', onPress: () => { onRemove(); onClose(); } },
-              ])}
-            >
-              <Text style={st.removeTxt}>Remove friend</Text>
-            </Pressable>
-          )}
-          <View style={{ height: 6 }} />
         </>
       )}
     </AnimatedSheet>
@@ -217,18 +252,27 @@ function Act({ icon, color, onPress }: { icon: any; color: string; onPress: () =
 }
 
 const st = StyleSheet.create({
-  head: { alignItems: 'center' },
-  avatar: { width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', shadowColor: '#9a5cf0', shadowOpacity: 0.4, shadowRadius: 26, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
-  avatarTxt: { color: '#fff', fontSize: 30, fontWeight: '700' },
-  name: { fontSize: 23, fontWeight: '800', color: colors.textDark, marginTop: 12, letterSpacing: -0.4 },
-  handle: { fontSize: 14, fontWeight: '600', color: colors.textGray, marginTop: 2 },
-  status: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: 7, marginTop: 5 },
+  // banner header (mirrors SelfProfileSheet): gradient strip + avatar hanging bottom-left
+  bannerWrap: { marginHorizontal: -4, marginBottom: 72 / 2 + 4 },
+  banner: { height: 104, borderRadius: 18 },
+  avatarWrap: { position: 'absolute', left: 16, bottom: -72 / 2 },
+  avatar: { width: 72, height: 72, borderRadius: 36, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { color: '#fff', fontSize: 26, fontWeight: '800' },
+  body: { paddingHorizontal: 2 },
+  name: { fontSize: 21, fontWeight: '800', color: colors.textDark, letterSpacing: -0.4 },
+  handle: { fontSize: 13.5, fontWeight: '600', color: colors.textGray, marginTop: 2 },
+  status: { flexDirection: 'row', alignItems: 'center', columnGap: 7, marginTop: 6 },
   dot: { width: 9, height: 9, borderRadius: 4.5 },
   statusTxt: { fontSize: 14, fontWeight: '600', color: colors.textGray },
-  // favorite star — top-right corner, icon top ~ avatar top, equal top/right margins
-  fav: { position: 'absolute', top: 30, right: 22, width: 36, height: 36, borderRadius: 11, borderWidth: 1, borderColor: '#ece2e8', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  // favorite star — banner top-right
+  fav: { position: 'absolute', top: 22, right: 16, width: 36, height: 36, borderRadius: 11, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  // read-only interest chips
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderRadius: 16, paddingVertical: 7, paddingHorizontal: 13 },
+  chipTxt: { fontSize: 13, fontWeight: '600' },
+  bio: { fontSize: 14.5, color: colors.textDark, lineHeight: 20, backgroundColor: '#faf5f8', borderRadius: 14, padding: 13 },
   // compact icon-only contacts
-  actions: { flexDirection: 'row', justifyContent: 'center', columnGap: 22, marginTop: 24, marginBottom: 0 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-start', columnGap: 16, marginTop: 18, marginBottom: 0 },
   actBtn: { width: 52, height: 52, borderRadius: 17, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#e1457e', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   section: { fontSize: 13, fontWeight: '700', color: colors.textGray, letterSpacing: 0.3, marginTop: 24, marginBottom: 12, marginHorizontal: 2 },
   wkRow: { flexDirection: 'row', alignItems: 'center', columnGap: 6, marginBottom: 6 },
@@ -243,6 +287,9 @@ const st = StyleSheet.create({
   // pinned bottom FAB — same treatment as Home "Start a hangout"
   pling: { marginTop: 14, borderRadius: 18, padding: 16, alignItems: 'center', backgroundColor: colors.accent, shadowColor: colors.accent, shadowOpacity: 0.5, shadowRadius: 30, shadowOffset: { width: 0, height: 12 }, elevation: 12 },
   plingTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  // busy/offline: button stays but is grayed + inert
+  plingOff: { backgroundColor: '#ece2e8', shadowOpacity: 0, elevation: 0 },
+  plingTxtOff: { color: colors.textGray },
   // pf-recs: activity chips ⇄ custom input (crossfade in the same 46px slot)
   recsWrap: { height: 46, marginTop: 14 },
   recsRow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', columnGap: 8 },

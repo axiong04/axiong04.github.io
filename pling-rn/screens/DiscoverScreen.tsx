@@ -15,6 +15,7 @@ import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { AnimatedSheet } from '@/components/AnimatedSheet';
 import { DateTimeField } from '@/components/DateTimeField';
 import { Rise } from '@/components/Rise';
+import { D } from '@/theme/easings';
 import { EmptyState } from '@/components/ui';
 import { EventShareCard } from '@/components/EventShareCard';
 import { colors, gradForColor } from '@/theme/tokens';
@@ -28,7 +29,7 @@ import {
   createDiscoverPost, deleteDiscoverPost, setInterested, updateDiscoverPost, updateMyPostAuthor,
   useMyDiscoverPost, useDiscoverFeed, MOCK_DISCOVER, MOCK_FRIEND_NAMES,
 } from '@/lib/hooks/useDiscover';
-import { useFocusEffect } from 'expo-router';
+import { onActiveTab, TAB_DISCOVER } from '@/lib/tabNav';
 import type { DiscoverPost } from '@/lib/types';
 
 // avatar gradient — brand-invariant (matches auth identity colors), intentionally NOT theme-reactive
@@ -206,7 +207,9 @@ export default function Discover() {
     await live.refresh();
     setRefreshing(false);
   }, [live.refresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  useFocusEffect(useCallback(() => { live.refresh(); }, [live.refresh])); // eslint-disable-line react-hooks/exhaustive-deps
+  // Re-fetch when Discover becomes the active tab in the pager (replaces useFocusEffect —
+  // the pager keeps all tabs mounted, so there's no navigation focus event to hook).
+  useEffect(() => onActiveTab((i) => { if (i === TAB_DISCOVER) live.refresh(); }), [live.refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <SafeAreaView style={st.screen} edges={['top']}>
@@ -224,14 +227,14 @@ export default function Discover() {
         ListHeaderComponent={
           <>
             {anchor && (
-              <Rise delay={40}>
+              <Rise delay={D.pgLead}>
                 <Pressable style={st.anchorRow} onPress={() => setCityOpen(true)}>
                   <Text style={st.anchorTxt}>📍 Events within 12 mi of <Text style={{ fontWeight: '700', color: colors.textDark }}>{anchor.label}</Text></Text>
                   <Text style={[st.anchorChange, { color: theme.accent }]}>Change</Text>
                 </Pressable>
               </Rise>
             )}
-            <Rise delay={60}>
+            <Rise delay={D.pgLead}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.pillRow}>
                 {FILTERS.map((f) => {
                   const on = filter === f;
@@ -246,7 +249,7 @@ export default function Discover() {
           </>
         }
         renderItem={({ item, index }) => (
-          <Rise delay={100 + Math.min(index, 6) * 40}>
+          <Rise delay={D.pgItem + Math.min(index, 6) * D.pgGap}>
             <PostCard p={item} uid={uid} anchor={anchor?.geo ?? null} friendNames={friendNames} onOpenProfile={setPoster} />
           </Rise>
         )}

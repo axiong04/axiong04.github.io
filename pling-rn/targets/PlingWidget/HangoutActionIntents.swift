@@ -9,17 +9,33 @@ let PENDING_HANGOUT_ACTION_KEY = "pendingHangoutAction" // {id, action, atEpoch}
    exactly like ToggleStatusIntent — they leave a pending action in the shared container that the app
    drains on next foreground and pushes to Firestore (RSVP). "Can't make it" also ends the activity
    immediately for instant feedback. iOS 17+ (matches the widget extension's deployment target). */
+// LiveActivityIntent (NOT plain AppIntent) — buttons inside a Live Activity must use this so the
+// system runs the intent in-process from the card. As plain AppIntents they silently did nothing.
+// "On my way" — leaves a pending action; the app drains it on next foreground and computes a one-shot
+// MapKit ETA (lib/eta.markOnMyWay). We optimistically flip myState so the buttons/your-status update
+// instantly; the app's push then fills in the real ETA.
 @available(iOS 17.0, *)
-struct HangoutHereIntent: AppIntent {
-  static var title: LocalizedStringResource = "I'm here"
+struct HangoutOnMyWayIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "On my way"
   func perform() async throws -> some IntentResult {
-    writeHangoutAction("here")
+    let id = writeHangoutAction("onway")
+    await optimisticMyState(id, "onway")
     return .result()
   }
 }
 
 @available(iOS 17.0, *)
-struct HangoutCantIntent: AppIntent {
+struct HangoutHereIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "I'm here"
+  func perform() async throws -> some IntentResult {
+    let id = writeHangoutAction("here")
+    await optimisticMyState(id, "here")
+    return .result()
+  }
+}
+
+@available(iOS 17.0, *)
+struct HangoutCantIntent: LiveActivityIntent {
   static var title: LocalizedStringResource = "Can't make it"
   func perform() async throws -> some IntentResult {
     let id = writeHangoutAction("cant")
@@ -28,6 +44,16 @@ struct HangoutCantIntent: AppIntent {
       await activity.end(nil, dismissalPolicy: .immediate)
     }
     return .result()
+  }
+}
+
+/// Instant local feedback — flip MY status on the live card before the app round-trips to Firestore.
+@available(iOS 17.0, *)
+private func optimisticMyState(_ id: String, _ myState: String) async {
+  for activity in Activity<PlingLiveActivityAttributes>.activities where activity.attributes.hangoutId == id {
+    var s = activity.content.state
+    s.myState = myState
+    await activity.update(ActivityContent(state: s, staleDate: activity.content.staleDate))
   }
 }
 
