@@ -1,7 +1,0 @@
-{
-  "name": "pling-widget",
-  "version": "1.0.0",
-  "description": "Local Expo module: App Group bridge for the Pling iOS home-screen widget",
-  "main": "",
-  "private": true
-}
