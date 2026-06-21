@@ -64,16 +64,8 @@
 
       <div class="lp-hero-cta lp-reveal">
         <a href="#join" class="lp-btn lp-btn-primary lp-hero-btn">Join the beta</a>
-        <a href="#how" class="lp-btn lp-btn-secondary lp-hero-btn">
-          See how it works
-          <svg class="lp-hero-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </a>
       </div>
 
-      <p class="lp-hero-trust lp-reveal">
-        <span class="lp-hero-trust-dot" aria-hidden="true"></span>
-        Two taps to a hangout · iOS &amp; Android · Always free
-      </p>
     </div>
 
     <div class="lp-hero-visual lp-reveal">
@@ -85,19 +77,11 @@
           <iframe
             class="lp-lazy lp-hero-iframe"
             data-src="hero.html?v=5"
-            data-src-mobile="hero.html?static=1&v=5"
             title="Pling app tour"
             loading="lazy"
             scrolling="no"
             tabindex="-1"></iframe>
           <span class="lp-hero-shield" aria-hidden="true"></span>
-          <!-- mobile only: the frame loads static; tapping plays the tour -->
-          <button type="button" class="lp-hero-play" aria-label="Watch the app in action">
-            <span class="lp-hero-play-ic" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-            </span>
-            <span class="lp-hero-play-label">Watch it move</span>
-          </button>
         </div>
       </div>
 
@@ -112,13 +96,6 @@
     <div class="lp-demo-textblock">
       <p class="lp-eyebrow lp-demo-eyebrow">See it move</p>
       <h2 class="lp-h2">The whole loop in 30 seconds</h2>
-      <div class="lp-demo-cta-row">
-        <a href="demo.html?from=landing" class="lp-btn lp-demo-cta">Watch the demo</a>
-        <a href="app.html?from=landing" class="lp-btn lp-demo-cta">
-          Try it yourself
-          <svg class="lp-hero-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </a>
-      </div>
     </div>
 
     <div class="lp-demo-stage">
@@ -137,6 +114,15 @@
       </div>
     </div>
 
+    <div class="lp-demo-cta-row">
+      <a href="app.html?from=landing" class="lp-btn lp-btn-primary lp-demo-cta">
+        Try it yourself
+        <svg class="lp-hero-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+
+  </div>
+</section>
   </div>
 </section>
 
@@ -628,6 +614,18 @@
   ready(function () {
     var supportsIO = 'IntersectionObserver' in window;
 
+    /* ---------- Hero scroll: fade background/nav colors ---------- */
+    (function heroColorShift() {
+      var hero = document.getElementById('home');
+      if (!hero || !supportsIO) return;
+      // start on-hero (the hero is visible on load)
+      document.body.classList.add('on-hero');
+      var io = new IntersectionObserver(function (entries) {
+        document.body.classList.toggle('on-hero', entries[0].isIntersecting);
+      }, { threshold: 0.25 });
+      io.observe(hero);
+    })();
+
     /* ---------- Lazy iframes ---------- */
     (function lazyIframes() {
       var frames = Array.prototype.slice.call(document.querySelectorAll('iframe.lp-lazy'));
@@ -684,13 +682,12 @@
           } catch (err) { /* cross-origin guard, no-op */ }
         });
       }, { threshold: 0.05 });
-      frames.forEach(function (f) { vis.observe(f); });
+      var demoOnlyFrames = Array.prototype.slice.call(document.querySelectorAll('iframe.lp-demo-iframe'));
+      demoOnlyFrames.forEach(function (f) { vis.observe(f); });
     })();
 
-    /* ---------- Pause hero decorations off-screen ----------
-       The hero's infinite animations (device float, chips, pulse dot) keep the
-       compositor busy long after the user scrolls past. Toggle a class that
-       freezes them while the hero isn't visible. */
+
+    /* ---------- Pause hero decorations off-screen ---------- */
     (function pauseHeroOffscreen() {
       var hero = document.querySelector('.lp-hero');
       if (!hero || !supportsIO) return;
@@ -728,22 +725,6 @@
       window.addEventListener('resize', function () {
         if (raf) cancelAnimationFrame(raf);
         raf = requestAnimationFrame(fit);
-      });
-    })();
-
-    /* ---------- Hero "Watch it move" (mobile) ----------
-       On mobile the hero loads a static screen (hero.html?static=1). Tapping
-       the play button swaps in the animated tour and hides the overlay. */
-    (function heroPlay() {
-      var btn = document.querySelector('.lp-hero-play');
-      if (!btn) return;
-      var screen = btn.closest ? btn.closest('.lp-hero-device-screen') : null;
-      var frame = screen ? screen.querySelector('.lp-hero-iframe') : null;
-      btn.addEventListener('click', function () {
-        if (frame) {
-          frame.setAttribute('src', frame.getAttribute('data-src') || 'hero.html');
-        }
-        if (screen) screen.classList.add('lp-played');
       });
     })();
 

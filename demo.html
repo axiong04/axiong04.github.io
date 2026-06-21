@@ -12,9 +12,13 @@
            so home/profile/friends look EXACTLY like the prototype.
            ============================================================ */
 
-        html, body {
-            background: linear-gradient(160deg, #fff0e8 0%, #fdeaf2 50%, #f0e9ff 100%);
+        html {
+            background: #f8f5ee;
+        }
+        body {
+            background: #f8f5ee !important;
             min-height: 100vh;
+            display: block;
         }
         /* embedded in the landing iframe → go transparent so the page's fixed
            gradient shows through the stage around the phone (seamless, no seam
@@ -96,21 +100,8 @@
             pointer-events: auto;
         }
 
-        /* stage-level overlay (end card spans the whole stage) */
-        .demo-stage-overlay {
-            position: absolute;
-            inset: 0;
-            z-index: 500;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.45s ease;
-        }
-        .demo-stage-overlay.active {
-            opacity: 1;
-            pointer-events: auto;
-        }
 
-        /* ----- Cold open + End card ----- */
+        /* ----- Cold open card ----- */
         .demo-card-screen {
             background: linear-gradient(160deg, #ff8a5c 0%, #9a5cf0 60%, #a96cf0 100%);
             color: #fff;
@@ -340,7 +331,7 @@
         }
         .demo-caption.show { opacity: 1; transform: translateY(0); }
 
-        /* ----- progress + restart ----- */
+        /* ----- progress ----- */
         .demo-progress {
             position: absolute;
             top: 16px; left: 0; right: 0;
@@ -351,41 +342,34 @@
             z-index: 200;
         }
         .demo-progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width 0.15s linear; }
-        .demo-controls {
-            position: absolute; top: 14px; right: 18px;
-            z-index: 200; display: flex; gap: 8px; align-items: center;
-        }
-        .demo-controls button {
-            background: rgba(255,255,255,0.85);
-            border: 1px solid rgba(224, 90, 132,0.15);
-            color: var(--accent);
-            border-radius: 14px;
-            padding: 7px 14px;
-            font-size: 13px; font-weight: 700;
-            font-family: inherit; cursor: pointer;
-            box-shadow: 0 4px 12px rgba(224, 90, 132,0.12);
-        }
-        .demo-controls button:active { transform: scale(0.96); }
-        /* when embedded in the landing page, hide debug chrome (Restart + progress) */
-        .demo-embedded .demo-controls,
+        /* when embedded in the landing page, hide debug chrome (progress) */
         .demo-embedded .demo-progress { display: none !important; }
-        /* back-to-site button — top-left, hidden when embedded in the landing iframe */
-        .demo-back {
-            position: fixed; top: 22px; left: 22px; z-index: 300;
-            display: inline-flex; align-items: center; gap: 8px;
-            padding: 11px 18px 11px 15px;
-            background: rgba(255,255,255,0.82);
-            -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-            border: 1px solid rgba(224, 90, 132,0.15); border-radius: 999px;
-            color: #e1457e; font-weight: 700; font-size: 14px;
-            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        /* close button — borderless X, top-right, hidden when embedded */
+        .demo-close {
+            position: fixed; top: 22px; right: 22px; z-index: 300;
+            display: flex; align-items: center; justify-content: center;
+            width: 44px; height: 44px;
+            border: 0; border-radius: 14px;
+            background: transparent;
+            color: #241b26;
             text-decoration: none;
-            box-shadow: 0 8px 24px rgba(224, 90, 132,0.18);
-            transition: transform 0.18s ease, box-shadow 0.2s ease;
+            transition: background 0.2s ease;
         }
-        .demo-back:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(224, 90, 132,0.24); }
-        .demo-back:active { transform: translateY(0) scale(0.97); }
-        .demo-embedded .demo-back { display: none; }
+        .demo-close:hover { background: rgba(0,0,0,0.05); }
+        .demo-close:active { transform: scale(0.94); }
+        .demo-embedded .demo-close { display: none; }
+
+        /* ---------- mobile: center on right phone ----------
+           On split view, shift the phone group left so Emily (right phone) is
+           centered in the viewport. Alex slides off-screen left, which is fine. */
+        @media (max-width: 600px) {
+            .demo-phones {
+                transition: transform 0.75s cubic-bezier(0.32, 0.72, 0, 1);
+            }
+            .demo-phones.split {
+                transform: translateX(-220px);
+            }
+        }
     </style>
 </head>
 <body>
@@ -396,16 +380,15 @@
       if (window.self !== window.top) { document.documentElement.classList.add('demo-embedded'); }
     </script>
 
-    <!-- back to marketing site — only when viewed directly (hidden when embedded) -->
-    <a class="demo-back" href="index.html" aria-label="Back to site">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-      <span>Back to site</span>
+    <!-- close: returns to the marketing site — hidden when embedded -->
+    <a class="demo-close" href="index.html" aria-label="Back to site">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <line x1="3" y1="3" x2="17" y2="17"/>
+        <line x1="17" y1="3" x2="3" y2="17"/>
+      </svg>
     </a>
 
     <div class="demo-progress"><div class="demo-progress-bar" id="progressBar"></div></div>
-    <div class="demo-controls">
-        <button id="restartBtn" type="button">Restart</button>
-    </div>
 
     <div class="demo-phones" id="phones">
 
@@ -489,13 +472,6 @@
             </div>
         </div>
 
-    </div>
-
-    <!-- STAGE-LEVEL end card overlay: covers both phones at the very end -->
-    <div class="demo-stage-overlay demo-card-screen small-logo" id="scrEnd">
-        <div class="demo-logo">Pling<span class="bang">!</span></div>
-        <div class="demo-tag">See who's free, right now.</div>
-        <div class="demo-link">join the beta · pling.app</div>
     </div>
 
     <div class="demo-dot" id="dot"></div>
@@ -691,14 +667,6 @@ async function showEmilyOverlay(id) {
     await sleep(TRANSITION_DUR);
 }
 
-async function showStageEnd() {
-    $('#scrEnd').classList.add('active');
-    await sleep(450);
-}
-async function hideStageEnd() {
-    $('#scrEnd').classList.remove('active');
-}
-
 // ----- zoom inside iframe -----
 async function zoomFrameEl(sel, scale, dur = ZOOM_DUR, origin = 'center center') {
     const el = fd().querySelector(sel);
@@ -850,7 +818,15 @@ async function joinPressed() {
 async function splitPhones()  { phones.classList.add('split');  await sleep(770); }
 async function mergePhones()  { phones.classList.remove('split'); await sleep(770); }
 // both phones glide to center and overlap into one (after both show "linking up")
-async function mergeIntoOne() { phones.classList.remove('split'); phones.classList.add('merged'); await sleep(820); }
+async function mergeIntoOne() {
+    if (window.innerWidth <= 600) {
+        await sleep(300);
+        return;
+    }
+    phones.classList.remove('split');
+    phones.classList.add('merged');
+    await sleep(820);
+}
 
 // ----- reset for looping -----
 function resetState() {
@@ -903,9 +879,6 @@ function resetState() {
 
     // emily overlays
     $('#emilyScreen').querySelectorAll('.demo-screen').forEach(s => s.classList.remove('active'));
-
-    // stage end card
-    $('#scrEnd').classList.remove('active');
 
     // dot
     hideDot();
@@ -994,12 +967,10 @@ const SEQUENCE = [
     { fn: async () => { await setCaption("You're hanging out in 30 seconds."); } },
     { wait: 2600 },
 
-    // SCENE 8 — the two phones merge into one, then fade to the Pling end card
+    // SCENE 8 — the two phones merge into one, then loop restarts
     { fn: async () => { await setCaption(''); } },
     { fn: async () => { await mergeIntoOne(); } },
-    { wait: 600 },
-    { fn: async () => { await showStageEnd(); } },
-    { wait: 1700 },
+    { wait: 2300 },
 ];
 
 // ============================================================
@@ -1046,11 +1017,6 @@ async function loop() {
     }
     demoRunning = false;
 }
-
-$('#restartBtn').addEventListener('click', () => {
-    cancelled = true;
-    setTimeout(() => { cancelled = false; loop(); }, 200);
-});
 
 // Pause/resume when embedded in the landing page (offscreen iframe → stop the
 // animation loop to save CPU/battery). Driven by postMessage from index.html.
